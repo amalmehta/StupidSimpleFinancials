@@ -129,7 +129,8 @@ export async function open() {
   base = `http://127.0.0.1:${server.address().port}`;
 
   chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${PROFILE}`, '--no-first-run',
-    '--no-default-browser-check', '--disable-gpu', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    '--no-default-browser-check', '--disable-gpu', '--window-size=1280,900', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'], detached: true });
+  process.once('exit', killChrome);
   const wsUrl = await new Promise((ok, no) => {
     let err = '';
     const t = setTimeout(() => no(new Error(`Chrome did not start: ${err.slice(-400)}`)), 15000);
@@ -148,17 +149,25 @@ export async function open() {
   await until(`document.readyState === 'complete' && $('#gate') && !$('#gate').hidden`, 'the lock screen');
 }
 
+/**
+ * Chrome and every helper it started, which is why it is spawned as a group.
+ * Killing only the first left the others running on Linux, still writing to
+ * the profile as it was being removed.
+ */
+function killChrome() {
+  try { process.kill(-chrome.pid, 'SIGKILL'); } catch { /* already gone */ }
+}
+
 export async function close() {
   page?.close();
   if (chrome) {
     const gone = new Promise((r) => { chrome.once('exit', r); });
-    chrome.kill('SIGKILL');
+    killChrome();
     await gone;
     chrome.stderr.destroy();
   }
   // Chrome keeps connections open, and closing waits for every one of them.
   server?.closeAllConnections();
   if (server?.listening) await new Promise((r) => server.close(r));
-  // Chrome's helper processes can outlive it by a moment, still writing here.
-  for (const dir of [DATA, PROFILE]) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  for (const dir of [DATA, PROFILE]) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }

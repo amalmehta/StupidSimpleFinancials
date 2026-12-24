@@ -1,0 +1,456 @@
+// The report: monthly buckets, trends, and the affordability math that makes
+// "can I actually afford this?" answerable with one number.
+
+import { isEssential, isIncome, isTransfer } from './categorize.js';
+import {
+  daysInMonth, diffDays, lastMonths, median, monthKey, monthLabel, monthLabelShort, round2, sum, today,
+} from '../util.js';
+import { addMoney, sumMoney } from '../money.js';
+import { normalizeAccount } from './networth.js';
+
+export const DEFAULT_SETTINGS = {
+  monthlyIncome: 0,            // 0 = infer from observed income
+  fixedExpensesOverride: null, // null = infer from observed essential spend
+  savingsTarget: 0,            // $/month you want to keep untouched; 0 = what you already move to savings
+  largePurchaseThreshold: 0,   // 0 = auto (see below)
+  categorySpikePct: 60,        // % above baseline before a category is "spiking"
+  notifyCooldownDays: 3,       // don't re-nag about the same thing sooner
+  lowBufferDays: 10,           // warn when the discretionary runway is this short
+  alertsEnabled: true,
+  // Nudges that work with the page closed. A browser can only notify while a
+  // tab is open, which is the opposite of when you need telling, so the
+  // scheduler can deliver out of band. 'off' | 'desktop': see server/notify.js.
+  notifyChannel: 'off',
+  notifyQuietFrom: 22,         // defer notifications from this hour…
+  notifyQuietTo: 7,            // …until this one. Equal values = no quiet hours.
+  autoQueueBloat: true,        // automatically queue confident waste for cancellation
+  // Things the person asked to see less of (see analysis/leakage.js). Empty
+  // by default: the app does not decide for anyone what counts as a vice.
+  avoidGroups: [],
+  currency: 'USD',
+  locale: null,                // null = en-US; set for other number formats
+  autoSync: false,             // background syncing, off until asked for
+  watchDownloads: false,       // offer bank files found in the Downloads folder
+};
+
+/** Money-out rows only (transfers and savings moves aren't spending). */
+export function isSpend(t) {
+  return t.amount < 0 && !isTransfer(t.category);
+}
+/**
+ * Money put aside: a Savings row on the side it left an everyday account.
+ * A fund bought, a dividend reinvested or a trade inside a brokerage is not
+ * money saved again. Counted, $500 sent to Fidelity and then used to buy a
+ * fund read as $994.50 "saved" a month.
+ */
+export function isMovedToSavings(t) {
+  return t.category === 'Savings' && t.amount < 0 && !t.hidden
+    && !t.trade && !t.investment && t.source !== 'fidelity';
+}
+export function isEarning(t) {
+  return t.amount > 0 && isIncome(t.category);
+}
+/** Money back on a purchase: a credit in a spending category. */
+export function isRefund(t) {
+  return t.amount > 0 && !isIncome(t.category) && !isTransfer(t.category);
+}
+/**
+ * What a row adds to spending: a purchase adds its amount, a refund takes its
+ * amount away, anything else (pay, transfers, savings) nothing.
+ */
+export function spendOf(t) {
+  if (isSpend(t)) return Math.abs(t.amount);
+  if (isRefund(t)) return -t.amount;
+  return 0;
+}
+/**
+ * The month a row's spending belongs to. A return matched to its purchase
+ * (see matchReturns) counts in the purchase's month, so a TV bought in
+ * November and taken back in December leaves both months as they were lived:
+ * November without the TV, December with what you actually spent.
+ */
+export function spendDate(t) {
+  return t.returnOf?.date || t.date;
+}
+
+export const RETURN_WINDOW_DAYS = 90;
+
+/**
+ * Pair each card credit with the purchase it gives back, where that is
+ * certain: same account, same merchant, the same amount to the cent, up to
+ * 90 days before. The nearest earlier purchase wins, and each is returned
+ * once. A partial refund ($45.20 back on a $110 order) can't be tied to one
+ * purchase for sure, so it stays in the month it arrived.
+ *
+ * Returns new rows: the credit gains `returnOf: {id, date}`, the purchase
+ * `returnedOn`. Nothing stored is changed.
+ */
+export function matchReturns(txns) {
+  const credits = txns.filter((t) => isRefund(t) && !t.splitOf);
+  if (!credits.length) return txns;
+  const byKey = new Map();
+  for (const t of txns) {
+    if (!isSpend(t) || t.splitOf) continue;
+    const key = `${t.accountId}|${t.merchant}|${Math.round(Math.abs(t.amount) * 100)}`;
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(t);
+  }
+  const returnOf = new Map();
+  const returnedOn = new Map();
+  for (const c of [...credits].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {
+    const list = byKey.get(`${c.accountId}|${c.merchant}|${Math.round(c.amount * 100)}`);
+    if (!list) continue;
+    let best = null;
+    for (const p of list) {
+      if (returnedOn.has(p.id) || p.date > c.date) continue;
+      if ((Date.parse(c.date) - Date.parse(p.date)) / 86400000 > RETURN_WINDOW_DAYS) continue;
+      if (!best || p.date > best.date) best = p;
+    }
+    if (!best) continue;
+    returnOf.set(c.id, { id: best.id, date: best.date });
+    returnedOn.set(best.id, c.date);
+  }
+  if (!returnOf.size) return txns;
+  return txns.map((t) => (returnOf.has(t.id) ? { ...t, returnOf: returnOf.get(t.id) }
+    : returnedOn.has(t.id) ? { ...t, returnedOn: returnedOn.get(t.id) } : t));
+}
+
+/** A total that refunds pushed below zero is a month with nothing spent. */
+const floor0 = (n) => (n < 0 ? 0 : n);
+
+function emptyMonth(key) {
+  return {
+    key,
+    label: monthLabelShort(key),
+    labelLong: monthLabel(key),
+    income: 0,
+    spend: 0,
+    essential: 0,
+    discretionary: 0,
+    net: 0,
+    count: 0,
+    byCategory: {},
+  };
+}
+
+/**
+ * @param {number} maxDay only count transactions on or before this day of the
+ *   month. Comparing "August through the 22nd" against "July through the 22nd"
+ *   is the only fair way to judge a month in progress: prorating a baseline
+ *   instead would make rent paid on the 1st look like a 41% overspend.
+ */
+export function buildMonthly(txns, months, maxDay = 31) {
+  const map = new Map(months.map((k) => [k, emptyMonth(k)]));
+  for (const t of txns) {
+    const when = spendDate(t);
+    const m = map.get(monthKey(when));
+    if (!m) continue;
+    if (Number(when.slice(8, 10)) > maxDay) continue;
+    if (isEarning(t)) {
+      m.income = addMoney(m.income, t.amount);
+      continue;
+    }
+    // Purchases add, refunds net against the category they came back to.
+    const amt = spendOf(t);
+    if (!amt) continue;
+    m.spend = addMoney(m.spend, amt);
+    if (amt > 0) m.count++;
+    if (isEssential(t.category)) m.essential = addMoney(m.essential, amt);
+    else m.discretionary = addMoney(m.discretionary, amt);
+    m.byCategory[t.category] = addMoney(m.byCategory[t.category] || 0, amt);
+  }
+  for (const m of map.values()) {
+    m.spend = floor0(m.spend);
+    m.essential = floor0(m.essential);
+    m.discretionary = floor0(m.discretionary);
+    for (const [cat, amt] of Object.entries(m.byCategory)) {
+      if (amt <= 0) delete m.byCategory[cat];
+    }
+    m.net = round2(m.income - m.spend);
+  }
+  return months.map((k) => map.get(k));
+}
+
+/**
+ * @param {Array} txns
+ * @param {object} settings
+ * @param {string} asOf ISO date treated as "now"
+ */
+export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
+  const cfg = { ...DEFAULT_SETTINGS, ...settings };
+
+  // Every total below adds bare numbers, so a row in another currency would be
+  // counted as though a euro were a dollar. Rows that are not in the display
+  // currency are held out and reported separately — a smaller, correct total
+  // beats a larger wrong one.
+  const display = cfg.currency || 'USD';
+  const foreign = txns.filter((t) => t.currency && t.currency !== display);
+  const foreignCurrencies = [...new Set(foreign.map((t) => t.currency))];
+  if (foreign.length) {
+    const excluded = new Set(foreign);
+    txns = txns.filter((t) => !excluded.has(t));
+  }
+  const current = monthKey(asOf);
+  const months = lastMonths(current, 6);
+  const monthly = buildMonthly(txns, months);
+  const thisMonth = monthly[monthly.length - 1];
+  const priorFull = monthly.slice(0, -1);          // completed months only
+  const lastMonth = priorFull[priorFull.length - 1] || emptyMonth(months[months.length - 2]);
+
+  const totalDays = daysInMonth(current);
+  const elapsedDays = Math.max(1, Number(asOf.slice(8, 10)));
+  const daysRemaining = Math.max(0, totalDays - elapsedDays);
+
+  // --- Baselines from the trailing completed months (median = spike-resistant).
+  const baselineWindow = priorFull.slice(-3).filter((m) => m.count > 0);
+  const baseline = {
+    income: round2(median(baselineWindow.map((m) => m.income))),
+    spend: round2(median(baselineWindow.map((m) => m.spend))),
+    essential: round2(median(baselineWindow.map((m) => m.essential))),
+    discretionary: round2(median(baselineWindow.map((m) => m.discretionary))),
+    byCategory: {},
+    monthsUsed: baselineWindow.length,
+  };
+  const allCats = new Set(monthly.flatMap((m) => Object.keys(m.byCategory)));
+  for (const cat of allCats) {
+    baseline.byCategory[cat] = round2(median(baselineWindow.map((m) => m.byCategory[cat] || 0)));
+  }
+
+  // The same months, but only counting their first `elapsedDays` days.
+  const partial = buildMonthly(txns, months, elapsedDays);
+  const partialWindow = partial.slice(0, -1).slice(-3).filter((m) => m.count > 0);
+  const pacedBaseline = {
+    spend: round2(median(partialWindow.map((m) => m.spend))),
+    essential: round2(median(partialWindow.map((m) => m.essential))),
+    discretionary: round2(median(partialWindow.map((m) => m.discretionary))),
+    byCategory: {},
+    monthsUsed: partialWindow.length,
+  };
+  for (const cat of allCats) {
+    pacedBaseline.byCategory[cat] = round2(median(partialWindow.map((m) => m.byCategory[cat] || 0)));
+  }
+
+  // --- Affordability. Income and the essentials floor are inferred unless set.
+  // With no completed month behind us there's nothing to average, so fall back
+  // to what this month shows. That's enough for a useful picture but not enough
+  // to judge someone's spending against, so it's marked provisional and the
+  // budget alerts stand down until there's history or the user sets the numbers.
+  const incomeSet = cfg.monthlyIncome > 0;
+  const fixedSet = cfg.fixedExpensesOverride != null;
+  const income = incomeSet ? cfg.monthlyIncome : (baseline.income > 0 ? baseline.income : thisMonth.income);
+  const fixedExpenses = fixedSet ? cfg.fixedExpensesOverride : (baseline.essential > 0 ? baseline.essential : thisMonth.essential);
+  const provisional = (!incomeSet && baseline.income <= 0) || (!fixedSet && baseline.essential <= 0);
+  // What has actually been moving into savings lately (Savings rows, from the
+  // side the money left), a median like income so one bonus month doesn't
+  // set it.
+  const savedByMonth = new Map(baselineWindow.map((m) => [m.key, 0]));
+  for (const t of txns) {
+    if (!isMovedToSavings(t)) continue;
+    const k = monthKey(t.date);
+    if (savedByMonth.has(k)) savedByMonth.set(k, addMoney(savedByMonth.get(k), -t.amount));
+  }
+  const observedSavings = round2(median([...savedByMonth.values()]));
+  // With no target set, what you already move to savings is held back, to
+  // the nearest $10. It used to count as spendable unless you set a target:
+  // "$259 a day safe to spend" included the $500 that leaves for Fidelity on
+  // the 18th whatever you spend, and nothing on the page said so.
+  const savingsTargetSet = cfg.savingsTarget > 0;
+  const savingsTarget = savingsTargetSet ? cfg.savingsTarget : Math.round(Math.max(0, observedSavings) / 10) * 10;
+  const allowance = round2(Math.max(0, income - fixedExpenses - savingsTarget));
+
+  const essentialMTD = thisMonth.essential;
+  const discretionaryMTD = thisMonth.discretionary;
+  const remaining = round2(allowance - discretionaryMTD);
+  const perDay = allowance > 0 ? allowance / totalDays : 0;
+  // What these first N days normally cost you, falling back to a flat rate
+  // when there isn't enough history to know.
+  const expectedByNow = pacedBaseline.monthsUsed >= 2 && pacedBaseline.discretionary > 0
+    ? pacedBaseline.discretionary
+    : round2(perDay * elapsedDays);
+  const safeToSpendPerDay = daysRemaining > 0 ? round2(Math.max(0, remaining) / daysRemaining) : round2(Math.max(0, remaining));
+  const runwayDays = perDay > 0 ? Math.floor(Math.max(0, remaining) / perDay) : Infinity;
+
+  const pace = expectedByNow > 0 ? round2(discretionaryMTD / expectedByNow) : 0;
+  // Project by adding a *normal* remainder rather than extrapolating the month
+  // so far — otherwise one big one-off purchase multiplies itself.
+  //
+  // "Normal remainder" means what normally lands in *these* remaining days:
+  // a full normal month minus a normal month's first N days. A flat daily rate
+  // misses timing — bills that land late in the month, or a month whose
+  // spending is front-loaded.
+  const timed = pacedBaseline.monthsUsed >= 2;
+  const rest = (full, soFar) => Math.max(0, full - soFar);
+  const normalDailyDiscretionary = baseline.discretionary > 0 ? baseline.discretionary / totalDays : discretionaryMTD / elapsedDays;
+  const projectedDiscretionary = round2(discretionaryMTD + (timed
+    ? rest(baseline.discretionary, pacedBaseline.discretionary)
+    : normalDailyDiscretionary * daysRemaining));
+  // Essentials arrive as lumpy fixed bills — rent doesn't triple because it was
+  // paid on the 1st — so add only what normally follows this point in the
+  // month (groceries, the utilities that bill late). Never below a normal
+  // month: a rent that is late this time is still coming.
+  const projectedEssential = round2(Math.max(
+    timed ? essentialMTD + rest(baseline.essential, pacedBaseline.essential) : essentialMTD,
+    baseline.essential,
+  ));
+  const projectedSpend = round2(projectedEssential + projectedDiscretionary);
+
+  // --- Category movement vs baseline, biggest mover first.
+  const movers = [];
+  for (const cat of allCats) {
+    const now = thisMonth.byCategory[cat] || 0;
+    const base = baseline.byCategory[cat] || 0;
+    const expected = pacedBaseline.monthsUsed >= 2
+      ? (pacedBaseline.byCategory[cat] || 0)
+      : round2(base * (elapsedDays / totalDays));
+    const delta = round2(now - expected);
+    const pct = expected > 0 ? Math.round((delta / expected) * 100) : now > 0 ? 100 : 0;
+    // Nothing in the last three months at all: not "+100%", just new. (A
+    // category with history but none by this day — fuel bought late in the
+    // month — has no fair percentage either; the UI says what a month costs.)
+    const isNew = base <= 0 && now > 0;
+    movers.push({ category: cat, now, baseline: base, expectedByNow: expected, delta, pct, isNew, essential: isEssential(cat) });
+  }
+  movers.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+
+  // --- Where the money went this month.
+  const merchantTotals = new Map();
+  for (const t of txns) {
+    if (monthKey(t.date) !== current || !isSpend(t)) continue;
+    const cur = merchantTotals.get(t.merchant) || { merchant: t.merchant, total: 0, count: 0, category: t.category };
+    cur.total = addMoney(cur.total, Math.abs(t.amount));
+    cur.count++;
+    merchantTotals.set(t.merchant, cur);
+  }
+  const topMerchants = [...merchantTotals.values()].sort((a, b) => b.total - a.total).slice(0, 8);
+
+  const categories = Object.entries(thisMonth.byCategory)
+    .map(([category, amount]) => ({
+      category,
+      amount,
+      essential: isEssential(category),
+      baseline: baseline.byCategory[category] || 0,
+      share: thisMonth.spend > 0 ? Math.round((amount / thisMonth.spend) * 100) : 0,
+    }))
+    .sort((a, b) => b.amount - a.amount);
+
+  // Auto threshold for "that's a big one": 5% of monthly income, floor $150.
+  const largePurchaseThreshold = cfg.largePurchaseThreshold > 0
+    ? cfg.largePurchaseThreshold
+    : Math.max(150, round2(income * 0.05));
+
+  return {
+    asOf,
+    currency: display,
+    excludedForeign: foreign.length
+      ? { count: foreign.length, currencies: foreignCurrencies }
+      : null,
+    currentMonth: current,
+    monthLabel: monthLabel(current),
+    elapsedDays,
+    totalDays,
+    daysRemaining,
+    monthly,
+    thisMonth,
+    lastMonth,
+    baseline,
+    pacedBaseline,
+    categories,
+    movers,
+    topMerchants,
+    largePurchaseThreshold,
+    affordability: {
+      income,
+      provisional,
+      historyMonths: baselineWindow.length,
+      incomeInferred: !incomeSet,
+      fixedExpenses,
+      fixedExpensesInferred: !fixedSet,
+      savingsTarget,
+      savingsTargetInferred: !savingsTargetSet && savingsTarget > 0,
+      observedSavings,
+      allowance,
+      essentialMTD,
+      discretionaryMTD,
+      remaining,
+      expectedByNow,
+      pace,
+      perDay: round2(perDay),
+      safeToSpendPerDay,
+      runwayDays: Number.isFinite(runwayDays) ? runwayDays : null,
+      projectedDiscretionary,
+      projectedEssential,
+      projectedSpend,
+      overBudget: remaining < 0,
+    },
+    totals: {
+      spendMTD: thisMonth.spend,
+      incomeMTD: thisMonth.income,
+      netMTD: thisMonth.net,
+      spendLastMonth: lastMonth.spend,
+      spendChangePct: lastMonth.spend > 0
+        ? Math.round(((projectedSpend - lastMonth.spend) / lastMonth.spend) * 100)
+        : 0,
+    },
+  };
+}
+
+const latest = (a, b) => (!a ? b || null : !b ? a : a > b ? a : b);
+
+/** Rolling account balances, from a starting balance plus transaction flow. */
+export function accountSummary(accounts, txns, asOf = today()) {
+  const byAccount = new Map(accounts.map((a) => [a.id, { ...a, flow: 0, count: 0, lastActivity: null, since: 0, sinceCount: 0 }]));
+  for (const t of txns) {
+    const a = byAccount.get(t.accountId);
+    if (!a) continue;
+    a.flow = addMoney(a.flow, t.amount);
+    a.count++;
+    if (!a.lastActivity || t.date > a.lastActivity) a.lastActivity = t.date;
+    if (a.balanceByHand && a.balanceDate && t.date > a.balanceDate) {
+      a.since = addMoney(a.since, t.amount);
+      a.sinceCount++;
+    }
+  }
+  // A balance you typed is carried forward through the rows dated after it:
+  // what Citi said you owed on the 20th, plus what you've spent since, less
+  // what you've paid. It used to stay as typed, so a month of purchases later
+  // net worth still counted the old figure, and only its age said otherwise.
+  for (const a of byAccount.values()) {
+    if (!a.sinceCount || a.balance == null || !Number.isFinite(Number(a.balance))) continue;
+    const owed = normalizeAccount(a).liability;
+    a.typedBalance = { amount: round2(a.balance), on: a.balanceDate, rows: a.sinceCount };
+    a.balance = owed ? round2(Math.abs(a.balance) - a.since) : addMoney(a.balance, a.since);
+    a.balanceDate = a.lastActivity;
+  }
+  return [...byAccount.values()].map((a) => ({
+    id: a.id,
+    name: a.name,
+    type: a.type,
+    // A type you chose beats the one guessed from the bank's wording; without
+    // it here, net worth would go back to guessing.
+    kind: a.kind ?? null,
+    originalName: a.userSet?.name ? a.originalName ?? null : null,
+    // An imported statement has no opening balance, so all we honestly know is
+    // the net flow across the rows we were given. Don't dress that up as a balance.
+    balance: a.balance != null ? round2(a.balance) : null,
+    netFlow: round2(a.flow),
+    count: a.count,
+    lastActivity: a.lastActivity,
+    // Fresh is whichever is newer: the last transaction or the balance the
+    // provider last reported. A savings account that moves twice a year, or a
+    // brokerage reporting positions, is current if its balance is; calling it
+    // stale for having no recent transactions cried wolf on every sync.
+    lastSeen: latest(a.lastActivity, a.balanceDate),
+    stale: latest(a.lastActivity, a.balanceDate) ? diffDays(asOf, latest(a.lastActivity, a.balanceDate)) > 7 : a.balance == null,
+    // Synced accounts know their own balance date; brokerages may carry
+    // holdings. Both are absent for an imported statement.
+    balanceDate: a.balanceDate ?? null,
+    // A balance you typed because the export had none.
+    ...(a.balanceByHand ? { balanceByHand: true } : {}),
+    ...(a.typedBalance ? { typedBalance: a.typedBalance } : {}),
+    organization: a.organization ?? null,
+    holdings: a.holdings ?? [],
+    holdingsValue: a.holdingsValue ?? null,
+  }));
+}
+
+export { sum };

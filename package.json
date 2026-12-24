@@ -1,0 +1,18 @@
+{
+  "name": "stupid-simple-financials",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A local-first spending dashboard: one plain-English report of spend, trends, subscriptions, and things worth flagging.",
+  "scripts": {
+    "start": "node server/index.js",
+    "demo": "SSF_MODE=demo PORT=4174 node server/index.js",
+    "test": "SSF_QUIET=1 node --test test/*.test.js",
+    "check:docs": "node scripts/check-docs.mjs",
+    "ci": "npm test && npm run check:docs && node -e \"if(Object.keys(require('./package.json').dependencies||{}).length) process.exit(1)\""
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {},
+  "license": "MIT"
+}

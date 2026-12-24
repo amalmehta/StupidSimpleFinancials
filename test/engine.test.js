@@ -1,0 +1,887 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { parseCSV, parseAmount, parseDate } from '../server/ingest/csv.js';
+import { parseOFX } from '../server/ingest/ofx.js';
+import { categorize, serviceGroup, isEssential, readableName, withName, merchantNames, setMerchantNames, say } from '../server/analysis/categorize.js';
+import { detectRecurring, findOverlaps, subscriptionsOnly, committedBills, regularSpending } from '../server/analysis/recurring.js';
+import { buildReport, buildMonthly, accountSummary } from '../server/analysis/report.js';
+import { buildAlerts, detectIncomeRecurring } from '../server/analysis/alerts.js';
+import { dueNotifications, digest } from '../server/dashboard.js';
+import { addDays, normalizeMerchant } from '../server/util.js';
+
+const ASOF = '2026-08-22';
+const back = (n) => addDays(ASOF, -n);
+
+function txn(date, description, amount, id = `${date}-${description}-${amount}`) {
+  const { category, merchant } = categorize(description, amount);
+  return { id, accountId: 'test', date, description, amount, category, merchant };
+}
+
+// ---------------------------------------------------------------- parsing
+test('parseAmount handles the formats banks emit', () => {
+  assert.equal(parseAmount('$1,234.56'), 1234.56);
+  assert.equal(parseAmount('(45.00)'), -45);
+  assert.equal(parseAmount('-12.30'), -12.3);
+  assert.equal(parseAmount('1.234,56'), 1234.56); // European
+  assert.equal(parseAmount('89.10-'), -89.1);     // trailing-minus exports
+  assert.equal(parseAmount(''), null);
+});
+
+test('parseDate handles common orderings', () => {
+  assert.equal(parseDate('2026-03-04'), '2026-03-04');
+  assert.equal(parseDate('03/04/2026'), '2026-03-04');          // US default
+  assert.equal(parseDate('04/03/2026', true), '2026-03-04');    // day-first
+  assert.equal(parseDate('13/03/2026'), '2026-03-13');          // >12 implies day-first
+  assert.equal(parseDate('5 Jan 2026'), '2026-01-05');
+  assert.equal(parseDate('Jan 5, 2026'), '2026-01-05');
+  assert.equal(parseDate('not a date'), null);
+});
+
+test('parseCSV maps headers, quoted fields and negative-spend convention', () => {
+  const csv = [
+    'Date,Description,Amount',
+    '2026-08-01,"WHOLE FOODS MKT, SF",-84.20',
+    '2026-08-02,ACH CREDIT NORTHWIND PAYROLL,2665.40',
+    '2026-08-03,NETFLIX.COM,-17.99',
+  ].join('\n');
+  const { transactions, errors, meta } = parseCSV(csv, { accountId: 'chk' });
+  assert.deepEqual(errors, []);
+  assert.equal(transactions.length, 3);
+  assert.equal(meta.signMode, 'spend_negative');
+  assert.equal(transactions[0].description, 'WHOLE FOODS MKT, SF');
+  assert.equal(transactions[0].amount, -84.2);
+  assert.equal(transactions[0].category, 'Groceries');
+  assert.equal(transactions[1].category, 'Income');
+});
+
+test('parseCSV reads separate debit/credit columns', () => {
+  const csv = [
+    'Posted Date,Payee,Debit,Credit',
+    '08/01/2026,TRADER JOES,64.11,',
+    '08/02/2026,PAYROLL DEPOSIT,,2000.00',
+  ].join('\n');
+  const { transactions, meta } = parseCSV(csv, { accountId: 'chk' });
+  assert.equal(meta.signMode, 'spend_negative');
+  assert.equal(transactions[0].amount, -64.11);
+  assert.equal(transactions[1].amount, 2000);
+});
+
+test('parseCSV infers the credit-card convention where charges are positive', () => {
+  const rows = ['Transaction Date,Description,Amount'];
+  for (let i = 1; i <= 10; i++) rows.push(`2026-08-${String(i).padStart(2, '0')},COFFEE SHOP ${i},${(i + 3).toFixed(2)}`);
+  rows.push('2026-08-11,PAYMENT THANK YOU,-250.00');
+  const { transactions, meta } = parseCSV(rows.join('\n'), { accountId: 'cc' });
+  assert.equal(meta.signMode, 'spend_positive');
+  assert.ok(transactions[0].amount < 0, 'charges become negative');
+  assert.ok(transactions.at(-1).amount > 0, 'the payment becomes positive');
+});
+
+test('parseCSV skips preamble rows above the real header', () => {
+  const csv = [
+    'Account: Everyday Checking',
+    'Exported 2026-08-22',
+    '',
+    'Date,Description,Amount',
+    '2026-08-01,RENT OAKWOOD,-2150.00',
+  ].join('\n');
+  const { transactions, errors } = parseCSV(csv, { accountId: 'chk' });
+  assert.deepEqual(errors, []);
+  assert.equal(transactions.length, 1);
+  assert.equal(transactions[0].category, 'Housing');
+});
+
+test('parseCSV reports a useful error when columns are missing', () => {
+  const { errors } = parseCSV('Foo,Bar\n1,2', {});
+  assert.ok(errors.length);
+  assert.match(errors.join(' '), /date column/i);
+});
+
+test('parseOFX reads STMTTRN blocks', () => {
+  const ofx = `OFXHEADER:100
+<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKACCTFROM><ACCTID>000123456789
+</BANKACCTFROM><BANKTRANLIST>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260801120000<TRNAMT>-42.10<FITID>A1<NAME>SQ *BLUE BOTTLE</STMTTRN>
+<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260802<TRNAMT>2665.40<FITID>A2<NAME>NORTHWIND PAYROLL</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
+  const { transactions, errors } = parseOFX(ofx);
+  assert.deepEqual(errors, []);
+  assert.equal(transactions.length, 2);
+  assert.equal(transactions[0].date, '2026-08-01');
+  assert.equal(transactions[0].amount, -42.1);
+  assert.equal(transactions[0].category, 'Dining');
+  assert.equal(transactions[1].category, 'Income');
+});
+
+// ------------------------------------------------------------ categorizing
+test('merchant normalization strips processor noise and auth codes', () => {
+  assert.equal(normalizeMerchant('SQ *BLUE BOTTLE COFFEE 8837261 CA'), 'BLUE BOTTLE COFFEE');
+  assert.equal(normalizeMerchant('AMAZON.COM*2X4B9'), 'AMAZON COM');
+});
+
+test('the town a card was used in is not part of the merchant', () => {
+  const cases = {
+    "TRADER JOE'S #221 SAN FRANCISCO CA": "TRADER JOE'S",
+    'NETFLIX.COM LOS GATOS CA': 'NETFLIX COM',
+    'STARBUCKS STORE 8871 SAN FRANCISCO CA': 'STARBUCKS STORE',
+    'COSTCO WHSE #0423 REDWOOD CITY CA': 'COSTCO WHSE',
+    'WHOLE FOODS MKT SEATTLE WA': 'WHOLE FOODS MKT',
+    'SHELL OIL 57444 PALO ALTO CA': 'SHELL OIL',
+    'SANTA FE COFFEE CO NM': 'SANTA FE COFFEE', // a name that opens like a city keeps it
+    'NEW BALANCE STORE BOSTON MA': 'NEW BALANCE STORE',
+    'UBER *TRIP HELP.UBER.COM CA': 'UBER TRIP HELP',
+    'SPOTIFY USA': 'SPOTIFY USA',
+  };
+  for (const [description, merchant] of Object.entries(cases)) {
+    assert.equal(categorize(description, -10).merchant, merchant, description);
+  }
+  // The same shop in two towns is one merchant.
+  assert.equal(categorize('TRADER JOE\'S #221 SAN FRANCISCO CA', -5).merchant,
+    categorize('TRADER JOE\'S #118 OAKLAND CA', -5).merchant);
+});
+
+test('a refund stays in the category it came back to, not income', () => {
+  assert.equal(categorize('AMAZON.COM REFUND', 42).category, 'Shopping');
+  assert.equal(categorize('AMAZON.COM', -42).category, 'Shopping');
+  assert.equal(categorize('MERCHANDISE RETURN 4471', 18).category, 'Other', 'an unknown refund is still not pay');
+  assert.equal(categorize('IRS TREAS 310 TAX REF', 900).category, 'Income', 'a tax refund is income');
+  assert.equal(categorize('ACH CREDIT NORTHWIND PAYROLL', 2665.4).category, 'Income');
+});
+
+test('a refund nets against its category, and never against income', () => {
+  const rows = [
+    txn('2026-08-03', 'ACH CREDIT NORTHWIND PAYROLL', 3000, 'pay'),
+    txn('2026-08-05', 'AMAZON.COM*2X4B9', -100, 'buy'),
+    txn('2026-08-09', 'AMAZON.COM REFUND', 25, 'back'),
+    txn('2026-08-10', 'TARGET 00021384', 40, 'target-return'), // more back than spent there
+  ];
+  const [aug] = buildMonthly(rows, ['2026-08']);
+  assert.equal(aug.income, 3000, 'the refunds are not pay');
+  assert.equal(aug.byCategory.Shopping, 35, '100 spent, 25 and 40 back');
+  assert.equal(aug.spend, 35);
+  assert.equal(aug.discretionary, 35);
+  assert.equal(aug.count, 1, 'a refund is not a purchase');
+
+  const [onlyBack] = buildMonthly([txn('2026-08-09', 'AMAZON.COM REFUND', 25, 'x')], ['2026-08']);
+  assert.equal(onlyBack.spend, 0, 'a month of only refunds spent nothing, not minus something');
+  assert.equal(onlyBack.byCategory.Shopping, undefined);
+});
+
+test('paying off a credit card is a transfer, not a purchase', () => {
+  assert.equal(categorize('CREDIT CARD PMT AUTOPAY', -1200).category, 'Transfer');
+});
+
+test('service groups identify genuinely redundant services', () => {
+  assert.equal(serviceGroup('NETFLIX.COM'), 'streaming_video');
+  assert.equal(serviceGroup('HBO MAX SUBSCRIPTION'), 'streaming_video');
+  assert.equal(serviceGroup('SPOTIFY USA'), 'music');
+  assert.equal(serviceGroup('GITHUB.COM'), null);
+});
+
+test('essentials and discretionary are separated', () => {
+  assert.equal(isEssential('Housing'), true);
+  assert.equal(isEssential('Dining'), false);
+});
+
+// -------------------------------------------------------------- recurring
+function monthlySeries(desc, amounts, startBackDays = 0) {
+  return amounts.map((amt, i) =>
+    txn(back(startBackDays + (amounts.length - 1 - i) * 30), desc, -amt, `${desc}-${i}`));
+}
+
+test('detects a steady monthly subscription', () => {
+  const rows = monthlySeries('SPOTIFY USA', [11.99, 11.99, 11.99, 11.99, 11.99, 11.99], 4);
+  const [rec] = detectRecurring(rows, ASOF);
+  assert.equal(rec.cadence, 'monthly');
+  assert.equal(rec.typicalAmount, 11.99);
+  assert.equal(rec.monthlyCost, 11.99);
+  assert.equal(rec.flags.filter((f) => f.type === 'price_increase').length, 0);
+});
+
+test('detects a price increase that hides inside normal tolerance', () => {
+  const rows = monthlySeries('NETFLIX.COM', [15.49, 15.49, 15.49, 17.99, 17.99, 17.99], 4);
+  const [rec] = detectRecurring(rows, ASOF);
+  const flag = rec.flags.find((f) => f.type === 'price_increase');
+  assert.ok(flag, 'price increase flagged');
+  assert.equal(flag.from, 15.49);
+  assert.equal(flag.to, 17.99);
+  assert.equal(flag.pct, 16);
+  assert.equal(rec.typicalAmount, 17.99, 'current price, not the average');
+});
+
+test('detects a free trial converting to full price', () => {
+  const rows = monthlySeries('NYTIMES DIGITAL', [4, 4, 4, 17, 17, 17], 4);
+  const [rec] = detectRecurring(rows, ASOF);
+  const flag = rec.flags.find((f) => f.type === 'trial_converted');
+  assert.ok(flag, 'trial conversion flagged');
+  assert.equal(flag.from, 4);
+  assert.equal(flag.to, 17);
+  assert.equal(rec.flags.some((f) => f.type === 'price_increase'), false, 'not double-reported as a price rise');
+});
+
+test('a bill that recurs reliably but varies in amount is kept as variable', () => {
+  const rows = monthlySeries('PG&E ELECTRIC UTILITY', [88, 142, 96, 71, 133, 104], 4);
+  const [rec] = detectRecurring(rows, ASOF);
+  assert.equal(rec.variable, true);
+  assert.equal(rec.cadence, 'monthly');
+  assert.equal(rec.flags.some((f) => f.type === 'price_increase'), false);
+});
+
+test('irregular everyday spending is not mistaken for a subscription', () => {
+  const rows = [3, 9, 11, 26, 27, 41, 44, 58].map((d, i) =>
+    txn(back(d), 'WHOLE FOODS MKT', -(40 + i * 17), `wf-${i}`));
+  assert.equal(detectRecurring(rows, ASOF).length, 0);
+});
+
+test('two matching charges a year apart count as an annual plan, flagged low confidence', () => {
+  const rows = [txn(back(365 + 353), '1PASSWORD ANNUAL PLAN', -59.88, 'p1'), txn(back(353), '1PASSWORD ANNUAL PLAN', -59.88, 'p2')];
+  const [rec] = detectRecurring(rows, ASOF);
+  assert.equal(rec.cadence, 'annual');
+  assert.equal(rec.confidence, 'low');
+  assert.ok(rec.flags.some((f) => f.type === 'annual_renewal_soon'));
+  assert.equal(rec.monthlyCost, 4.99);
+});
+
+test('overlaps group by kind of service, not by category label', () => {
+  const rows = [
+    ...monthlySeries('NETFLIX.COM', [17.99, 17.99, 17.99, 17.99], 4),
+    ...monthlySeries('HULU', [18.99, 18.99, 18.99, 18.99], 6),
+    ...monthlySeries('GITHUB.COM', [4, 4, 4, 4], 8),
+    ...monthlySeries('APPLE ICLOUD STORAGE', [2.99, 2.99, 2.99, 2.99], 10),
+  ];
+  const overlaps = findOverlaps(detectRecurring(rows, ASOF));
+  assert.equal(overlaps.length, 1);
+  assert.equal(overlaps[0].group, 'streaming_video');
+  assert.equal(overlaps[0].members.length, 2);
+});
+
+test('subscriptions exclude rent and variable utilities', () => {
+  const rows = [
+    ...monthlySeries('RENT OAKWOOD PROPERTY MGMT', [2150, 2150, 2150, 2150], 4),
+    ...monthlySeries('PG&E ELECTRIC UTILITY', [88, 142, 96, 71, 133, 104], 5),
+    ...monthlySeries('SPOTIFY USA', [11.99, 11.99, 11.99, 11.99], 6),
+  ];
+  const subs = subscriptionsOnly(detectRecurring(rows, ASOF));
+  assert.deepEqual(subs.map((s) => s.merchant), ['SPOTIFY USA']);
+});
+
+test('the weekly shop and a lunch spot recur, but they are regular spending, not bills', () => {
+  const rows = [
+    ...monthlySeries('RENT OAKWOOD PROPERTY MGMT', [2150, 2150, 2150, 2150], 4),
+    ...monthlySeries('PG&E ELECTRIC UTILITY', [88, 142, 96, 71, 133, 104], 5),
+    ...monthlySeries('SPOTIFY USA', [11.99, 11.99, 11.99, 11.99], 6),
+    ...monthlySeries('SAFEWAY #1711', [96, 131, 84, 118, 102], 7),
+    ...monthlySeries('SWEETGREEN', [14.5, 19.25, 16, 21.4, 15.75], 8),
+    ...monthlySeries('SHELL OIL 57444', [60, 60, 60, 60], 9),
+  ];
+  const found = detectRecurring(rows, ASOF);
+  const names = (list) => list.map((s) => s.merchant).sort();
+  assert.deepEqual(names(committedBills(found)), ['PG&E ELECTRIC UTILITY', 'RENT OAKWOOD PROPERTY'], 'a power bill that varies is still a bill');
+  assert.deepEqual(names(subscriptionsOnly(found)), ['SPOTIFY USA']);
+  assert.deepEqual(names(regularSpending(found)), ['SAFEWAY', 'SHELL OIL', 'SWEETGREEN'], 'gas at a steady price is still a fill-up');
+  assert.ok(found.every((s) => s.kind), 'each carries its kind for the page');
+});
+
+test('a weekly shop that runs bigger lately is not a price rise to cancel', () => {
+  // Eight weeks of groceries, the last four bigger: what a holiday month does.
+  const rows = [82, 79, 85, 81, 104, 108, 101, 106].map((amt, i) =>
+    txn(back((7 - i) * 7), 'TRADER JOE S #123 SAN MATEO CA', -amt, `tj-${i}`));
+  const [shop] = detectRecurring(rows, ASOF);
+  assert.equal(shop.kind, 'regular');
+  assert.ok(!shop.flags.some((f) => /price|trial/.test(f.type)), 'no price to rise');
+});
+
+test('a lunch spot that never charges the same twice has no price to raise', () => {
+  // Ten weeks of Sweetgreen, a bit more lately: what read as "raised its price 8%".
+  const amounts = [15.38, 14.83, 15.62, 15.08, 14.56, 16.63, 16.56, 17.33, 16.95, 18.23];
+  const rows = amounts.map((amt, i) => txn(back((amounts.length - 1 - i) * 7), 'SWEETGREEN SAN MATEO CA', -amt, `sg-${i}`));
+  const [lunch] = detectRecurring(rows, ASOF);
+  assert.equal(lunch.category, 'Dining', 'not a category the app already treats as everyday spending');
+  assert.equal(lunch.kind, 'regular');
+  assert.ok(!lunch.flags.some((f) => /price|trial/.test(f.type)));
+  assert.deepEqual(subscriptionsOnly([lunch]), []);
+  // A streamer at the same price to the cent is still a subscription, and still watched.
+  const netflix = [15.49, 15.49, 15.49, 17.99, 17.99, 17.99].map((amt, i) => txn(back((5 - i) * 30), 'NETFLIX.COM', -amt, `nf-${i}`));
+  const [nf] = detectRecurring(netflix, ASOF);
+  assert.equal(nf.kind, 'subscription');
+  assert.ok(nf.flags.some((f) => f.type === 'price_increase'));
+});
+
+test('a new weekly shop is not a new commitment to decide on', () => {
+  const rows = [96.2, 104.5, 88.1, 110.3, 99.75, 101.4].map((amt, i) => txn(back((5 - i) * 7), 'TRADER JOE S #123 SAN MATEO CA', -amt, `tj-${i}`));
+  const { alerts } = alertsFor(rows);
+  assert.ok(!alerts.some((a) => a.type === 'new_recurring'), alerts.map((a) => a.title).join('; '));
+});
+
+test('a habit says how long since you last went, rather than when it is due', () => {
+  const rows = [16, 18, 15, 17, 16, 19].map((amt, i) =>
+    txn(back((5 - i) * 7 + 3), 'SWEETGREEN SAN MATEO CA', -amt, `sg-${i}`));
+  const [lunch] = detectRecurring(rows, ASOF);
+  assert.equal(lunch.kind, 'regular');
+  assert.equal(lunch.daysSinceLast, 3);
+  assert.equal(lunch.lastCharge, back(3));
+});
+
+test('a store number after # is not part of the merchant; a name like 7 ELEVEN keeps its number', async () => {
+  const { merchantName } = await import('../server/analysis/categorize.js');
+  assert.equal(merchantName('MACY S #12 SAN FRANCISCO CA'), merchantName('MACY S #0412 SAN JOSE CA'));
+  assert.equal(merchantName('7-ELEVEN 32145'), '7 ELEVEN');
+});
+
+// ----------------------------------------------------------------- report
+function budgetFixture() {
+  // Six months ending in the current one: $6,000 in, $3,000 of essentials,
+  // $600 discretionary. Steady enough that any alert is clearly the fixture's.
+  const months = ['2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08'];
+  const rows = [];
+  for (const m of months) {
+    rows.push(txn(`${m}-02`, 'ACH CREDIT NORTHWIND PAYROLL', 6000, `inc-${m}`));
+    rows.push(txn(`${m}-03`, 'RENT OAKWOOD PROPERTY MGMT', -2500, `rent-${m}`));
+    rows.push(txn(`${m}-04`, 'WHOLE FOODS MKT', -500, `groc-${m}`));
+    rows.push(txn(`${m}-05`, 'CHIPOTLE 2281', -600, `dine-${m}`));
+  }
+  return rows;
+}
+
+test('report separates essential from discretionary and derives an allowance', () => {
+  const rows = budgetFixture();
+  const report = buildReport(rows, { savingsTarget: 500 }, ASOF);
+  const aff = report.affordability;
+  assert.equal(aff.income, 6000);
+  assert.equal(aff.fixedExpenses, 3000);
+  assert.equal(aff.savingsTarget, 500);
+  assert.equal(aff.allowance, 2500); // 6000 - 3000 - 500
+  assert.equal(report.thisMonth.essential, 3000);
+  assert.equal(report.thisMonth.discretionary, 600);
+});
+
+test('projection adds what normally lands in the rest of the month, not a flat average', () => {
+  // Rent on the 3rd; groceries split across the month, half before the 22nd
+  // and half after. On the 22nd this month's groceries are on their usual pace.
+  const months = ['2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08'];
+  const rows = [];
+  for (const m of months) {
+    rows.push(txn(`${m}-02`, 'ACH CREDIT NORTHWIND PAYROLL', 6000, `inc-${m}`));
+    rows.push(txn(`${m}-03`, 'RENT OAKWOOD PROPERTY MGMT', -2500, `rent-${m}`));
+    rows.push(txn(`${m}-10`, 'WHOLE FOODS MKT', -300, `groc1-${m}`));
+    if (m !== '2026-08') rows.push(txn(`${m}-26`, 'WHOLE FOODS MKT', -300, `groc2-${m}`));
+  }
+  const aff = buildReport(rows, {}, ASOF).affordability;
+  // 2,800 has landed; a normal month is 3,100, and 300 of it comes after the 22nd.
+  assert.equal(aff.projectedEssential, 3100);
+
+  // Groceries running hot: the late-month shop still comes on top.
+  rows.push(txn('2026-08-15', 'WHOLE FOODS MKT', -400, 'groc-extra'));
+  assert.equal(buildReport(rows, {}, ASOF).affordability.projectedEssential, 3500,
+    'the old "larger of landed or normal" said 3,200, as if no more groceries were coming');
+});
+
+test('a rent that is late this month is still in the projection', () => {
+  const rows = budgetFixture().filter((t) => t.id !== 'rent-2026-08');
+  const aff = buildReport(rows, {}, ASOF).affordability;
+  assert.ok(aff.projectedEssential >= 3000, `projected ${aff.projectedEssential}`);
+});
+
+test('an account is current if its balance is, whatever its transactions say', () => {
+  const accounts = [
+    { id: 'sav', name: 'Savings', type: 'savings', balance: 11250, balanceDate: '2026-08-21' },
+    { id: 'old', name: 'Old card', type: 'credit', balance: -10, balanceDate: '2026-06-01' },
+    { id: 'csv', name: 'Imported', type: 'checking' },
+  ];
+  const rows = [txn('2026-05-01', 'CHIPOTLE 2281', -20), { ...txn('2026-08-20', 'CHIPOTLE 2281', -20), accountId: 'csv' }];
+  rows[0].accountId = 'sav';
+  const [sav, old, csv] = accountSummary(accounts, rows, ASOF);
+  assert.equal(sav.stale, false, 'a transaction in May, but a balance reported yesterday');
+  assert.equal(sav.lastSeen, '2026-08-21');
+  assert.equal(old.stale, true, 'nothing at all since June');
+  assert.equal(csv.stale, false, 'imported two days ago');
+});
+
+test('projection adds a normal remainder instead of multiplying a one-off', () => {
+  const rows = [...budgetFixture(), txn(back(2), 'BEST BUY 1129', -1200, 'bigbuy')];
+  const report = buildReport(rows, {}, ASOF);
+  // Discretionary so far is 600 + 1200; the projection must not scale that up.
+  assert.ok(report.affordability.projectedDiscretionary < 2100,
+    `projection ${report.affordability.projectedDiscretionary} should stay near actual + a normal remainder`);
+  assert.ok(report.affordability.projectedDiscretionary >= 1800);
+});
+
+test('transfers and savings moves are excluded from spend', () => {
+  const rows = [
+    txn(back(3), 'CHIPOTLE 2281', -50, 'a'),
+    txn(back(3), 'CREDIT CARD PMT AUTOPAY', -1200, 'b'),
+    txn(back(3), 'WEALTHFRONT SAVINGS TRANSFER', -500, 'c'),
+  ];
+  const report = buildReport(rows, {}, ASOF);
+  assert.equal(report.thisMonth.spend, 50);
+});
+
+// ----------------------------------------------------------------- alerts
+function alertsFor(rows, settings = {}) {
+  const s = { ...{ categorySpikePct: 60, lowBufferDays: 10, notifyCooldownDays: 3, alertsEnabled: true }, ...settings };
+  const report = buildReport(rows, s, ASOF);
+  return { ...buildAlerts(rows, report, s, ASOF), report, settings: s };
+}
+
+test('going past the discretionary allowance is critical', () => {
+  const rows = [...budgetFixture(), txn(back(1), 'BEST BUY 1129', -2800, 'big')];
+  const { alerts } = alertsFor(rows);
+  const a = alerts.find((x) => x.type === 'over_budget');
+  assert.ok(a, 'over_budget raised');
+  assert.equal(a.severity, 'critical');
+  assert.equal(a.notify, true);
+});
+
+test('identical same-day charges are flagged as a possible double-bill', () => {
+  const rows = [
+    ...budgetFixture(),
+    txn(back(3), 'DOORDASH*ORDER 4471', -48.72, 'd1'),
+    txn(back(3), 'DOORDASH*ORDER 4471', -48.72, 'd2'),
+  ];
+  const { alerts } = alertsFor(rows);
+  const a = alerts.find((x) => x.type === 'duplicate_charge');
+  assert.ok(a);
+  assert.match(a.title, /2 identical charges/);
+  assert.match(a.body, /^Both on /, 'two charges are "both", not "all"');
+});
+
+test('bank fees are surfaced with the amount', () => {
+  const rows = [...budgetFixture(), txn(back(4), 'OVERDRAFT FEE', -35, 'f1')];
+  const { alerts } = alertsFor(rows);
+  const a = alerts.find((x) => x.type === 'fees_charged');
+  assert.ok(a);
+  assert.match(a.title, /\$35\.00/);
+});
+
+test('a missing paycheck is noticed', () => {
+  const rows = [];
+  for (let i = 8; i >= 1; i--) rows.push(txn(back(20 + i * 14), 'ACH CREDIT NORTHWIND PAYROLL', 2665.4, `p-${i}`));
+  // The account has rows from after the deposit was due, so it really is missing.
+  rows.push(txn(back(2), 'BLUE BOTTLE COFFEE', -6.5));
+  const { alerts } = alertsFor(rows);
+  const a = alerts.find((x) => x.type === 'income_missing');
+  assert.ok(a, 'late deposit flagged');
+  assert.match(a.title, /days late/);
+});
+
+test('a paycheck is not late when the import stops before it was due', () => {
+  // Paid on the 1st and 15th; the last download ran to December 19th and
+  // the app is opened on January 7th. Nothing says the January 1st deposit
+  // is missing: it has not been downloaded yet.
+  const rows = [];
+  for (const m of ['06', '07', '08', '09', '10', '11', '12']) {
+    rows.push(txn(`2026-${m}-01`, 'NORTHWIND INC PAYROLL PPD ID: 9111', 3200), txn(`2026-${m}-15`, 'NORTHWIND INC PAYROLL PPD ID: 9111', 3200));
+  }
+  rows.push(txn('2026-12-19', 'BLUE BOTTLE COFFEE', -6.5));
+  const late = (r, asOf) => buildAlerts(r, buildReport(r, {}, asOf), {}, asOf).alerts.find((x) => x.type === 'income_missing');
+  assert.equal(late(rows, '2027-01-07'), undefined);
+  // Once rows from after January 1st arrive without it, it is late, counted
+  // to the last row: 9 days on the 10th.
+  const later = [...rows, txn('2027-01-10', 'BLUE BOTTLE COFFEE', -6.5)];
+  const a = late(later, '2027-01-12');
+  assert.ok(a, 'missing once the rows run past it');
+  assert.match(a.title, /9 days late/);
+  assert.equal(a.body, "About $3,200.00 was due around Jan 1 (it comes twice a month), and nothing has arrived in what you've imported, up to Jan 10. This month's figures may be off until it does.");
+});
+
+test('a quiet month raises nothing critical', () => {
+  const { alerts } = alertsFor(budgetFixture());
+  assert.equal(alerts.filter((a) => a.severity === 'critical').length, 0);
+});
+
+test('alert ids are stable across runs so cooldowns survive restarts', () => {
+  const rows = [...budgetFixture(), txn(back(1), 'BEST BUY 1129', -2800, 'big')];
+  const a = alertsFor(rows).alerts.map((x) => x.id);
+  const b = alertsFor(rows).alerts.map((x) => x.id);
+  assert.deepEqual(a, b);
+});
+
+// ---------------------------------------------------------- notifications
+test('notifications respect dismissal and the cooldown window', () => {
+  const base = { severity: 'warn', notify: true, dismissed: false, lastNotified: null };
+  const dashboard = {
+    settings: { alertsEnabled: true, notifyCooldownDays: 3 },
+    alerts: [
+      { ...base, id: 'fresh' },
+      { ...base, id: 'dismissed', dismissed: true },
+      { ...base, id: 'recent', lastNotified: new Date(Date.now() - 3600e3).toISOString() },
+      { ...base, id: 'stale', lastNotified: new Date(Date.now() - 5 * 86400e3).toISOString() },
+      { ...base, id: 'quiet', notify: false },
+    ],
+  };
+  assert.deepEqual(dueNotifications(dashboard).map((a) => a.id), ['fresh', 'stale']);
+});
+
+test('notifications can be switched off entirely', () => {
+  const dashboard = {
+    settings: { alertsEnabled: false, notifyCooldownDays: 3 },
+    alerts: [{ id: 'x', notify: true, dismissed: false, lastNotified: null }],
+  };
+  assert.deepEqual(dueNotifications(dashboard), []);
+});
+
+test('a lumpy bill paid on the 1st is not mistaken for overspending', () => {
+  // Rent lands on the 3rd of every month, identical every time. Comparing the
+  // month-to-date against a prorated monthly average would show it ~40% "up".
+  const report = buildReport(budgetFixture(), {}, ASOF);
+  const housing = report.movers.find((m) => m.category === 'Housing');
+  assert.equal(housing.now, 2500);
+  assert.equal(housing.expectedByNow, 2500);
+  assert.equal(housing.pct, 0, 'identical rent shows no movement');
+});
+
+test('a genuine mid-month category spike is still caught', () => {
+  const rows = [...budgetFixture(), txn('2026-08-14', 'CHIPOTLE 2281', -900, 'spike')];
+  const report = buildReport(rows, {}, ASOF);
+  const dining = report.movers.find((m) => m.category === 'Dining');
+  assert.equal(dining.now, 1500);
+  assert.equal(dining.expectedByNow, 600);
+  assert.equal(dining.pct, 150);
+});
+
+// ------------------------------------------------------------------ bloat
+import { findBloat, checkCancellation, buildBloatAlerts } from '../server/analysis/bloat.js';
+import { assessUsage, cancelRoute } from '../server/analysis/usage.js';
+
+function bloatFor(rows, cleanup = {}, settings = {}) {
+  const s = { ...{ categorySpikePct: 60, lowBufferDays: 10 }, ...settings };
+  const recurring = detectRecurring(rows, ASOF);
+  const report = buildReport(rows, s, ASOF);
+  return findBloat(rows, recurring, report, s, cleanup, ASOF);
+}
+
+test('a membership whose companion spending stopped is flagged as unused', () => {
+  const rows = [
+    ...monthlySeries('UBER ONE MEMBERSHIP', Array(8).fill(9.99), 2),
+    // Eats orders dried up five months ago; the fee did not.
+    ...[150, 165, 180, 195].map((d, i) => txn(back(d), 'UBER EATS', -34.5, `eats-${i}`)),
+  ];
+  const item = bloatFor(rows).items.find((i) => i.kind === 'unused_membership');
+  assert.ok(item, 'unused membership detected');
+  assert.equal(item.confidence, 'high');
+  assert.equal(item.annualSaving, 119.88);
+  assert.match(item.reason, /No Uber trips or Eats orders since/);
+});
+
+test('a membership that is still being used is left alone', () => {
+  const rows = [
+    ...monthlySeries('DOORDASH DASHPASS', Array(8).fill(9.99), 2),
+    ...[4, 11, 19, 27, 40].map((d, i) => txn(back(d), 'DOORDASH*ORDER 4471', -42.1, `dd-${i}`)),
+  ];
+  const items = bloatFor(rows).items.filter((i) => i.kind === 'unused_membership');
+  assert.equal(items.length, 0, 'recent orders prove the membership earns its keep');
+});
+
+test('a membership with no companion spending at all is flagged', () => {
+  const rows = monthlySeries('INSTACART+ MEMBERSHIP', Array(6).fill(9.99), 3);
+  const item = bloatFor(rows).items.find((i) => i.kind === 'unused_membership');
+  assert.ok(item);
+  assert.match(item.reason, /have never appeared in your data/);
+});
+
+test('usage assessment ignores the membership fee itself as evidence of use', () => {
+  const rows = monthlySeries('DOORDASH DASHPASS', Array(6).fill(9.99), 2);
+  const [rec] = detectRecurring(rows, ASOF);
+  const usage = assessUsage(rec, rows, ASOF);
+  assert.equal(usage.recentUses, 0, 'the DashPass charge is not a DoorDash order');
+  assert.equal(usage.unused, true);
+});
+
+test('a utility that costs more is told to check the plan, not to cancel a subscription', () => {
+  const rows = [
+    ...monthlySeries('PG&E ELECTRIC UTILITY', [104.54, 104.54, 104.54, 120.5, 120.5, 120.5], 4),
+    ...monthlySeries('NETFLIX.COM', [15.49, 15.49, 15.49, 17.99, 17.99, 17.99], 6),
+  ];
+  const bloat = bloatFor(rows);
+  const power = bloat.items.find((i) => i.kind === 'price_creep' && /PG&E/.test(i.merchant));
+  assert.ok(power, 'still raised: the rate may really have gone up');
+  assert.equal(power.category, 'Utilities');
+  assert.equal(power.action.intent, 'plan');
+  assert.doesNotMatch(power.action.note, /cancel subscription|Apple|Google/);
+  assert.match(power.reason, /use and season/);
+  assert.equal(power.confidence, 'medium', 'a bill that moves with use is a maybe');
+
+  const netflix = bloat.items.find((i) => i.kind === 'price_creep' && /NETFLIX/.test(i.merchant));
+  assert.equal(netflix.action.intent, 'downgrade', 'a subscription still gets the subscription advice');
+  assert.equal(netflix.confidence, 'high');
+});
+
+test('savings are never counted twice for the same merchant', () => {
+  const rows = [
+    ...monthlySeries('NETFLIX.COM', [15.49, 15.49, 15.49, 17.99, 17.99, 17.99], 4),
+    ...monthlySeries('HULU', Array(6).fill(18.99), 6),
+    ...monthlySeries('DISNEY PLUS', Array(6).fill(13.99), 8),
+  ];
+  const bloat = bloatFor(rows);
+  const creep = bloat.items.find((i) => i.kind === 'price_creep');
+  const overlap = bloat.items.find((i) => i.kind === 'overlap');
+  assert.ok(creep && overlap, 'both findings surface');
+  // Netflix appears in both, so the overlap deducts what the price item counted.
+  const netflixAnnual = 17.99 * 12;
+  const disneyAnnual = 13.99 * 12;
+  assert.ok(Math.abs(overlap.annualSaving - (netflixAnnual + disneyAnnual - creep.annualSaving)) < 0.5,
+    `overlap ${overlap.annualSaving} should deduct the ${creep.annualSaving} already counted`);
+});
+
+test('silence for a full billing cycle confirms a cancellation', () => {
+  const entry = { status: 'cancelled', merchant: 'ZENFLOW YOGA', cancelledOn: back(45), cadenceDays: 30, annualCost: 348 };
+  const rows = [txn(back(60), 'ZENFLOW YOGA', -29, 'z1')];
+  const out = checkCancellation(entry, rows, ASOF);
+  assert.equal(out.status, 'verified');
+});
+
+test('a charge after cancellation is caught as a zombie, not silently accepted', () => {
+  const entry = { status: 'cancelled', merchant: 'ZENFLOW YOGA', cancelledOn: back(45), cadenceDays: 30, annualCost: 348 };
+  const rows = [txn(back(60), 'ZENFLOW YOGA', -29, 'z1'), txn(back(15), 'ZENFLOW YOGA', -29, 'z2')];
+  const out = checkCancellation(entry, rows, ASOF);
+  assert.equal(out.status, 'still_billing');
+  assert.equal(out.chargeCount, 1);
+  assert.equal(out.chargedSince, 29);
+
+  const alerts = buildBloatAlerts({ zombies: [{ ...entry, ...out }], open: [], queued: [], totals: { availableAnnual: 0 } }, ASOF);
+  assert.equal(alerts[0].type, 'zombie_charge');
+  assert.equal(alerts[0].severity, 'critical');
+});
+
+test('a cancellation inside its first billing cycle stays pending, not verified', () => {
+  const entry = { status: 'cancelled', merchant: 'ZENFLOW YOGA', cancelledOn: back(5), cadenceDays: 30, annualCost: 348 };
+  const out = checkCancellation(entry, [txn(back(20), 'ZENFLOW YOGA', -29, 'z1')], ASOF);
+  assert.equal(out.status, 'cancelled');
+  assert.ok(out.daysToConfirm > 0);
+});
+
+test('a descriptor that shifts slightly still counts as the same charge', () => {
+  const entry = { status: 'cancelled', merchant: 'ZENFLOW YOGA', cancelledOn: back(45), cadenceDays: 30 };
+  const rows = [txn(back(10), 'ZENFLOW YOGA ONLINE', -29, 'z2')];
+  assert.equal(checkCancellation(entry, rows, ASOF).status, 'still_billing');
+});
+
+test('items marked "keep" drop out of the available savings', () => {
+  const rows = monthlySeries('INSTACART+ MEMBERSHIP', Array(6).fill(9.99), 3);
+  const first = bloatFor(rows);
+  const id = first.items.find((i) => i.kind === 'unused_membership').id;
+  const after = bloatFor(rows, { [id]: { status: 'kept' } });
+  assert.equal(after.open.length, 0);
+  assert.equal(after.totals.availableAnnual, 0);
+  assert.equal(after.kept.length, 1);
+});
+
+test('app-store billing overrides the merchant cancellation route', () => {
+  const direct = cancelRoute('HBO MAX', 'HBO MAX SUBSCRIPTION');
+  const viaApple = cancelRoute('HBO MAX', 'APL* HBO MAX SUBSCRIPTION');
+  assert.equal(direct.method, 'online');
+  assert.equal(viaApple.method, 'app_store');
+  assert.equal(viaApple.via, 'apple');
+  assert.match(viaApple.note, /will not stop this charge/);
+});
+
+test('subscriptions with no observable usage go to review, not to the savings total', () => {
+  const rows = monthlySeries('SPOTIFY USA', Array(6).fill(11.99), 4);
+  const bloat = bloatFor(rows);
+  assert.equal(bloat.totals.availableAnnual, 0, 'nothing claimed as certain waste');
+  assert.equal(bloat.review.length, 1);
+  assert.equal(bloat.review[0].merchant, 'SPOTIFY USA');
+  assert.match(bloat.review[0].reason, /only you know/);
+});
+
+test('fee cleanup watches the fee category, not a fictional merchant', () => {
+  const entry = { status: 'cancelled', kind: 'fee_waste', merchant: 'Bank fees', cancelledOn: back(40), cadenceDays: 30, watch: { category: 'Fees' } };
+  const quiet = [txn(back(60), 'OVERDRAFT FEE', -35, 'f1')];
+  assert.equal(checkCancellation(entry, quiet, ASOF).status, 'verified');
+
+  const stillCharging = [...quiet, txn(back(10), 'ATM SURCHARGE FEE', -3.5, 'f2')];
+  const out = checkCancellation(entry, stillCharging, ASOF);
+  assert.equal(out.status, 'still_billing');
+  assert.equal(out.chargedSince, 3.5);
+});
+
+test('a group cleanup watches every service being dropped', () => {
+  const entry = { status: 'cancelled', kind: 'overlap', merchant: 'HULU + DISNEY PLUS', cancelledOn: back(40), cadenceDays: 30, watch: { merchants: ['HULU', 'DISNEY PLUS'] } };
+  const one = [txn(back(5), 'DISNEY PLUS', -13.99, 'd1')];
+  const out = checkCancellation(entry, one, ASOF);
+  assert.equal(out.status, 'still_billing', 'one survivor is enough to fail the check');
+  assert.equal(out.lastChargeMerchant, 'DISNEY PLUS');
+});
+
+test('a price rise counts as sorted only once the raised amount stops', () => {
+  const entry = { status: 'cancelled', kind: 'price_creep', merchant: 'NETFLIX COM', cancelledOn: back(40), cadenceDays: 30, watch: { merchants: ['NETFLIX COM'], minAmount: 17.98 } };
+  const downgraded = [txn(back(5), 'NETFLIX.COM', -9.99, 'n1')];
+  assert.equal(checkCancellation(entry, downgraded, ASOF).status, 'verified', 'a cheaper tier means it worked');
+  const unchanged = [txn(back(5), 'NETFLIX.COM', -17.99, 'n2')];
+  assert.equal(checkCancellation(entry, unchanged, ASOF).status, 'still_billing');
+});
+
+test('a service already cancelled is not recommended for cancellation again', () => {
+  const rows = [
+    ...monthlySeries('PELOTON MEMBERSHIP', Array(6).fill(44), 4),
+    ...monthlySeries('PLANET FITNESS MEMBERSHIP', Array(6).fill(24.99), 6),
+    ...monthlySeries('ZENFLOW YOGA ONLINE', Array(6).fill(29), 8),
+  ];
+  const before = bloatFor(rows).items.find((i) => i.kind === 'overlap');
+  assert.equal(before.members.length, 3);
+
+  const cleanup = {
+    zen: { status: 'cancelled', merchant: 'ZENFLOW YOGA ONLINE', cancelledOn: back(40), cadenceDays: 30, watch: { merchants: ['ZENFLOW YOGA ONLINE'] } },
+  };
+  const after = bloatFor(rows, cleanup).items.find((i) => i.kind === 'overlap');
+  assert.equal(after.members.length, 2, 'the cancelled service drops out of the comparison');
+  assert.ok(!after.evidence.drop.includes('ZENFLOW YOGA ONLINE'));
+  assert.ok(after.annualSaving < before.annualSaving, 'and out of the savings total');
+});
+
+// ------------------------------------------------------------ readable names
+test('a row is shown by the name people use, not the bank\'s text', () => {
+  const cases = {
+    'TST* SWEETGREEN': 'Sweetgreen',
+    'SQ *BLUE BOTTLE COFFEE': 'Blue Bottle Coffee',
+    'PAYPAL *NETFLIX': 'Netflix',
+    'AMAZON.COM*M12KD': 'Amazon',
+    'AMAZON MKTPL AMZN.COM/BILL WA': 'Amazon Marketplace',
+    'DOORDASH*ORDER 4471': 'DoorDash Order',
+    'STARBUCKS STORE 8871': 'Starbucks',
+    "TRADER JOE'S #221": "Trader Joe's",
+    'TRADER JOE S #123': "Trader Joe's",
+    'LOWE S #1102': "Lowe's",
+    'US BANK S CORP': 'US Bank S Corp',
+    'PGANDE WEB ONLINE': 'PG&E Web Online',
+    'YOU BOUGHT FIDELITY 500 INDEX FUND (FXAIX)': 'You Bought Fidelity 500 Index Fund (FXAIX)',
+    'DIVIDEND RECEIVED VANGUARD TOTAL STOCK MARKET ETF (VTI)': 'Dividend Received Vanguard Total Stock Market ETF (VTI)',
+    'WHOLE FOODS MKT 10382': 'Whole Foods Market',
+    'ACH CREDIT NORTHWIND PAYROLL': 'Northwind Payroll',
+    'NETFLIX.COM': 'Netflix',
+    'UBER   *TRIP HELP.UBER.COM': 'Uber Trip',
+    'SPOTIFY USA': 'Spotify',
+    'PG&E ELECTRIC UTILITY': 'PG&E Electric Utility',
+    '7-ELEVEN 32145': '7-Eleven',
+    'SQ *JOE & THE JUICE': 'Joe & the Juice',
+    'PURCHASE AUTHORIZED ON 12/17 STARBUCKS STORE 05544 SAN MATEO CA S586351234 CARD 1234': 'Starbucks',
+    'NORTHWIND INC DES:PAYROLL ID:XXXXX12 INDN:DOE,JANE CO ID:XXXXX PPD': 'Northwind Inc',
+  };
+  for (const [raw, want] of Object.entries(cases)) assert.equal(readableName(raw), want, raw);
+  assert.equal(readableName('#12345'), '#12345', 'a description that is all code is shown as it is');
+});
+
+test('your name for a merchant wins, and the bank text stays on the row', () => {
+  const plain = withName({ description: 'TST* SWEETGREEN', merchant: 'SWEETGREEN' });
+  assert.equal(plain.name, 'Sweetgreen');
+  assert.equal(plain.description, 'TST* SWEETGREEN', 'search, export and the tooltip still have it');
+  const aliased = withName({ description: 'TST* SWEETGREEN', merchant: 'salad place', aliasOf: 'SWEETGREEN' });
+  assert.equal(aliased.name, 'salad place', 'not title-cased or tidied');
+});
+
+test('flags speak of a merchant by its readable name, and keep the merchant in their keys', () => {
+  const asOf = '2026-12-19';
+  const txns = [
+    { id: 'a', date: '2026-12-16', description: 'DOORDASH*ORDER 4471', merchant: 'DOORDASH ORDER', amount: -48.72, category: 'Dining' },
+    { id: 'b', date: '2026-12-16', description: 'DOORDASH*ORDER 4471', merchant: 'DOORDASH ORDER', amount: -48.72, category: 'Dining' },
+  ];
+  const names = merchantNames(txns);
+  assert.equal(names.get('DOORDASH ORDER'), 'DoorDash Order');
+  setMerchantNames(names);
+  try {
+    assert.equal(say('DOORDASH ORDER'), 'DoorDash Order');
+    assert.equal(say('NEVER SEEN'), 'NEVER SEEN', 'an unknown merchant is said as it is');
+    const report = buildReport(txns, {}, asOf);
+    const dup = buildAlerts(txns, report, {}, asOf).alerts.find((a) => a.type === 'duplicate_charge');
+    assert.match(dup.title, /at DoorDash Order$/);
+  } finally {
+    setMerchantNames(new Map());
+  }
+});
+
+test('the notification digest counts flags the way the page does and says how far over the spending money', () => {
+  const dashboard = {
+    report: { monthLabel: 'December 2026', totals: { spendMTD: 5606 }, affordability: { remaining: -680.13, safeToSpendPerDay: 0 } },
+    openAlerts: [{ id: 'a' }, { id: 'b' }, { id: 'c', inCleanup: true }],
+  };
+  assert.equal(digest(dashboard), 'December 2026: $5,606 spent · $680 over your spending money · 2 things to look at, 1 more under Ways to save');
+
+  dashboard.report.affordability = { remaining: 400, safeToSpendPerDay: 36.4 };
+  dashboard.openAlerts = [];
+  assert.equal(digest(dashboard), 'December 2026: $5,606 spent · $400 left ($36/day) · nothing to look at');
+});
+
+test('pay on the 1st and 15th is twice a month, not every two weeks', () => {
+  const rows = [];
+  for (const m of ['06', '07', '08', '09', '10', '11', '12']) {
+    // August 15th 2026 is a Saturday: paid on Friday the 14th.
+    rows.push(txn(`2026-${m}-01`, 'NORTHWIND INC PAYROLL PPD ID: 9111', 3200), txn(`2026-${m}-${m === '08' ? '14' : '15'}`, 'NORTHWIND INC PAYROLL PPD ID: 9111', 3200));
+  }
+  const [pay] = detectIncomeRecurring(rows, '2026-12-20');
+  assert.equal(pay.cadence, 'twice-monthly');
+  assert.deepEqual(pay.daysOfMonth, [1, 15]);
+  assert.equal(pay.nextExpected, '2027-01-01', 'not December 29th, two weeks after the 15th');
+  assert.equal(pay.monthlyCost, 6400);
+
+  // Every other Friday drifts through the month and stays every two weeks.
+  const fortnightly = [];
+  for (let d = new Date(Date.UTC(2026, 5, 5)); d <= new Date(Date.UTC(2026, 11, 18)); d = new Date(d.getTime() + 14 * 86400000)) {
+    fortnightly.push(txn(d.toISOString().slice(0, 10), 'NORTHWIND INC PAYROLL PPD ID: 9111', 3200));
+  }
+  const [bi] = detectIncomeRecurring(fortnightly, '2026-12-20');
+  assert.equal(bi.cadence, 'biweekly');
+  assert.equal(bi.daysOfMonth, null);
+  assert.equal(bi.nextExpected, '2027-01-01', 'December 18th plus 14 days');
+});
+
+test('biweekly pay: a month with a third paycheck does not set income', () => {
+  // Fridays every two weeks from 2026-06-05: July has three (3, 17, 31).
+  const rows = [];
+  for (let d = new Date(Date.UTC(2026, 5, 5)); d <= new Date(Date.UTC(2026, 11, 18)); d = new Date(d.getTime() + 14 * 86400000)) {
+    rows.push(txn(d.toISOString().slice(0, 10), 'NORTHWIND INC PAYROLL PPD ID: 9111', 3200));
+  }
+  for (const m of ['06', '07', '08', '09']) rows.push(txn(`2026-${m}-01`, 'OAKWOOD PROPERTY MGMT RENT', -2400));
+  const r = buildReport(rows, {}, '2026-09-20');
+  assert.equal(r.monthly.find((m) => m.key === '2026-07').income, 9600, 'July brought three paychecks');
+  assert.equal(r.affordability.income, 6400, 'the typical month has two, with July in the window');
+});
+
+// ------------------------------------------------- which sign means money out
+const signs = (rows) => parseCSV(['Date,Description,Amount', ...rows.map(([d, a], i) => `2026-11-${String(i + 1).padStart(2, '0')},${d},${a}`)].join('\n'), { accountId: 'a' });
+const amountOf = (r, d) => r.transactions.find((t) => t.description === d).amount;
+
+test('a savings file is mostly deposits, and they are money in', () => {
+  const r = signs([['DEPOSIT', 450], ['INTEREST PAID', 3.1], ['Requested transfer from CHASE', 200], ['WITHDRAWAL', -100]]);
+  assert.equal(amountOf(r, 'DEPOSIT'), 450);
+  assert.equal(amountOf(r, 'INTEREST PAID'), 3.1);
+  assert.equal(amountOf(r, 'WITHDRAWAL'), -100);
+  assert.equal(amountOf(signs([['MOBILE DEPOSIT', 50], ['DEPOSIT 00231', 20]]), 'MOBILE DEPOSIT'), 50, 'nothing but deposits');
+});
+
+test('a card file that lists charges as positive is still read as spending', () => {
+  const shops = [['TRADER JOE S #123', 80], ['NETFLIX.COM', 17.99], ['SHELL OIL 5744', 41]];
+  assert.equal(amountOf(signs(shops), 'NETFLIX.COM'), -17.99);
+  assert.equal(amountOf(signs([...shops, ['DEPOSIT LAKE HOUSE RENTAL', 300]]), 'NETFLIX.COM'), -17.99, 'one row that says deposit does not outvote the shops');
+  assert.equal(amountOf(signs([...shops, ['INTEREST CHARGE ON PURCHASES', 12], ['ONLINE TRANSFER FROM CHECKING', -150]]), 'ONLINE TRANSFER FROM CHECKING'), 150, 'paying it off is money in');
+  assert.equal(amountOf(signs([['ZZYZX LLC', 80], ['QWERTY CO', 12], ['PLUGH INC', 9]]), 'QWERTY CO'), -12, 'and with nothing recognised, by the count, as before');
+});
+
+test('a checking file with more money in than out by count is not turned round', () => {
+  const r = signs([['ACME PAYROLL', 1500], ['ACME PAYROLL', 1500], ['MOBILE DEPOSIT', 60], ['VENMO CASHOUT', 40], ['TRADER JOE S #9', -88]]);
+  assert.equal(amountOf(r, 'TRADER JOE S #9'), -88);
+});
+
+// --------------------------------------------------------- transaction ids
+test('two different charges never share an id, however long the history', async () => {
+  const { hashId, setRowId } = await import('../server/util.js');
+  const seen = new Map();
+  let pair = null;
+  for (let i = 0; !pair && i < 2_000_000; i++) {
+    const id = hashId('chk', `charge ${i}`, '0');
+    if (seen.has(id)) pair = [seen.get(id), i]; else seen.set(id, i);
+  }
+  const [a, b] = pair.map((i) => setRowId({}, 'chk', `charge ${i}`, '0'));
+  assert.equal(a.shortId, b.shortId, 'the old ids clashed');
+  assert.notEqual(a.id, b.id);
+});
+
+test('a row saved under its old short id is recognised when it is imported again', async () => {
+  const { Store } = await import('../server/store.js');
+  const rows = () => signs([['DEPOSIT', 450], ['WITHDRAWAL', -100]]).transactions;
+  const books = Object.assign(Object.create(Store.prototype), {
+    state: { transactions: rows().map((t) => ({ ...t, id: t.shortId })), accounts: [], revision: 1 },
+  });
+  const r = books.addTransactions(rows(), null);
+  assert.deepEqual([r.added, r.duplicates], [0, 2]);
+  assert.equal(JSON.stringify(rows()).includes('shortId'), false, 'the short id is never saved');
+});

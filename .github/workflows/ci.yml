@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  # So a run can be started by hand. A run that fails before it starts
+  # cannot be retried, and without this the only way to get another was
+  # to push a commit that changed nothing.
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '22', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install
+        run: npm ci || npm install --no-audit --no-fund
+      - name: Test
+        run: npm test
+
+  no-dependencies:
+    # Zero runtime dependencies is the strongest security property this
+    # project has. Nothing enforced it, so the first convenient package
+    # would have ended it quietly. This fails the build instead.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Assert no runtime dependencies
+        run: |
+          count=$(node -pe "Object.keys(require('./package.json').dependencies || {}).length")
+          echo "runtime dependencies: $count"
+          test "$count" -eq 0
+
+  docs:
+    # The README's file tree and the test counts in the docs are copies of
+    # facts that live in the source tree, and a copy drifts. This one had
+    # listed a file twice, named a `samples/` directory that has never
+    # existed, and gone four tests stale — none of it wrong when written.
+    # Nothing was watching, so nobody noticed. Now something is.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Assert the docs match the repo
+        run: node scripts/check-docs.mjs
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm audit --audit-level=moderate

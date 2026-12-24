@@ -1,0 +1,381 @@
+// The flag engine. Every rule answers one question a person would actually
+// ask, and every alert carries the evidence that produced it — no black boxes.
+
+import { detectRecurring, findOverlaps, activeRecurring, subscriptionsOnly, committedBills } from './recurring.js';
+import { isEssential, say } from './categorize.js';
+import { isSpend } from './report.js';
+import { dateText, diffDays, fmtMoney, hashId, howOften, monthKey, round2, timesUsual, today } from '../util.js';
+import { sumMoney } from '../money.js';
+
+const SEVERITY_RANK = { critical: 0, warn: 1, info: 2 };
+
+/**
+ * Paychecks are recurring too. The detector works on spending, so income is
+ * flipped negative to run through the same cadence logic.
+ */
+export function detectIncomeRecurring(txns, asOf = today()) {
+  const income = txns.filter((t) => t.amount > 0 && t.category === 'Income');
+  return detectRecurring(income.map((t) => ({ ...t, amount: -t.amount })), asOf);
+}
+
+/** Most serious first, then most recent. */
+export function sortAlerts(list) {
+  return list.sort((a, b) =>
+    (SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]) || (a.date < b.date ? 1 : -1));
+}
+
+const money = fmtMoney;
+
+function alert(o) {
+  return {
+    id: hashId(o.type, o.key ?? '', o.date ?? ''),
+    severity: 'info',
+    notify: o.severity === 'critical' || o.severity === 'warn',
+    ...o,
+  };
+}
+
+/**
+ * @param {Array} txns
+ * @param {object} report  output of buildReport
+ * @param {object} settings
+ * @param {string} asOf
+ * @returns {{alerts: Array, recurring: Array, overlaps: Array}}
+ */
+/**
+ * @param {object} precomputed  recurring series already detected by the
+ *   pipeline. Detection is the expensive part of a dashboard build and three
+ *   callers used to each redo it; now it happens once per revision.
+ */
+export function buildAlerts(txns, report, settings, asOf = today(), precomputed = {}) {
+  const out = [];
+  const aff = report.affordability;
+  const recurring = precomputed.recurring || detectRecurring(txns, asOf);
+  // "Drop one of your three gyms" is wrong advice when you already cancelled
+  // one of them: services the person marked cancelled leave the overlap count.
+  const settled = precomputed.settledMerchants || new Set();
+  const overlaps = findOverlaps(recurring.filter((r) => !settled.has(r.merchant)));
+  const active = activeRecurring(recurring);
+  const subs = subscriptionsOnly(recurring);
+  const bills = committedBills(recurring);
+  const month = report.currentMonth;
+
+  // ---------------------------------------------------------------- budget
+  // A provisional budget is a guess from a single partial month — not something
+  // to raise alarms against. Numbers still show; the nagging waits for history.
+  if (aff.allowance > 0 && !aff.provisional) {
+    if (aff.remaining < 0) {
+      out.push(alert({
+        type: 'over_budget',
+        key: month,
+        date: asOf,
+        severity: 'critical',
+        // Plain words throughout: "extras" for what you choose to buy, "spending
+        // money" for what there is for them. Not "discretionary", not "allowance".
+        title: `You've gone ${money(Math.abs(aff.remaining))} over your spending money`,
+        body: `${money(aff.discretionaryMTD)} on extras this month, with ${money(aff.allowance)} to spend on them and ${report.daysRemaining} day${report.daysRemaining === 1 ? '' : 's'} left. Anything more comes out of savings or the money for your bills.`,
+        amount: aff.remaining,
+        evidence: { allowance: aff.allowance, spent: aff.discretionaryMTD, daysRemaining: report.daysRemaining },
+      }));
+    // Fast against your usual is not a budget problem when the allowance is
+    // nowhere near used: "3.2x your normal pace" with $544 of a $3,392
+    // allowance spent on day 20 only repeated the Shopping spike. It warns
+    // once you are through the allowance faster than through the month, or
+    // the month is heading for most of it.
+    } else if (aff.pace >= 1.15 && aff.discretionaryMTD > 50 && (
+      aff.discretionaryMTD > aff.allowance * (report.elapsedDays / report.totalDays)
+      || aff.projectedDiscretionary > aff.allowance * 0.8)) {
+      const over = round2(aff.discretionaryMTD - aff.expectedByNow);
+      out.push(alert({
+        type: 'overspend_pace',
+        key: month,
+        date: asOf,
+        severity: 'warn',
+        title: timesUsual(Math.round((aff.pace - 1) * 100))
+          ? `You're spending ${timesUsual(Math.round((aff.pace - 1) * 100))} as fast as usual this month`
+          : `You're spending ${Math.round((aff.pace - 1) * 100)}% faster than usual this month`,
+        body: `By day ${report.elapsedDays} you'd usually have spent ${money(aff.expectedByNow)} on extras; you've spent ${money(aff.discretionaryMTD)}, ${money(over)} more. At this rate the month ends near ${money(aff.projectedDiscretionary)}, with ${money(aff.allowance)} of spending money.`,
+        amount: over,
+        evidence: { pace: aff.pace, expected: aff.expectedByNow, actual: aff.discretionaryMTD, projected: aff.projectedDiscretionary },
+      }));
+    }
+
+    if (aff.remaining >= 0 && aff.runwayDays != null && aff.runwayDays < settings.lowBufferDays && report.daysRemaining > aff.runwayDays) {
+      out.push(alert({
+        type: 'low_runway',
+        key: month,
+        date: asOf,
+        severity: 'warn',
+        title: `Budget runs dry in ~${aff.runwayDays} day${aff.runwayDays === 1 ? '' : 's'}`,
+        body: `${money(aff.remaining)} left for ${report.daysRemaining} more days — about ${money(aff.safeToSpendPerDay)} a day. Your usual daily pace is ${money(aff.perDay)}.`,
+        amount: aff.remaining,
+        evidence: { remaining: aff.remaining, daysRemaining: report.daysRemaining, safePerDay: aff.safeToSpendPerDay },
+      }));
+    }
+  }
+
+  // ------------------------------------------------- individual large hits
+  const flaggedLarge = [];
+  for (const t of txns) {
+    if (!isSpend(t) || t.returnedOn) continue; // taken back: nothing to confirm
+    const amt = Math.abs(t.amount);
+    const age = diffDays(asOf, t.date);
+    if (age < 0 || age > 14) continue;
+    if (amt < report.largePurchaseThreshold) continue;
+    if (isEssential(t.category)) continue;
+
+    const eatsBudget = aff.allowance > 0 && amt > aff.allowance * 0.35;
+    flaggedLarge.push(t);
+    out.push(alert({
+      type: 'large_purchase',
+      key: t.id,
+      date: t.date,
+      severity: eatsBudget ? 'critical' : 'warn',
+      title: `${money(amt)} at ${say(t.merchant)}`,
+      body: eatsBudget
+        ? `That one purchase is ${Math.round((amt / aff.allowance) * 100)}% of a whole month's spending money (${money(aff.allowance)}). Left after it: ${money(aff.remaining)}.`
+        : `Above your ${money(report.largePurchaseThreshold)} large-purchase threshold, in ${t.category}. Worth confirming it was intentional.`,
+      amount: -amt,
+      category: t.category,
+      evidence: { transaction: t.id, description: t.description, allowance: aff.allowance },
+    }));
+  }
+  // ------------------------------------------------------- category spikes
+  // A purchase already flagged on its own is left out of its category's
+  // spike. Otherwise one $1,285 television is reported twice: once as itself
+  // and again as "Shopping is up 2496%" — the same dollars, the larger number.
+  // One full month is not a norm: a single November of groceries flagged
+  // December as "up 132%" on someone's first import. Spikes wait for two.
+  const normMonths = report.baseline?.monthsUsed ?? 3;
+  for (const m of normMonths >= 2 ? report.movers : []) {
+    if (m.expectedByNow <= 0) continue;
+    const excluded = flaggedLarge.filter((t) => t.category === m.category && monthKey(t.date) === month);
+    const excludedTotal = sumMoney(excluded, (t) => Math.abs(t.amount));
+    const now = round2(m.now - excludedTotal);
+    const delta = round2(now - m.expectedByNow);
+    const pct = Math.round((delta / m.expectedByNow) * 100);
+    if (delta < 60) continue;
+    if (pct < settings.categorySpikePct) continue;
+    const without = excluded.length === 1
+      ? ` Not counting the ${money(Math.abs(excluded[0].amount))} at ${say(excluded[0].merchant)}, flagged on its own.`
+      : excluded.length > 1
+        ? ` Not counting ${excluded.length} large purchases (${money(excludedTotal)}), flagged on their own.`
+        : '';
+    out.push(alert({
+      type: 'category_spike',
+      key: `${month}:${m.category}`,
+      date: asOf,
+      severity: m.essential ? 'info' : 'warn',
+      // Said the way a person would say it. "$435.51 so far versus $87.51 by
+      // this point in a normal month (your 3-month norm is $87.51 a month)"
+      // gave the same number twice and called it a norm.
+      title: timesUsual(pct) ? `You've spent ${timesUsual(pct)} your usual on ${m.category.toLowerCase()} this month` : `You've spent ${pct}% more than usual on ${m.category.toLowerCase()} this month`,
+      body: `${money(now)} so far this month. ${m.expectedByNow >= m.baseline * 0.95
+        ? `A usual month is about ${money(m.baseline)} all told`
+        : `By this point in a usual month it's about ${money(m.expectedByNow)}`} (going by your last ${normMonths >= 3 ? 3 : normMonths} months).${without}`,
+      amount: -delta,
+      category: m.category,
+      evidence: { now, expected: m.expectedByNow, baseline: m.baseline, excluded: excluded.map((t) => t.id) },
+    }));
+  }
+
+  // -------------------------------------------------------- subscriptions
+  for (const r of active) {
+    for (const f of r.flags) {
+      if (f.type === 'price_increase') {
+        out.push(alert({
+          type: 'price_increase',
+          key: `${r.merchant}:${f.date}`,
+          date: f.date,
+          severity: 'warn',
+          title: `${say(r.merchant)} raised its price ${f.pct}%`,
+          body: `${money(f.from)} → ${money(f.to)} on ${dateText(f.date, asOf)}. Charged ${howOften(r.cadence)}, that's ${money(f.annualImpact)} more a year.`,
+          amount: -(f.to - f.from),
+          category: r.category,
+          evidence: { merchant: r.merchant, from: f.from, to: f.to, cadence: r.cadence },
+        }));
+      }
+      if (f.type === 'trial_converted') {
+        out.push(alert({
+          type: 'trial_converted',
+          key: r.merchant,
+          date: f.date,
+          severity: 'warn',
+          title: `${say(r.merchant)} trial converted to ${money(f.to)}/${r.cadence === 'annual' ? 'yr' : 'mo'}`,
+          body: `First charge was ${money(f.from)}, now billing ${money(f.to)} on a ${r.cadence} cycle — ${money(r.annualCost)} a year if it stays.`,
+          amount: -f.to,
+          category: r.category,
+          evidence: { merchant: r.merchant, from: f.from, to: f.to },
+        }));
+      }
+      // A new habit is not a commitment to decide on: the weekly shop was
+      // "New recurring charge: Trader Joe's … worth deciding on now".
+      if (f.type === 'new' && r.kind !== 'regular') {
+        // A new commitment that costs more a year than a single purchase big
+        // enough to flag is a large purchase paid in instalments — worth
+        // checking, not filing under "for information".
+        const big = report.largePurchaseThreshold > 0 && r.annualCost >= report.largePurchaseThreshold;
+        out.push(alert({
+          type: 'new_recurring',
+          key: r.merchant,
+          date: f.since,
+          severity: big ? 'warn' : 'info',
+          title: `New recurring charge: ${say(r.merchant)}`,
+          body: `${money(r.typicalAmount)} ${howOften(r.cadence)}, first seen ${dateText(f.since, asOf)}. That's ${money(r.monthlyCost)} a month, ${money(r.annualCost)} a year.${big ? ` Over a year that is more than a single purchase it takes to be flagged as large (${money(report.largePurchaseThreshold)}), so it is worth deciding on now, while it is new.` : ''}`,
+          amount: -r.typicalAmount,
+          category: r.category,
+          evidence: { merchant: r.merchant, cadence: r.cadence, monthlyCost: r.monthlyCost },
+        }));
+      }
+      if (f.type === 'annual_renewal_soon') {
+        out.push(alert({
+          type: 'annual_renewal',
+          key: `${r.merchant}:${f.on}`,
+          date: asOf,
+          severity: 'warn',
+          title: `${say(r.merchant)} renews for ${money(f.amount)} in ${r.daysUntilNext} days`,
+          body: `The yearly charge is due ${dateText(f.on, asOf)}. Cancel before then if you don't want another year.`,
+          amount: -f.amount,
+          category: r.category,
+          evidence: { merchant: r.merchant, on: f.on, amount: f.amount },
+        }));
+      }
+    }
+  }
+
+  for (const o of overlaps) {
+    const saving = round2(o.cheapest.monthlyCost * 12);
+    out.push(alert({
+      type: 'overlapping_subscriptions',
+      key: o.group,
+      date: asOf,
+      severity: 'info',
+      title: `${o.members.length} ${o.label} — ${money(o.monthlyTotal)}/mo`,
+      body: `${o.members.map((m) => `${say(m.merchant)} ${money(m.monthlyCost)}`).join(' · ')}. Dropping just ${say(o.cheapest.merchant)} would save ${money(saving)} a year.`,
+      amount: -o.monthlyTotal,
+      evidence: { group: o.group, members: o.members },
+    }));
+  }
+
+  const recurringMonthly = sumMoney(active, (r) => r.monthlyCost);
+  const subsMonthly = sumMoney(subs, (r) => r.monthlyCost);
+  const billsMonthly = sumMoney(bills, (r) => r.monthlyCost);
+
+  if (aff.allowance > 0 && !aff.provisional && subsMonthly > aff.allowance * 0.25 && subsMonthly > 40) {
+    out.push(alert({
+      type: 'subscription_load',
+      key: month,
+      date: asOf,
+      severity: 'warn',
+      title: `Subscriptions take ${Math.round((subsMonthly / aff.allowance) * 100)}% of your spending money`,
+      body: `${subs.length} subscriptions come to ${money(subsMonthly)} a month (${money(subsMonthly * 12)} a year) before you buy anything else. Your spending money is ${money(aff.allowance)} a month.`,
+      amount: -subsMonthly,
+      evidence: { count: subs.length, monthly: subsMonthly, allowance: aff.allowance, members: subs.map((r) => r.merchant) },
+    }));
+  }
+
+  // ------------------------------------------- possible double-billing
+  const byDayMerchant = new Map();
+  for (const t of txns) {
+    if (!isSpend(t)) continue;
+    if (diffDays(asOf, t.date) > 30) continue;
+    const k = `${t.date}|${t.merchant}|${Math.abs(t.amount).toFixed(2)}`;
+    if (!byDayMerchant.has(k)) byDayMerchant.set(k, []);
+    byDayMerchant.get(k).push(t);
+  }
+  for (const [k, list] of byDayMerchant) {
+    if (list.length < 2) continue;
+    const amt = Math.abs(list[0].amount);
+    if (amt < 5) continue; // coffee twice in a day is not a billing error
+    out.push(alert({
+      type: 'duplicate_charge',
+      key: k,
+      date: list[0].date,
+      severity: 'warn',
+      title: `${list.length} identical charges of ${money(amt)} at ${say(list[0].merchant)}`,
+      body: `${list.length === 2 ? 'Both' : 'All'} on ${dateText(list[0].date, asOf)}. Identical same-day amounts are usually a double-bill — worth a look before it ages out of the dispute window.`,
+      amount: -round2(amt * (list.length - 1)),
+      category: list[0].category,
+      evidence: { transactions: list.map((t) => t.id) },
+    }));
+  }
+
+  // ------------------------------------------- first-time merchant, big hit
+  const firstSeen = new Map();
+  for (const t of txns) {
+    if (!isSpend(t)) continue;
+    const prev = firstSeen.get(t.merchant);
+    if (!prev || t.date < prev) firstSeen.set(t.merchant, t.date);
+  }
+  for (const t of txns) {
+    if (!isSpend(t)) continue;
+    const amt = Math.abs(t.amount);
+    const age = diffDays(asOf, t.date);
+    if (age < 0 || age > 7) continue;
+    if (firstSeen.get(t.merchant) !== t.date) continue;
+    if (amt < report.largePurchaseThreshold * 0.6) continue;
+    if (amt >= report.largePurchaseThreshold) continue; // already flagged as large
+    out.push(alert({
+      type: 'new_merchant',
+      key: t.id,
+      date: t.date,
+      severity: 'info',
+      title: `First charge at ${say(t.merchant)} — ${money(amt)}`,
+      body: `No prior history with this merchant in your data. If you don't recognise it, check it now rather than later.`,
+      amount: -amt,
+      category: t.category,
+      evidence: { transaction: t.id, description: t.description },
+    }));
+  }
+
+  // ------------------------------------------------------------- fees
+  const fees = txns.filter((t) => t.category === 'Fees' && monthKey(t.date) === month && t.amount < 0);
+  if (fees.length) {
+    const total = round2(fees.reduce((s, t) => s + Math.abs(t.amount), 0));
+    out.push(alert({
+      type: 'fees_charged',
+      key: month,
+      date: fees[fees.length - 1].date,
+      severity: 'warn',
+      title: `${money(total)} in bank fees this month`,
+      body: `${fees.length} fee${fees.length === 1 ? '' : 's'}: ${fees.map((f) => `${say(f.merchant)} ${money(f.amount)}`).join(', ')}. These are usually refundable if you ask once.`,
+      amount: -total,
+      category: 'Fees',
+      evidence: { transactions: fees.map((t) => t.id) },
+    }));
+  }
+
+  // ------------------------------------------------------ income didn't land
+  // Late is judged against the rows you have. Opening the app on January 5th
+  // with an import that stops on December 19th said the paycheck was 7 days
+  // late: it had not been downloaded yet. The deposit is late only when the
+  // account it lands in has rows from after the day it was due.
+  const lastRow = new Map();
+  for (const t of txns) if (!(lastRow.get(t.accountId) >= t.date)) lastRow.set(t.accountId, t.date);
+  for (const r of (precomputed.incomeRecurring || detectIncomeRecurring(txns, asOf))) {
+    if (r.typicalAmount < 200) continue;
+    let through = '';
+    for (const t of txns) {
+      if (t.merchant !== r.merchant || t.amount <= 0 || t.category !== 'Income') continue;
+      const last = lastRow.get(t.accountId) || '';
+      if (last > through) through = last;
+    }
+    const seenTo = through && through < asOf ? through : asOf;
+    const overdue = diffDays(seenTo, r.nextExpected);
+    if (overdue > 5 && overdue < 45) {
+      out.push(alert({
+        type: 'income_missing',
+        key: `${r.merchant}:${r.nextExpected}`,
+        date: asOf,
+        severity: 'warn',
+        title: `${say(r.merchant)} deposit is ${overdue} days late`,
+        body: `About ${money(r.typicalAmount)} was due around ${dateText(r.nextExpected, asOf)} (it comes ${howOften(r.cadence)}), and nothing has arrived${seenTo < asOf ? ` in what you've imported, up to ${dateText(seenTo, asOf)}` : ''}. This month's figures may be off until it does.`,
+        amount: r.typicalAmount,
+        evidence: { merchant: r.merchant, expected: r.nextExpected, typical: r.typicalAmount },
+      }));
+    }
+  }
+
+  sortAlerts(out);
+  return { alerts: out, recurring, overlaps, recurringMonthly, subsMonthly, billsMonthly };
+}

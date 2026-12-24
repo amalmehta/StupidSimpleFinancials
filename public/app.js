@@ -1,0 +1,159 @@
+// Front end. Vanilla ES modules, no build step. This file starts the app;
+// each screen and dialog is its own module under js/.
+import { viewFromHash } from './views.js';
+import { $, data, esc, money, pollTimer, setPollTimer } from './js/base.js';
+import { api, apply, load, loadLists } from './js/load.js';
+import { authStatus, gate, showSetup, showUnlock, startView } from './js/gate.js';
+import { renderTrend } from './js/overview.js';
+import { dropzone } from './js/accounts.js';
+import { currentView, poll, setView, showSkeletons, toast, updateNotifyButton } from './js/notifications.js';
+import { renderNetWorth } from './js/networth.js';
+import { debounce } from './js/browser.js';
+import { renderPortfolio, renderProfiles, renderReports } from './js/reports.js';
+import { openTransactions } from './js/palette.js';
+import './js/render.js';
+import './js/settings.js';
+import './js/budget.js';
+
+// -------------------------------------------------------------- onboarding
+export function renderOnboarding() {
+  const el = $('#onboarding');
+  if (!el) return;
+  const empty = data.transactionCount === 0;
+  el.hidden = !empty;
+  // With nothing imported, the Overview below would be a page of $0 and an
+  // "All clear" it has no grounds for. The way in is the whole page until then.
+  document.body.classList.toggle('no-data', empty);
+  if (!empty) return;
+  el.innerHTML = `
+    <div class="card-head"><h2>Let's get your money in here</h2></div>
+    <p style="margin:0 0 14px;font-size:14px;color:var(--muted)">
+      Two ways to add your accounts, or a look around first. Your data stays on this computer.
+    </p>
+    <div class="rows">
+      <div class="row">
+        <div><div class="name">Add a download from your bank</div>
+          <div class="meta">On your bank's or card's website, download your recent activity (it's often under "Download" or "Export"), then choose that file here. Works right now, no setup.</div></div>
+        <button class="btn primary" id="ob-import">Choose a file</button>
+      </div>
+      <div class="row">
+        <div><div class="name">Have it update on its own</div>
+          <div class="meta">A paid service (SimpleFIN, about $15 a year) fetches new activity for you. You sign in on their site, not here, and it can only look, never move money.</div></div>
+        <button class="btn" id="ob-connect">Set it up</button>
+      </div>
+      <div class="row">
+        <div><div class="name">Look around with sample data first</div>
+          <div class="meta">Two years of made-up spending, so you can see what it shows before adding your own. Your own books stay empty and untouched.</div></div>
+        <button class="btn" id="ob-demo">Show me</button>
+      </div>
+    </div>`;
+  $('#ob-import').onclick = () => { $('#open-data').click(); setTimeout(() => $('#dropzone')?.click(), 150); };
+  $('#ob-connect').onclick = () => { $('#open-data').click(); setTimeout(() => $('#setup-token')?.focus(), 150); };
+  $('#ob-demo').onclick = async () => {
+    try { apply(await api('/api/sample/open', {})); } catch (err) { toast('warn', 'Could not open the sample', err.message); }
+  };
+}
+
+// ----------------------------------------------------------------- start
+showSkeletons();
+updateNotifyButton();
+
+export async function boot() {
+  const status = await authStatus();
+  $('#lock-now').hidden = status.mode !== 'passphrase';
+  if (status.needsSetup) { showSetup(); return false; }
+  if (status.locked) { showUnlock(); return false; }
+  gate.hide();
+  return true;
+}
+
+boot()
+  .then((open) => (open
+    ? loadLists()
+    : null))
+  .then(() => (gate.el().hidden ? load() : null))
+  .then(() => {
+    // Open where the link points, or where you were last.
+    if (gate.el().hidden) { setView(startView()); renderProfiles(); }
+    poll();
+    setPollTimer(setInterval(poll, 60_000));
+    setInterval(() => load({ background: true }), 5 * 60_000);
+  })
+  .catch((err) => {
+    $('#hero').innerHTML = `<div class="stat"><div class="label">Error</div><div class="value sm">Couldn't load</div><div class="sub">${esc(err.message)}</div></div>`;
+  });
+
+window.addEventListener('beforeunload', () => clearInterval(pollTimer));
+
+// On a phone the buttons beside Search fold into a menu (⋯). Choosing one, a
+// tap elsewhere or Escape closes it.
+{
+  const more = document.getElementById('more-actions');
+  const menu = document.getElementById('topbar-more');
+  const show = (open) => { menu.classList.toggle('open', open); more.setAttribute('aria-expanded', String(open)); };
+  more.addEventListener('click', (e) => { e.stopPropagation(); show(!menu.classList.contains('open')); });
+  menu.addEventListener('click', (e) => { if (e.target.closest('button')) show(false); });
+  document.addEventListener('click', (e) => { if (!menu.contains(e.target)) show(false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && menu.classList.contains('open')) { show(false); more.focus(); }
+  });
+}
+
+// The highlight under the open section slides to the next one rather than
+// jumping. One element, measured from the button it sits under, so it is the
+// same code in the sidebar, the top bar and the phone's tabs.
+{
+  const nav = document.getElementById('viewnav');
+  const pill = nav.querySelector('.navpill');
+  const place = (slide) => {
+    const on = nav.querySelector('.btn.nav[aria-current="page"]');
+    pill.classList.toggle('still', !slide);
+    pill.style.opacity = on && on.offsetWidth ? '1' : '0';
+    if (!on) return;
+    pill.style.width = `${on.offsetWidth}px`;
+    pill.style.height = `${on.offsetHeight}px`;
+    pill.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+  };
+  place(false);
+  new MutationObserver(() => place(true)).observe(nav, { subtree: true, attributes: true, attributeFilter: ['aria-current', 'hidden'] });
+  if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(() => place(false))).observe(nav);
+  document.fonts?.ready.then(() => place(false));
+}
+
+// The fade on the tab row's edge goes once there is nothing more to scroll to.
+{
+  const nav = document.getElementById('viewnav');
+  const edge = () => nav.classList.toggle('at-end', nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 2);
+  nav?.addEventListener('scroll', edge, { passive: true });
+  window.addEventListener('resize', edge);
+  edge();
+}
+
+// A phone turned sideways, or a window made much wider: redraw the charts at
+// the new width rather than stretching ones drawn for the old one.
+{
+  let drawnAt = window.innerWidth;
+  window.addEventListener('resize', debounce(() => {
+    if (!data || Math.abs(window.innerWidth - drawnAt) / drawnAt < 0.15) return;
+    drawnAt = window.innerWidth;
+    if (currentView === 'dashboard') renderTrend();
+    if (currentView === 'networth') renderNetWorth();
+    if (currentView === 'investments') renderPortfolio();
+    if (currentView === 'reports') renderReports();
+  }, 250));
+}
+
+// A view link pasted into the address bar, or Back after following one,
+// should change the view without a reload.
+window.addEventListener('hashchange', () => {
+  const v = viewFromHash(location.hash);
+  if (data && v && v !== currentView) setView(v);
+});
+
+// "Where it went" and "Where it goes" open the transactions behind a number.
+document.addEventListener('click', (e) => {
+  const link = e.target.closest?.('a.drill');
+  if (!link || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  openTransactions({ q: link.dataset.drillQ, category: link.dataset.drillCategory, month: link.dataset.drillMonth });
+});

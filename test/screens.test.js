@@ -1,0 +1,378 @@
+// What you add, answer and change, done the way a person does it: files
+// dropped, forms filled in, questions answered, things taken back.
+//
+// Most of this used to be checked by matching the page's source text, which
+// failed when a sentence was reworded and passed when a button did nothing.
+
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { bankFiles, choose, close, goto, open, page, pageErrors, press, run, skip, type, until } from './chrome.js';
+
+const DOWNLOADS = fs.mkdtempSync(path.join(os.tmpdir(), 'ssf-downloads-'));
+process.env.SSF_DOWNLOADS_DIR = DOWNLOADS;
+
+before(async () => {
+  if (skip) return;
+  await open();
+  // The browser's own boxes are never used: OK and Cancel say nothing.
+  await run(`window.__boxes = []; for (const k of ['confirm', 'prompt', 'alert']) window[k] = () => { window.__boxes.push(k); return null; };`);
+});
+after(async () => { await close(); fs.rmSync(DOWNLOADS, { recursive: true, force: true }); });
+
+const pad = (n) => String(n).padStart(2, '0');
+const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
+const us = (d) => `${pad(d.getMonth() + 1)}/${pad(d.getDate())}/${d.getFullYear()}`;
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dashboard = () => run(`return fetch('/api/dashboard').then((r) => r.json());`);
+const text = (sel) => run(`return ($('${sel}')?.innerText || '').replace(/\\s+/g, ' ').trim();`);
+const click = (sel) => run(`const el = $(${JSON.stringify(sel)}); if (!el) throw new Error('nothing at ' + ${JSON.stringify(sel)}); el.click();`);
+/** Type into a box as a person does, replacing what is in it. */
+async function fill(sel, words) {
+  await run(`const el = $(${JSON.stringify(sel)}); el.focus(); el.select?.();`);
+  if (words === '') await run(`const el = $(${JSON.stringify(sel)}); el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true }));`);
+  else await type(words);
+}
+const clearToasts = () => run(`$$('.toast').forEach((t) => t.remove());`);
+async function undoFromToast() {
+  await until(`$('.toast-undo')`, 'a message with Undo');
+  await click('.toast-undo');
+  await until(`$$('.toast').some((t) => /Undone/.test(t.textContent))`, 'Undone');
+  await clearToasts();
+}
+
+/** The two bank files, with money sent to people and a shop the app can't place among them. */
+function files() {
+  const { chase, citi } = bankFiles();
+  const [head, ...rows] = chase.trim().split('\n');
+  const extra = [[3, 'ODDSHOP 12', 31.5], [9, 'ODDSHOP 12', 28.25], [2, 'VENMO *JAMIE LEE', 40], [16, 'VENMO *JAMIE LEE', 25], [6, 'VENMO CASHOUT', 60], [4, 'ONLINE BANKING', 450]]
+    .map(([d, desc, a]) => `DEBIT,${us(daysAgo(d))},${desc},-${a.toFixed(2)},ACH,,,`);
+  return { chase: [head, ...rows, ...extra].join('\n'), citi };
+}
+
+// ------------------------------------------------------- nothing added yet
+test('with nothing imported, every screen says what will be there and how to start', { skip }, async () => {
+  await run(`[...document.querySelectorAll('#gate button')].find((b) => /keep it on this computer/i.test(b.textContent)).click();`);
+  await until(`$('#gate').hidden && !$('#onboarding').hidden`, 'the first screen');
+  for (const view of ['budget', 'transactions', 'networth', 'reports']) {
+    await goto(view);
+    await run('await wait(250);');
+    const said = await text(`#view-${view}`);
+    assert.doesNotMatch(said, /nothing matching|\$0\b/, `${view} speaks of figures it has no grounds for`);
+    assert.equal(await run(`return !!$('#view-${view} [data-open-accounts]') || '${view}' === 'reports';`), true, `${view} has the way to add a download`);
+  }
+  await click('#view-reports [data-open-accounts], #view-networth [data-open-accounts]');
+  await until(`$('#data-dialog').open`, 'Accounts & data');
+  await run(`$('#data-dialog').close();`);
+});
+
+// ------------------------------------------------------------ adding files
+test('a file let go of anywhere on the window is added, once', { skip }, async () => {
+  const { chase, citi } = files();
+  await goto('dashboard');
+  const drag = `const dt = new DataTransfer(); dt.items.add(new File([window.__csv], 'Chase1234_Activity.CSV'));
+    const send = (type, on = document.body) => { const e = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }); on.dispatchEvent(e); return e.defaultPrevented; };`;
+  await run(`window.__csv = ${JSON.stringify(chase)};`);
+  const over = await run(`${drag} send('dragenter'); const taken = send('dragover'); return { taken, said: getComputedStyle(document.body, '::after').content };`);
+  assert.equal(over.taken, true, 'or the browser would open the file and leave the app');
+  assert.match(over.said, /Drop it/);
+  await run(`${drag} send('drop');`);
+  await until(`/added to/.test($('#import-note').textContent)`, 'the file to be added');
+  assert.equal(await run(`return getComputedStyle(document.body, '::after').content;`), 'none', 'and the sign goes away');
+  // On the drop zone itself the window's own handler leaves it alone.
+  await run(`${drag} send('drop', $('#dropzone'));`);
+  await until(`/Nothing new/.test($('#import-note').textContent)`, 'the same file recognised');
+  await run(`$('#data-dialog').close();`);
+  await choose({ 'Citi Custom Cash.csv': citi });
+  await until(`/2 accounts/.test($('#subtitle').textContent)`, 'both accounts');
+  assert.equal((await dashboard()).imports.filter((i) => i.added > 0).length, 2);
+  await clearToasts();
+});
+
+test('a bank file in Downloads is offered on the Overview, and added with one press', { skip }, async () => {
+  const words = `Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #,\nDEBIT,${us(daysAgo(1))},CORNER CAFE,-7.25,ACH,,,\n`;
+  fs.writeFileSync(path.join(DOWNLOADS, 'Chase1234_Activity_new.CSV'), words);
+  fs.writeFileSync(path.join(DOWNLOADS, 'guests.csv'), 'Name,Table\nSam,4\n');
+  await goto('dashboard');
+  assert.equal(await run(`return $('#found-card').hidden;`), true, 'not looked for until asked');
+  await click('#open-data');
+  await click('#watchDownloads');
+  await until(`!$('#found-card').hidden`, 'the offer', 20000);
+  await run(`$('#data-dialog').close();`);
+  assert.match(await text('#found-card'), /A new bank file in your Downloads Chase1234_Activity_new\.CSV from Chase/);
+  assert.doesNotMatch(await text('#found-card'), /guests/);
+  await click('[data-found-add]');
+  await until(`$('#found-card').hidden && $$('.toast').some((t) => /1 transactions? from/.test(t.textContent))`, 'the file added');
+  assert.equal(await run(`return $('#data-dialog').open;`), false, 'with nothing to settle, it stays out of the way');
+  await clearToasts();
+});
+
+// --------------------------------------------------------------- questions
+test('money sent to someone is asked about once, and counts as what you say', { skip }, async () => {
+  await goto('dashboard');
+  await until(`!$('#people-card').hidden`, 'the question');
+  assert.match(await text('#people-card'), /Jamie Lee \$65 in 2 payments by Venmo/);
+  assert.doesNotMatch(await text('#people-card'), /cashout/i, 'your own balance moving is not a question');
+  const spent = async () => (await dashboard()).report.monthly.reduce((n, m) => n + (m.byCategory.Gifts || 0), 0);
+  assert.equal(await spent(), 0);
+  await run(`const s = $('[data-person]'); s.value = 'Gifts'; s.onchange();`);
+  await until(`$('#people-card').hidden`, 'the question answered');
+  assert.equal(await spent(), 65);
+  await undoFromToast();
+  await until(`!$('#people-card').hidden`, 'the question back');
+  await click('[data-person-no]');
+  await until(`$('#people-card').hidden`, '"No" to be an answer too');
+  assert.equal(await spent(), 0);
+  await clearToasts();
+});
+
+test('money moved between your own accounts is asked about, then counts as neither spent nor earned', { skip }, async () => {
+  assert.equal(await run(`return $('#moves-card').hidden;`), true, 'one side alone is not a pair');
+  await choose({ 'Ally Savings.csv': `Date,Description,Amount\n${iso(daysAgo(3))},DEPOSIT,450.00\n${iso(daysAgo(8))},MONTHLY FEE,-2.00\n` });
+  await until(`!$('#moves-card').hidden`, 'the question');
+  await run(`$('#data-dialog').close();`);
+  assert.match(await text('#moves-card'), /Did you move this money yourself\?.*\$450\.00 from Chase.* to Ally Savings “Online Banking” .*, then “Deposit”/);
+  const other = async () => (await dashboard()).report.monthly.reduce((n, m) => n + (m.byCategory.Other || 0), 0);
+  const was = await other();
+  await click('[data-move-yes]');
+  await until(`$('#moves-card').hidden`, 'the question answered');
+  assert.equal(Math.round(was - await other()), 450);
+  await undoFromToast();
+  await until(`!$('#moves-card').hidden`, 'the question back');
+  assert.equal(await other(), was);
+  await click('[data-move-yes]');
+  await until(`$('#moves-card').hidden`, 'the question answered again');
+  await clearToasts();
+});
+
+test('Coming up says whether the money lasts until payday', { skip }, async () => {
+  await goto('dashboard');
+  const { runway } = await dashboard();
+  assert.ok(runway.known && runway.nextIncome, 'a checking balance and a payday are known');
+  const said = await text('.payday');
+  assert.match(said, runway.shortfall > 0 ? /^About \$[\d,]+ short before payday/ : /^About \$[\d,]+ left by payday/);
+  assert.match(said, /in checking and savings, less .*everyday spending/);
+});
+
+test('something that repeats but isn\'t a bill comes off the list, and goes back on', { skip }, async () => {
+  await goto('bills');
+  await until(`$('#bills-tidy')`, 'the Bills screen');
+  const n = await run(`return $$('.bill-row').length;`);
+  await click('#bills-tidy');
+  const [first, buttons] = await run(`return [$('.bill-row .name').textContent.trim(), $$('[data-not-bill]').length];`);
+  assert.equal(buttons, await run(`return $$('.bill-group').filter((g) => !/Places you go back to/.test(g.textContent)).reduce((k, g) => k + g.querySelectorAll('.bill-row').length, 0);`), 'every bill and subscription has its button');
+  await click('[data-not-bill]');
+  await until(`$('[data-bill-back]')`, 'the list of what was taken off');
+  assert.equal(await run(`return $$('.bill-row').length;`), n - 1);
+  assert.match(await text('.bills-foot'), new RegExp(`Not bills, because you said so: ${first.split(' ')[0]}`));
+  await click('[data-bill-back]');
+  await until(`$$('.bill-row').length === ${n}`, 'it back on the list');
+  await clearToasts();
+});
+
+// ------------------------------------------------------------ transactions
+const findRows = async (q) => {
+  await goto('transactions');
+  await until(`$('#bq')`, 'the search box');
+  await run(`const b = $('#bq'); b.value = ${JSON.stringify(q)}; b.dispatchEvent(new Event('input'));`);
+  await until(`/matching/.test($('#browser-note').textContent) && !/showing/.test($('#browser-note').textContent)`, `rows for ${q}`);
+  await run('await wait(400);');
+};
+
+test('a shop is renamed, and a note written, in one box; Undo takes both back', { skip }, async () => {
+  await findRows('oddshop');
+  await click('#browser-body .txrow .name');
+  await until(`$('#row-dialog').open`, 'the transaction');
+  assert.match(await text('#row-text'), /out\. Your statement calls it "ODDSHOP 12"|out\./);
+  await fill('#row-name', 'Corner shop');
+  await fill('#row-note', 'light bulbs');
+  await run(`$('#row-form').requestSubmit();`);
+  await until(`!$('#row-dialog').open && $$('#browser-body .txrow').length === 2 && $$('#browser-body .name').every((n) => n.textContent === 'Corner shop')`, 'both rows renamed');
+  assert.match(await text('#browser-body .txnote'), /light bulbs/);
+  await undoFromToast();
+  await until(`!$('#browser-body .txnote') && $$('#browser-body .name').every((n) => /oddshop/i.test(n.textContent))`, 'both put back');
+});
+
+test('moving the same shop twice, the row itself offers to always do it', { skip }, async () => {
+  await findRows('oddshop');
+  await run(`const { api, apply } = await import('/js/load.js'); const { loadBrowser, browser } = await import('/js/browser.js');
+    for (let i = 0; i < 2; i++) apply(await api('/api/transactions/bulk', { ids: browser.rows.map((t) => t.id), category: 'Pets' })); // the second time changes nothing
+    await loadBrowser();`);
+  await until(`$('.guess')`, 'the offer');
+  assert.equal(await run(`return $$('.guess').length;`), 1, 'asked once, not on every row');
+  assert.match(await text('.guess'), /to Pets twice\. Always do that\?/);
+  await click('[data-guess-yes]');
+  await until(`!$('.guess')`, 'the question answered');
+  assert.equal(await run(`return JSON.parse((await fetch('/api/export?format=json').then((r) => r.json())).content).rules.length;`), 1);
+  await clearToasts();
+});
+
+test('adding by hand asks spent or received, and a purchase isn\'t filed as pay', { skip }, async () => {
+  await findRows('');
+  await click('#badd');
+  await fill('#a-desc', 'Farmers market');
+  await fill('#a-amt', '12.50');
+  await run(`$('#add-form').requestSubmit();`);
+  await until(`$$('.toast').some((t) => /Farmers market is in your transactions/.test(t.textContent))`, 'it to be added');
+  const at = (q) => run(`return (await fetch('/api/transactions?q=${q}').then((r) => r.json())).transactions[0];`);
+  let row = await at('Farmers');
+  assert.deepEqual([row.amount, row.category], [-12.5, 'Other']);
+  await run(`const { renderBrowser } = await import('/js/browser.js'); renderBrowser();`);
+  await click('#badd');
+  await run(`const d = $('#a-dir'); d.value = 'in'; d.onchange();`);
+  await fill('#a-desc', 'Sold the bike');
+  await fill('#a-amt', '80');
+  await run(`$('#add-form').requestSubmit();`);
+  await until(`$$('.toast').some((t) => /Sold the bike/.test(t.textContent))`, 'the second');
+  row = await at('bike');
+  assert.deepEqual([row.amount, row.category], [80, 'Income']);
+  await clearToasts();
+});
+
+test('a search that finds nothing has a way back to everything', { skip }, async () => {
+  await findRows('zzzz');
+  await until(`$('#bclear')`, 'the way back');
+  await click('#bclear');
+  await until(`$$('#browser-body .txrow').length > 5 && $('#bq').value === ''`, 'everything again');
+});
+
+// ---------------------------------------------------------------- settings
+test('Settings is six things, says what it worked out for you, and says what a save changed', { skip }, async () => {
+  await click('#open-settings');
+  await until(`$('#settings-dialog').open`, 'Settings');
+  const seen = await run(`return { controls: $$('#settings-dialog .dialog-body input, #settings-dialog .dialog-body select').length,
+    focus: document.activeElement.textContent, income: $('#monthlyIncome').value, hint: $('#monthlyIncome').placeholder,
+    signs: $$('#settings-dialog .cur-field').map((e) => getComputedStyle(e, '::before').content), note: $('#settings-note').textContent };`);
+  assert.equal(seen.controls, 6);
+  assert.equal(seen.focus, 'Settings', 'it opens on its title, not a ringed Close');
+  assert.equal(seen.income, '', 'an automatic figure is an empty box');
+  assert.match(seen.hint, /^6,400, from your deposits$/);
+  assert.deepEqual(seen.signs, ['"$"', '"$"', '"$"', '"$"'], 'every money box carries the sign');
+  await fill('#savingsTarget', '500');
+  await click('#save-settings');
+  await until(`$$('.toast').some((t) => /Budget updated/.test(t.textContent) && /Changed savings target\\./.test(t.textContent))`, 'what changed');
+  await clearToasts();
+  assert.equal((await dashboard()).settings.savingsTarget, 500);
+  assert.equal((await dashboard()).settings.monthlyIncome, 0, 'the empty box is still automatic');
+});
+
+test('the theme button changes the page', { skip }, async () => {
+  const colour = () => run(`return getComputedStyle(document.body).backgroundColor;`);
+  const seen = new Set();
+  for (let i = 0; i < 3; i++) { seen.add(await colour()); await click('#theme-toggle'); await run('await wait(300);'); }
+  assert.ok(seen.size >= 2, [...seen].join(' '));
+});
+
+// ------------------------------------------------------ checks and backups
+test('a statement typed in: a match says so, and a difference says where to look', { skip }, async () => {
+  const from = iso(daysAgo(20)); const to = iso(daysAgo(1));
+  const id = (await dashboard()).accounts.find((a) => /Chase/.test(a.name)).id;
+  const total = await run(`const { transactions } = await fetch('/api/transactions?limit=2000&account=${id}').then((r) => r.json());
+    return transactions.filter((t) => t.amount < 0 && t.date >= '${from}' && t.date <= '${to}').reduce((n, t) => n - t.amount, 0);`);
+  await click('#open-data');
+  await click(`[data-check-account="${id}"]`);
+  await until(`$('.check-form')`, 'the form');
+  await run(`const f = $('.check-form').elements; f.from.value = '${from}'; f.to.value = '${to}';`);
+  const check = async (typed, want) => {
+    await run(`$('.check-result').innerHTML = '';`);
+    await fill('.check-form input[name=total]', typed);
+    await run(`$('.check-form').requestSubmit();`);
+    await until(`${want}.test($('.check-result').textContent)`, `${typed} to be checked`);
+    return text('.check-result');
+  };
+  await check('lots', '/Type the total/');
+  await check(total.toFixed(2), '/It matches, to the cent/');
+  assert.match(await check((total - 40).toFixed(2), '/more than the statement/'), /\$40\.00 more .*Jamie Lee|\$40\.00 more .*VENMO \*JAMIE LEE/i, 'the one row that is the difference is named');
+  await click('.check-form [data-cancel]');
+  assert.match(await text(`[data-account-row="${id}"]`), /\$40\.00 over your statement to/);
+  await run(`$('#data-dialog').close();`);
+});
+
+test('what can\'t be undone asks first, and Return backs out', { skip }, async () => {
+  const n = (await dashboard()).transactionCount;
+  await click('#open-data');
+  for (const [sel, title] of [['#accounts-list [data-remove]', /^Remove .*\?$/], ['#reset-data', /^Start over\?$/]]) {
+    await click(sel);
+    await until(`$('#ask-dialog').open`, 'the question');
+    const q = await run(`return { title: $('#ask-title').textContent, focus: document.activeElement.textContent, danger: $('#ask-choices .danger').textContent };`);
+    assert.match(q.title, title);
+    assert.equal(q.focus, 'Cancel');
+    assert.match(q.danger, /Remove|Delete/, 'the button says what it does');
+    await press('Enter');
+    await until(`!$('#ask-dialog').open`, 'the question to close');
+  }
+  assert.equal((await dashboard()).transactionCount, n);
+  await run(`$('#data-dialog').close();`);
+});
+
+test('a full backup dropped on the page asks before it replaces anything, and Undo puts things back', { skip }, async () => {
+  const backup = await run(`return (await fetch('/api/export?format=json').then((r) => r.json())).content;`);
+  const small = JSON.parse(backup);
+  small.transactions = small.transactions.slice(0, 5);
+  const n = (await dashboard()).transactionCount;
+  await click('#open-data');
+  await choose({ 'my-backup.json': JSON.stringify(small) });
+  await until(`$('#ask-dialog').open`, 'the question');
+  assert.match(await text('#ask-text'), new RegExp(`with 5 transactions in \\d accounts?\\. It takes the place of everything here now: ${n} transactions`));
+  await press('Enter');
+  await until(`!$('#ask-dialog').open`, 'backing out');
+  await run('await wait(200);');
+  assert.equal((await dashboard()).transactionCount, n, 'backing out changes nothing');
+  await choose({ 'my-backup.json': JSON.stringify(small) });
+  await until(`$('#ask-dialog').open`, 'the question again');
+  await click('#ask-choices .danger');
+  await until(`$$('.toast').some((t) => /Backup loaded/.test(t.textContent))`, 'the backup');
+  assert.equal((await dashboard()).transactionCount < n, true);
+  await undoFromToast();
+  assert.equal((await dashboard()).transactionCount, n);
+  await run(`$('#data-dialog').close();`);
+});
+
+// ------------------------------------------------------ search and the lock
+test('search understands everyday words, not only shops', { skip }, async () => {
+  for (const word of ['dark', 'export', 'password', 'import', 'cancel', 'goal']) {
+    await click('#open-search');
+    await until(`$('#palette').open`, 'Search');
+    await run(`const i = $('#palette-input'); i.value = '${word}'; i.dispatchEvent(new Event('input'));`);
+    await until(`$('#palette-results').children.length`, `something for ${word}`);
+    const first = await run(`return $('#palette-results').firstElementChild.innerText;`);
+    assert.doesNotMatch(first, /^Search transactions|matching/i, `"${word}" finds a task: ${first}`);
+    await run(`$('#palette').close();`);
+  }
+});
+
+test('unlocking with the passphrase opens the section the address names', { skip }, async () => {
+  const pass = 'a throwaway test phrase';
+  const res = await run(`const { api } = await import('/js/load.js'); return api('/api/auth/passphrase', { next: ${JSON.stringify(pass)} }).then(() => 'ok', (e) => e.message);`);
+  assert.equal(res, 'ok');
+  await run(`const { api } = await import('/js/load.js'); location.hash = '#reports'; await wait(600); await api('/api/auth/lock', {}); location.reload();`).catch(() => { /* the page went away, as asked */ });
+  await until(`document.readyState === 'complete' && $('#gate') && !$('#gate').hidden && $('#gate-pass').offsetWidth`, 'the lock screen');
+  await fill('#gate-pass', pass);
+  await run(`$('#gate-form').requestSubmit();`);
+  await until(`$('#gate').hidden && !$('#view-reports').hidden`, 'Reports, not the Overview', 30000);
+});
+
+test('the passphrase can be changed, and the new one is what opens it', { skip }, async () => {
+  await click('#open-data');
+  await until(`$('#changepass-form')`, 'the form');
+  await run(`for (let el = $('#changepass-form'); el; el = el.parentElement) if (el.tagName === 'DETAILS') el.open = true;`);
+  await fill('#changepass-now', 'not the one');
+  await fill('#changepass', 'a second throwaway phrase');
+  await fill('#changepass2', 'a second throwaway phrase');
+  await run(`$('#changepass-form').requestSubmit();`);
+  await until(`$$('.toast').some((t) => /Couldn.t change it/.test(t.textContent))`, 'a wrong passphrase refused');
+  await fill('#changepass-now', 'a throwaway test phrase');
+  await run(`$('#changepass-form').requestSubmit();`);
+  await until(`!$('#gate').hidden && $('#gate-pass').offsetWidth`, 'the lock screen');
+  await fill('#gate-pass', 'a second throwaway phrase');
+  await run(`$('#gate-form').requestSubmit();`);
+  await until(`$('#gate').hidden`, 'in with the new one', 30000);
+});
+
+test('nothing went wrong in the page, and the browser\'s own boxes were never used', { skip }, async () => {
+  assert.deepEqual(pageErrors.filter((e) => !/40[01]/.test(e)), []);
+  assert.deepEqual(await run(`return window.__boxes || [];`), []);
+});

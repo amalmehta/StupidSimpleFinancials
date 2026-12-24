@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 824 824">
+  <!-- The app's icon: the same artwork as mac/AppIcon.svg, without the margin
+       the macOS grid adds, for the page's tab, header and home-screen icon. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d6e9c"/>
+      <stop offset="1" stop-color="#274d72"/>
+    </linearGradient>
+  </defs>
+  <rect width="824" height="824" rx="185" fill="url(#bg)"/>
+  <g transform="translate(-50 -18)">
+    <path d="M246 150 H498 a24 24 0 0 1 24 24 V610 l-25 26 l-25 -26 l-25 26 l-25 -26 l-25 26 l-25 -26 l-25 26 l-25 -26 l-25 26 l-25 -26 l-25 26 l-25 -26 V174 a24 24 0 0 1 24 -24 Z" fill="#fbf6ee"/>
+    <rect x="262" y="220" width="220" height="24" rx="12" fill="#d3c8b6"/>
+    <rect x="262" y="284" width="168" height="24" rx="12" fill="#d3c8b6"/>
+    <rect x="262" y="348" width="198" height="24" rx="12" fill="#d3c8b6"/>
+    <rect x="262" y="440" width="118" height="30" rx="15" fill="#2f5d8a"/>
+    <circle cx="560" cy="568" r="152" fill="#284f75" opacity="0.35"/>
+    <circle cx="560" cy="560" r="150" fill="#c27650"/>
+    <circle cx="560" cy="560" r="108" fill="none" stroke="#e7b08f" stroke-width="16"/>
+  </g>
+</svg>

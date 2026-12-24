@@ -1,0 +1,162 @@
+# Limits worth knowing
+
+What this app does not do, and where the things it does do stop being
+reliable. Read this before trusting a number.
+
+Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
+[connecting accounts](CONNECTING-ACCOUNTS.md) · [security](SECURITY.md) ·
+[system design](SYSTEM-DESIGN.md)
+
+---
+
+- **The Mac app asks to be trusted.** Unless a release was signed with an Apple
+  Developer ID, macOS asks before opening it the first time
+  ([what to press](INSTALL.md)). It needs macOS 13.5, and doesn't look for new
+  versions by itself. Its data folder is separate from the
+  repo's `.data/`. Its notifications arrive only while it is running, in
+  view or not.
+- **Categorization is rules, not magic.** Unrecognised merchants land in
+  *Other*. Adding a line to the rules list fixes it permanently. When the
+  built-in rules learn a merchant (PG&E paying as "PGANDE WEB ONLINE", Duke
+  Energy, Lowe's), rows already stored in Other are re-read on the next
+  start; a category you chose yourself is never touched.
+- **"Unusual" needs a usual.** A category is only flagged as running high
+  once there are two full months to compare against; with one, it would be
+  measuring against a single month. Until then the Overview says what it
+  can't check yet rather than "All clear", and the category comparison says
+  what it compares with ("vs last month, the only full one so far").
+- **Recurring detection needs history.** Three charges normally, or two for
+  annual plans (marked *seen only twice so far*). A brand-new subscription won't be
+  spotted until it has billed a few times.
+- **Balances are only as good as the source.** An imported statement with a
+  running Balance column (Chase's does) sets the account's balance. Citi's
+  card export and Fidelity's activity download carry none, so those accounts
+  read "balance not known" and net worth names them as left out ("net worth,
+  without Citi Custom Cash and Fidelity ····5678") rather than counting them
+  as zero. Fidelity's Positions download fills its value in; a card's is
+  typed from the bank's site once and carried forward through the rows
+  imported after it, so a charge still pending when you typed it, which
+  posts later under an earlier date, is missed by both. Type it again now
+  and then. A synced card in credit still reads as debt: providers disagree
+  on the sign of a card balance, so only a figure you typed is trusted to
+  mean "owed" when positive.
+- **Downloads are capped, and the cap is silent.** Chase and Citi put at most
+  1,000 transactions in one download and drop the oldest past that; Fidelity
+  gives about 90 days at a time. A file of exactly 1,000 rows is flagged as
+  probably cut short, and a hole between two downloads is named, but rows a
+  bank never put in any file can't be noticed. These limits come from guides
+  written by others; none of the banks publishes them.
+- **Everything counts only what has been imported.** With files a week or more
+  old, the Overview says so and holds back Safe to spend and the month's
+  projection rather than reading them off a month missing its latest weeks;
+  the rest of the page still describes the data as it stands.
+- **Income is a typical month, not an average.** It is the median of the last
+  three whole months, so one bonus doesn't set it. Paid every two weeks, that
+  is two paychecks: the two months a year with a third read as a good month,
+  and the allowance sits about a thirteenth below your yearly average, on the
+  cautious side. Set your income in Settings to use a different figure.
+- **Twice a month needs five paychecks to tell apart from every two weeks.**
+  Until then pay on the 1st and 15th reads as every two weeks, and the next
+  payday can be expected a few days early. A paycheck is called late only
+  when the account it lands in has rows from more than five days after it
+  was due, so an import that hasn't reached payday yet never says so.
+- **A return is matched only when it is certain**: the same merchant, card
+  and amount to the cent, within 90 days. A partial refund, or a return
+  credited under a different name than the purchase, counts in the month it
+  arrives, and can make that month look cheaper than it was.
+- **A check has no payee.** Chase's file says "CHECK 1043" and nothing more,
+  so it lands in Other until you recategorise it.
+- **Zelle, Venmo and Cash App payments wait for your answer.** A bank file
+  can't tell a payment to a friend from one to your own account elsewhere, so
+  they stay out of spending until you say, once per person, on the Overview.
+  The question says how much is waiting. The answer goes by the name on the
+  bank's line: a payment that names nobody ("VENMO PAYMENT") shares one answer
+  with every other like it, and two people with the same name share theirs. A
+  payment to a name that reads as housing ("… MGMT", "PROPERTIES", "LEASING",
+  "APARTMENTS") counts as Housing without asking.
+- **"Left by payday" is an estimate.** It is the balances the app knows, less
+  the bills it expects and a usual month's everyday spending for the days
+  between. A bill it hasn't seen three times yet isn't in it, and what you owe
+  on cards is mentioned beside it, not taken off.
+- **A statement check compares totals.** It can name the one charge that
+  explains a difference; two or three that add up to it, it can't.
+- **A transfer is matched by amount and date.** With vague wording on both
+  sides it is asked about, not assumed, and counts twice until you answer. It
+  goes unnoticed if a fee made the amounts differ, it took more than four
+  days, or only one of the two accounts is in the app. Change such a row to
+  Transfer yourself.
+- **It can't see cash.** ATM withdrawals show as *Cash*; what happened next is
+  invisible.
+- **"Unused" only covers what leaves a trace.** Memberships with companion
+  spending can be judged; a streaming service cannot. The app never pretends
+  otherwise, which is why the savings figure excludes them.
+- **It cannot cancel anything for you.** No app can, without your login at each
+  merchant. It gets you to the cancel button and verifies the outcome.
+- **Synced data is only as good as the Bridge.** SimpleFIN refreshes from its
+  aggregator on its own schedule, so syncing more than once or twice a day
+  gains nothing, and a bank that needs re-authenticating must be fixed there.
+- **Sharing is one install, not a cloud.** Two people at one kitchen table
+  share these books with their own passphrases. Two people on two laptops do
+  not — there is no sync service, which is the point and also the limit.
+- **Migration covers four apps.** Mint, YNAB, Monarch and Copilot. Anything
+  else falls through to the generic CSV importer, which keeps the date,
+  description and amount but not categories or notes.
+- **Chase, Citi and Fidelity formats come from reports, not documentation.**
+  None of them publishes its export layout, so the parsers are built from published
+  import guides and reported files and tested against samples of those; a
+  changed layout shows up in the import note. Fidelity positions are a
+  snapshot as of the download, not history. The same goes for Bank of
+  America, Wells Fargo, Amex, Discover, Capital One, Apple Card and US Bank,
+  tested against samples built from those reports, not real downloads.
+- **Past net worth is an estimate until the app has watched it.** Earlier
+  months are worked back from today through what came in and went out, so a
+  market rise or fall, a change in a house's value, or a transaction never
+  imported is missing from them. They are dashed and labelled, and stop at
+  the month the newest-starting account's history begins.
+- **Goals not tied to an account share one pace.** Without an account to
+  follow, every such goal is measured against all the money moved into
+  savings, so two goals can each look on track on the same $500. Tie each to
+  its own account to keep them apart.
+- **A file with no header is read by guesswork.** Wells Fargo's is: the column
+  that is mostly dates, the first that is mostly money, the longest text. A
+  headerless file from anywhere else with two amount columns takes the first.
+- **A bank file says nothing about which of your accounts it is**, beyond its
+  name. Two downloads that are both `stmt.csv` land on one account; rename one
+  before importing. The other way round, a second account named like a copy
+  of the first ("Savings 2" beside "Savings") joins it; rename the file, or
+  the first account, before importing.
+- **Towns are dropped from merchant names by pattern, not by a gazetteer.** A
+  trailing state code goes, and so does the town before it when a store number
+  or web address marks where the name ends, or when the town opens with a word
+  like *San* or *New*, or is one of about 80 large US cities. A small town with
+  no such marker stays ("JOE'S DINER WINSLOW"), and the merchant then differs
+  from the same shop seen elsewhere. **Rename** joins them.
+- **Exchange rates are daily, not intraday**, and only for pairs you have a
+  rate for. No receipt attachments.
+- **The investment mix is read from names.** "Vanguard Total Bond Market"
+  is bonds and "Apple Inc" a single stock, but a fund with a name that says
+  nothing ("Growth Portfolio II") or an unfamiliar ticker shows as not known.
+  A stock-and-bond fund isn't split into its parts, and an individual company
+  isn't sorted into US or international.
+- **Investment return is against cost basis**, which is what a brokerage
+  statement means by it — not a time-weighted return. That needs every
+  contribution priced on the day it landed, which SimpleFIN doesn't reliably
+  report, so it isn't claimed.
+- **It is not financial advice.** It reports what your own data says. It
+  doesn't follow the news or the markets, and never says to buy or sell.
+- **A desktop notification needs a desktop.** The server has to be running as
+  you, in a graphical session. In Docker there is no Notification Center and no
+  `notify-send`, so there are none. **Send a test** in Settings
+  proves it either way.
+- **Out-of-band notifications are checked hourly** (`SSF_NOTIFY_MINUTES`), and
+  a sync raises them immediately on top of that. A flag that becomes true at
+  10:05 is not necessarily delivered at 10:05.
+- **A locked app does not notify.** Alerts are computed from decrypted data,
+  so with a passphrase set and the vault closed — after a restart, say —
+  nothing is delivered until you unlock it. That is the encryption working.
+- **Forget the passphrase and the recovery key, and the data is gone.** That is
+  what encryption at rest means. Write the recovery key down.
+- **Local mode is convenience, not protection from your own machine.** It stops
+  a backup or a stolen disk from being readable; it does not stop a process
+  running as you.
+

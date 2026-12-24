@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Stupid Simple Financials</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <img class="mark" src="/icon.svg" alt="" width="34" height="34">
+      <div>
+        <p class="brand-name">Stupid Simple Financials</p>
+        <p id="subtitle">Loading…</p>
+      </div>
+    </div>
+    <button class="btn" id="open-search" aria-label="Search" aria-keyshortcuts="Meta+K Control+K"><svg class="search-glass" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10.4 10.4 14 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg><span class="search-word">Search</span></button>
+    <nav class="viewnav" id="viewnav" aria-label="Sections">
+      <span class="navpill" aria-hidden="true"></span>
+      <button class="btn nav" data-view="dashboard" aria-current="page"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 9 10 3.8 16.5 9v7a1 1 0 0 1-1 1h-3.3v-4.5H7.8V17H4.5a1 1 0 0 1-1-1z"/></svg><span>Overview</span></button>
+      <button class="btn nav" data-view="budget"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="M10 3.2V10h6.8"/></svg><span>Budget</span></button>
+      <button class="btn nav" data-view="bills"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><rect x="3.2" y="4.6" width="13.6" height="12.2" rx="2"/><path d="M3.2 8.6h13.6M7 3v3.2M13 3v3.2"/></svg><span>Bills</span></button>
+      <button class="btn nav" data-view="save"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16.4v-6M10 10.6c0-3-2-4.5-5-4.5 0 3 2 4.5 5 4.5zM10 8.6c0-2.7 1.8-4.1 4.8-4.1 0 2.7-1.8 4.1-4.8 4.1z"/></svg><span class="nav-long">Ways to save</span><span class="nav-short">Save</span></button>
+      <button class="btn nav" data-view="transactions"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 6h9M7.5 10h9M7.5 14h9M3.8 6h.01M3.8 10h.01M3.8 14h.01"/></svg><span class="nav-long">Transactions</span><span class="nav-short">Activity</span></button>
+      <button class="btn nav" data-view="networth"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 14.5 4.5-4.5 3 3L17 6.5"/><path d="M12.8 6.5H17v4.2"/></svg><span class="nav-long">Net worth</span><span class="nav-short">Worth</span></button>
+      <button class="btn nav" data-view="investments" id="nav-investments" hidden><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16.5v-4.5M8.5 16.5V8M13 16.5v-6M17 16.5V4.5"/></svg><span class="nav-long">Investments</span><span class="nav-short">Invest</span></button>
+      <button class="btn nav" data-view="reports"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h6.8L15 6.2V17H5z"/><path d="M8 10.5h4.5M8 13.5h4.5"/></svg><span>Reports</span></button>
+    </nav>
+    <div class="topbar-actions">
+      <div class="topbar-more" id="topbar-more">
+        <button class="btn" id="open-data">Accounts &amp; data</button>
+        <button class="btn" id="open-settings">Settings</button>
+        <button class="btn" id="lock-now" hidden title="Lock and require the passphrase again">Lock</button>
+        <div class="side-foot">
+          <select id="profile-switch" class="btn" aria-label="Which set of books" hidden></select>
+          <button class="btn" id="notify-toggle" title="Pop up a notification when something is worth a look. It shows in the app either way.">Notify me</button>
+          <button class="btn icon" id="theme-toggle" title="Light, dark or match the system" aria-label="Change theme">◐</button>
+          <p class="side-note">Kept on this computer</p>
+        </div>
+      </div>
+      <button class="btn icon" id="more-actions" aria-label="More: accounts, settings, theme" aria-expanded="false" aria-controls="topbar-more">⋯</button>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <section class="card" id="failure-banner" hidden></section>
+    <section class="card" id="sample-banner" hidden></section>
+
+    <!-- First run with no data at all: a path forward, not an empty grid. -->
+    <section class="card" id="onboarding" hidden></section>
+
+    <div class="view" id="view-dashboard">
+    <header class="page-head"><h1 id="hello">Overview</h1><p class="page-sub" id="hello-note"></p></header>
+    <section class="card" id="recovery-banner" hidden></section>
+
+    <section class="hero" id="hero"><div class="stat skeleton">Loading your money…</div></section>
+
+    <!-- What the app needs you to say: a file to add, whether money sent to someone was spending. -->
+    <section class="card" id="found-card" hidden></section>
+    <section class="card" id="moves-card" hidden></section>
+    <section class="card" id="people-card" hidden></section>
+
+    <section class="card" id="flags" aria-labelledby="flags-heading">
+      <div class="card-head"><h2 id="flags-heading">Worth a look</h2><p id="flags-note"></p></div>
+      <div id="flags-body" class="skeleton">…</div>
+    </section>
+
+    <div class="grid-2">
+      <div class="stack">
+        <section class="card" id="categories">
+          <div class="card-head"><h2>Where it went</h2><p id="cat-note"></p></div>
+          <div id="cat-body"></div>
+        </section>
+        <section class="card" id="ways">
+          <div class="card-head"><h2>Ways to save</h2></div>
+          <div id="save-body"></div>
+        </section>
+      </div>
+      <div class="stack">
+        <section class="card" id="coming-up">
+          <div class="card-head"><h2>Coming up</h2><p id="coming-note"></p></div>
+          <div id="coming-body"></div>
+        </section>
+        <section class="card" id="trend">
+          <div class="card-head"><h2>Last six months</h2></div>
+          <div id="trend-body"></div>
+        </section>
+      </div>
+    </div>
+
+    <section class="card" id="txns">
+      <div class="card-head"><h2>Recent activity</h2><p id="txn-note"></p></div>
+      <div id="txn-body"></div>
+    </section>
+    </div><!-- /view-dashboard -->
+
+    <div class="view" id="view-budget" hidden>
+      <header class="page-head"><h1>Budget</h1><p class="page-sub" id="budget-note"></p></header>
+      <section class="card">
+        <div id="budget-body"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Goals</h2><p id="goals-note"></p></div>
+        <div id="goals-body"></div>
+      </section>
+    </div>
+
+    <!-- Bills and subscriptions were 864px of the Overview; they have a screen of their own. -->
+    <div class="view" id="view-bills" hidden>
+      <header class="page-head"><h1>Bills</h1><p class="page-sub" id="subs-note"></p></header>
+      <div id="subs"><div id="subs-body"></div></div>
+    </div>
+
+    <!-- What to cancel and habits in full were half of the Overview, over where the money went. -->
+    <div class="view" id="view-save" hidden>
+      <header class="page-head"><h1>Ways to save</h1><p class="page-sub" id="save-note"></p></header>
+      <section class="card" id="cleanup" aria-labelledby="cleanup-heading">
+        <div class="card-head"><h2 id="cleanup-heading">Subscriptions and fees</h2><p id="cleanup-note"></p></div>
+        <div id="cleanup-body" class="skeleton">…</div>
+      </section>
+      <section class="card" id="leaks" aria-labelledby="leaks-heading">
+        <div class="card-head"><h2 id="leaks-heading">Habits</h2><p id="leaks-note"></p></div>
+        <div id="leaks-body" class="skeleton">…</div>
+      </section>
+    </div>
+
+    <div class="view" id="view-transactions" hidden>
+      <header class="page-head"><h1>Transactions</h1><p class="page-sub" id="browser-note"></p></header>
+      <section class="card">
+        <div id="browser-controls"></div>
+        <div id="browser-body"></div>
+      </section>
+    </div>
+
+    <div class="view" id="view-networth" hidden>
+      <header class="page-head"><h1>Net worth</h1><p class="page-sub" id="nw-note"></p></header>
+      <section class="card">
+        <div id="nw-body"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Anything else you own or owe</h2></div>
+        <p class="lead">A home, a car, a pension or a loan: whatever no bank download covers.</p>
+        <div id="nw-accounts"></div>
+      </section>
+    </div>
+
+    <div class="view" id="view-investments" hidden>
+      <header class="page-head"><h1>Investments</h1><p class="page-sub" id="pf-note"></p></header>
+      <section class="card">
+        <div id="pf-body"></div>
+      </section>
+    </div>
+
+    <div class="view" id="view-reports" hidden>
+      <header class="page-head"><h1>Reports</h1><p class="page-sub">Where the money came from, where it went, and what you kept.</p></header>
+      <section class="card">
+        <div class="card-head"><h2>Cash flow</h2><p id="cf-note"></p></div>
+        <div id="cf-body"></div>
+      </section>
+      <div class="grid-2">
+        <section class="card">
+          <div class="card-head"><h2>This month last year</h2><p id="cmp-note"></p></div>
+          <div id="cmp-body"></div>
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>By day of the week</h2><p id="wd-note"></p></div>
+          <div id="wd-body"></div>
+        </section>
+      </div>
+      <section class="card">
+        <div class="card-head"><h2>Where you spend most</h2><p id="merch-note"></p></div>
+        <div id="merch-body"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Year in review</h2><p id="year-note"></p></div>
+        <div id="year-body"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Cmd-K -->
+  <dialog id="palette">
+    <input type="text" id="palette-input" placeholder="A shop, a category, or a task…" aria-label="Search" autocomplete="off" spellcheck="false">
+    <div id="palette-results"></div>
+  </dialog>
+
+  <dialog id="ask-dialog" aria-labelledby="ask-title">
+    <div class="ask-body">
+      <h2 id="ask-title"></h2>
+      <p id="ask-text"></p>
+      <div id="ask-field" hidden></div>
+      <p class="ask-error" id="ask-error" role="alert" hidden></p>
+    </div>
+    <div class="ask-foot" id="ask-choices"></div>
+  </dialog>
+
+  <!-- One transaction: your own name for the shop, a note, and who it went to. -->
+  <dialog id="row-dialog" aria-labelledby="row-title">
+    <form id="row-form">
+      <div class="ask-body">
+        <h2 id="row-title"></h2>
+        <p id="row-text"></p>
+        <div id="row-fields"></div>
+        <p class="ask-error" id="row-error" role="alert" hidden></p>
+      </div>
+      <div class="ask-foot"><button class="btn" type="button" id="row-cancel">Cancel</button><button class="btn primary" type="submit">Save</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="settings-dialog">
+    <form method="dialog" class="dialog-head">
+      <h2 tabindex="-1" autofocus>Settings</h2>
+      <button class="btn tiny" value="close">Close</button>
+    </form>
+    <div class="dialog-body">
+      <div class="field">
+        <label for="monthlyIncome">Monthly income</label>
+        <div class="hint">Leave it empty to go by what your deposits show.</div>
+        <span class="cur-field"><input type="number" id="monthlyIncome" min="0" step="50"></span>
+      </div>
+      <div class="field">
+        <label for="fixedExpensesOverride">Fixed living expenses</label>
+        <div class="hint">Rent, utilities, groceries, insurance. Leave it empty to use your own 3-month average.</div>
+        <span class="cur-field"><input type="number" id="fixedExpensesOverride" min="0" step="50"></span>
+      </div>
+      <div class="field">
+        <label for="savingsTarget">Monthly savings target</label>
+        <div class="hint">Put aside first, before your spending money is worked out.</div>
+        <span class="cur-field"><input type="number" id="savingsTarget" min="0" step="50"></span>
+        <div class="hint" id="savings-seen" hidden></div>
+      </div>
+      <div class="field">
+        <label for="largePurchaseThreshold">Point out any one purchase over</label>
+        <div class="hint" id="large-hint">Leave it empty for 5% of monthly income, at least $150.</div>
+        <span class="cur-field"><input type="number" id="largePurchaseThreshold" min="0" step="25"></span>
+      </div>
+      <div class="field">
+        <label class="switch"><input type="checkbox" id="alertsEnabled"> Tell me when something is worth a look</label>
+        <div class="hint" id="alerts-said" style="margin-top:5px"></div>
+      </div>
+      <div class="field">
+        <label class="switch"><input type="checkbox" id="notifyDesktop"> Also when the app is in the background</label>
+        <div class="hint" style="margin:5px 0 8px">A notification from this computer, checked every hour while the app is running. Nothing is sent anywhere, and nothing comes between 10 pm and 7 am.</div>
+        <button type="button" class="btn tiny" id="notify-test">Send a test</button>
+        <span class="hint" id="notify-test-note" style="margin-left:8px"></span>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <span class="hint" id="settings-note"></span>
+      <button class="btn primary" id="save-settings">Save</button>
+    </div>
+  </dialog>
+
+  <dialog id="data-dialog">
+    <form method="dialog" class="dialog-head">
+      <h2 tabindex="-1" autofocus>Accounts &amp; data</h2>
+      <button class="btn tiny" value="close">Close</button>
+    </form>
+    <div class="dialog-body">
+      <div id="accounts-list"></div>
+      <h3 style="margin:18px 0 8px;font-size:14px">Add a download from your bank</h3>
+      <button type="button" class="dropzone" id="dropzone">
+        <strong>Drop the file you downloaded here</strong><br>
+        or click to choose it. It stays on this computer.<br>
+        <span style="font-size:12px">Works with activity downloads from most banks and cards (files ending .csv, .ofx or .qfx), Fidelity's activity and positions, and exports from Mint, YNAB, Monarch or Copilot, which keep their categories and notes. A full backup saved from this app goes here too.</span>
+      </button>
+      <input type="file" id="file-input" accept=".csv,.txt,.ofx,.qfx,.tsv,.json" hidden multiple>
+      <div class="field" style="margin-top:14px">
+        <label class="switch"><input type="checkbox" id="watchDownloads"> Look in my Downloads folder for new bank files</label>
+        <div class="hint" id="downloads-said" data-usual="It looks when you open the app, and offers what it finds on the Overview. Nothing is added until you say so. Your Mac may ask you to allow it." style="margin-top:5px"></div>
+      </div>
+      <div class="field">
+        <label for="signHint">In the file, does spending have a minus sign?</label>
+        <select id="signHint">
+          <option value="auto">Work it out for me</option>
+          <option value="spend_negative">Yes: spending is -25.00 (most banks)</option>
+          <option value="spend_positive">No: spending is 25.00 (many cards)</option>
+        </select>
+      </div>
+      <div id="import-note"></div>
+      <div id="import-history"></div>
+      <h3 style="margin:20px 0 8px;font-size:14px">Update automatically</h3>
+      <div id="simplefin-panel"></div>
+      <div class="note" id="sync-help">
+        This app never asks for your bank password. SimpleFIN, a paid service
+        (about $15 a year), signs in to your banks on its own website and sends
+        this app a key that can only read your activity: it can't move money.
+        <a href="https://beta-bridge.simplefin.org/" target="_blank" rel="noopener noreferrer">Get a setup code from SimpleFIN</a>,
+        then paste it above.
+      </div>
+
+      <h3 style="margin:22px 0 8px;font-size:14px">Separate books</h3>
+      <div id="profiles-panel"></div>
+
+      <h3 style="margin:22px 0 8px;font-size:14px">Passphrase and sharing</h3>
+      <div id="household-panel"></div>
+
+      <h3 style="margin:22px 0 8px;font-size:14px" id="currency-head">Other currencies</h3>
+      <div id="currency-panel"></div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn" id="export-csv" title="Every transaction, as a file any spreadsheet opens">Save as a spreadsheet</button>
+      <button class="btn" id="export-json" title="Everything, including settings and rules, as one file">Save a full backup</button>
+      <button class="btn" id="reset-data">Start over</button>
+      <span class="hint" id="data-note"></span>
+    </div>
+  </dialog>
+
+  <!-- Shown before anything else when the app is locked or not yet set up. -->
+  <div id="gate" class="gate" hidden>
+    <div class="gate-card">
+      <img class="mark" src="/icon.svg" alt="" width="56" height="56">
+      <h2 id="gate-title">Unlock</h2>
+      <p id="gate-text" class="gate-text"></p>
+      <div id="gate-choices" hidden>
+        <!-- Each choice says what it means for you, not how it works. -->
+        <button class="btn primary" id="choose-passphrase">Lock it with a passphrase</button>
+        <p class="gate-hint">You type it each time you open the app. Best if anyone else uses this computer.</p>
+        <button class="btn" id="choose-local">Just keep it on this computer</button>
+        <p class="gate-hint">Opens straight away. Anyone signed in to this computer as you could see it.</p>
+      </div>
+      <form id="gate-form" hidden>
+        <input type="password" id="gate-pass" placeholder="Passphrase" autocomplete="current-password" spellcheck="false">
+        <input type="password" id="gate-pass2" placeholder="Confirm passphrase" autocomplete="new-password" spellcheck="false" hidden>
+        <button class="btn primary" id="gate-submit" type="submit">Unlock</button>
+      </form>
+      <div id="gate-recovery" hidden></div>
+      <p id="gate-error" class="gate-error" role="alert" aria-live="assertive"></p>
+    </div>
+  </div>
+
+  <!-- Announced to assistive tech; visually conveyed by the flags and toasts. -->
+  <div id="announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="urgent-announcer" class="visually-hidden" role="alert" aria-live="assertive" aria-atomic="true"></div>
+
+  <div id="toasts" aria-hidden="true"></div>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

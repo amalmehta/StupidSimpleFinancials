@@ -1,0 +1,24 @@
+name: Something is wrong
+description: A number looks off, a file wouldn't load, or something broke.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Anyone can read this.** Please leave out real names, account numbers, amounts and bank files.
+        If you found a way to get at someone's data, report it [privately](https://github.com/amalmehta/StupidSimpleFinancials/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: file
+    attributes:
+      label: If it's about a bank file, which bank, and what are its column names?
+      description: Only the first line of the file, never the rows under it. Or one made-up row.
+  - type: input
+    id: version
+    attributes:
+      label: Version, and your Mac or computer
+      placeholder: 1.0.0 (Stupid Simple Financials → About), macOS 15.5

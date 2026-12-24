@@ -1,0 +1,387 @@
+// Recurring-charge detection: the "what am I actually signed up for?" engine.
+//
+// A merchant qualifies when it's been charged 3+ times on a recognizable
+// cadence with amounts that hold a level. Amounts are allowed to step once —
+// that's exactly how price rises and converted free trials look — and a
+// separate `variable` class covers bills like electricity that recur reliably
+// at an amount that moves every month.
+
+import { isTransfer, isEssential, serviceGroup } from './categorize.js';
+import { addDays, addMonthsKeepDay, diffDays, median, round2, today } from '../util.js';
+
+const CADENCES = [
+  { name: 'weekly',    days: 7,    tolerance: 2,  perMonth: 52 / 12 },
+  { name: 'biweekly',  days: 14,   tolerance: 3,  perMonth: 26 / 12 },
+  { name: 'monthly',   days: 30.4, tolerance: 6,  perMonth: 1,      months: 1 },
+  { name: 'quarterly', days: 91,   tolerance: 12, perMonth: 1 / 3,  months: 3 },
+  { name: 'annual',    days: 365,  tolerance: 35, perMonth: 1 / 12, months: 12 },
+];
+const MONTHS_PER = Object.fromEntries(CADENCES.filter((c) => c.months).map((c) => [c.name, c.months]));
+// Paid on the 1st and the 15th: about 15 days apart, close enough to two
+// weeks that it matched "biweekly", and the next paycheck after December
+// 15th was expected on the 29th instead of January 1st. Never matched on its
+// own: only a biweekly match that keeps to two days of the month becomes this.
+const TWICE_MONTHLY = { name: 'twice-monthly', days: 15.2, tolerance: 3, perMonth: 2 };
+
+/** Days from `date` to the nearest date that falls on `day` of a month. */
+function daysFromDay(date, day) {
+  let best = Infinity;
+  for (const n of [-1, 0, 1]) best = Math.min(best, Math.abs(diffDays(addMonthsKeepDay(date, n, day), date)));
+  return best;
+}
+
+/**
+ * The two days of the month a series keeps to, or null when "every 14 days"
+ * fits it at least as well. Every two weeks drifts through the month (the 5th,
+ * the 3rd, the 31st...); twice a month comes back to the same two days, give
+ * or take a weekend. Each pattern is scored by how far the dates sit from it.
+ */
+function twiceMonthlyDays(series) {
+  if (series.length < 5) return null;
+  const dates = series.map((t) => t.date);
+  const drift = dates.map((d, i) => diffDays(d, dates[0]) - 14 * i);
+  const mid = median(drift);
+  const offFortnightly = drift.reduce((s, x) => s + Math.abs(x - mid), 0);
+  const days = [];
+  let offMonthly = 0;
+  for (const start of [0, 1]) {
+    const group = dates.filter((_, i) => i % 2 === start);
+    let best = null;
+    let bestOff = Infinity;
+    for (const d of group) {
+      const day = +d.slice(8, 10);
+      const off = group.reduce((s, x) => s + daysFromDay(x, day), 0);
+      if (off < bestOff) { best = day; bestOff = off; }
+    }
+    days.push(best);
+    offMonthly += bestOff;
+  }
+  if (offMonthly >= offFortnightly) return null;
+  days.sort((a, b) => a - b);
+  const apart = days[1] - days[0];
+  return apart >= 10 && apart <= 20 ? days : null;
+}
+
+/**
+ * The charge after `date` on this pattern. Calendar cadences land on the
+ * bill's own day of the month, not 30.4 days on: rent paid on the 1st is due
+ * on the 1st, and adding 30 days to December 1st says December 31st — a
+ * second rent "still to come" this month that never arrives.
+ */
+export function nextOnCadence(rec, date) {
+  // Twice a month: the next of its two days at least a week on, so a
+  // paycheck posted early (Dec 31 for Jan 1) still counts for its own date.
+  if (rec.daysOfMonth?.length) {
+    for (const n of [0, 1, 2]) {
+      for (const day of rec.daysOfMonth) {
+        const next = addMonthsKeepDay(date, n, day);
+        if (diffDays(next, date) >= 8) return next;
+      }
+    }
+  }
+  const months = MONTHS_PER[rec.cadence];
+  if (!months) return addDays(date, rec.cadenceDays);
+  let next = addMonthsKeepDay(date, months, rec.dayOfMonth || +date.slice(8, 10));
+  // A charge that posted a few days early (Dec 30 for Jan 1) still belongs to
+  // the next period; never predict a monthly bill less than ~3 weeks out.
+  if (diffDays(next, date) < rec.cadenceDays * 0.65) {
+    next = addMonthsKeepDay(date, months * 2, rec.dayOfMonth || +date.slice(8, 10));
+  }
+  return next;
+}
+
+/** The day of the month a bill usually lands on: median of its last three. */
+function usualDayOfMonth(series) {
+  return Math.round(median(series.slice(-3).map((t) => +t.date.slice(8, 10))));
+}
+
+const RECENT_WINDOW = 6;   // how many charges define "the current price"
+const LEVEL_TOLERANCE = 0.12;
+
+function matchCadence(gapMedian) {
+  return CADENCES.find((c) => Math.abs(gapMedian - c.days) <= c.tolerance) || null;
+}
+
+/** Fraction of values sitting on a single price level. */
+function levelFit(vals) {
+  if (!vals.length) return 0;
+  const med = median(vals);
+  if (med <= 0) return 0;
+  const tol = Math.max(0.75, med * LEVEL_TOLERANCE);
+  return vals.filter((v) => Math.abs(v - med) <= tol).length / vals.length;
+}
+
+function coefficientOfVariation(vals) {
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  if (mean <= 0) return Infinity;
+  const varr = vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length;
+  return Math.sqrt(varr) / mean;
+}
+
+/**
+ * Does this series hold one price level, or two levels either side of a single
+ * change point? Returns the change point (index of the first charge at the new
+ * price), 0 for "one steady level", or null if it holds no level at all.
+ *
+ * The step search runs first: a real price rise can be small enough to hide
+ * inside the tolerance of a single level, so asking "is this one level?" first
+ * would swallow it.
+ */
+function findPriceLevel(vals) {
+  let best = null;
+  let bestSeparation = 0;
+  for (let k = 2; k <= vals.length - 2; k++) {
+    const before = vals.slice(0, k);
+    const after = vals.slice(k);
+    if (levelFit(before) < 0.9 || levelFit(after) < 0.9) continue;
+    const a = median(before);
+    const b = median(after);
+    if (Math.abs(b - a) <= Math.max(0.75, a * 0.05)) continue;
+    // The two levels must be cleanly separated, not interleaved noise.
+    const clean = Math.max(...before) < Math.min(...after) || Math.min(...before) > Math.max(...after);
+    if (!clean) continue;
+    const separation = Math.abs(b - a);
+    if (separation > bestSeparation) { best = k; bestSeparation = separation; }
+  }
+  if (best !== null) return best;
+  return levelFit(vals) >= 0.85 ? 0 : null;
+}
+
+/**
+ * @param {Array} txns  transactions; spend rows have negative amounts
+ * @param {string} asOf ISO date used for "upcoming" and "lapsed" judgements
+ */
+export function detectRecurring(txns, asOf = today()) {
+  const byMerchant = new Map();
+  for (const t of txns) {
+    if (t.amount >= 0) continue;
+    if (isTransfer(t.category)) continue;  // moving your own money isn't a bill
+    if (!byMerchant.has(t.merchant)) byMerchant.set(t.merchant, []);
+    byMerchant.get(t.merchant).push(t);
+  }
+
+  const found = [];
+  for (const [merchant, all] of byMerchant) {
+    const list = [...all].sort((a, b) => (a.date < b.date ? -1 : 1));
+    if (list.length < 2) continue;
+
+    // Collapse same-day repeats — a double-bill is its own alert, not a cadence.
+    const series = [];
+    for (const t of list) {
+      if (series.length && series[series.length - 1].date === t.date) continue;
+      series.push(t);
+    }
+    if (series.length < 2) continue;
+
+    const gaps = [];
+    for (let i = 1; i < series.length; i++) gaps.push(diffDays(series[i].date, series[i - 1].date));
+    let cadence = matchCadence(median(gaps));
+    if (!cadence) continue;
+    const daysOfMonth = cadence.name === 'biweekly' ? twiceMonthlyDays(series) : null;
+    if (daysOfMonth) cadence = TWICE_MONTHLY;
+
+    const onCadence = gaps.filter((g) => Math.abs(g - cadence.days) <= cadence.tolerance).length / gaps.length;
+    if (onCadence < 0.7) continue;
+
+    // Three charges is the normal bar. Annual plans are the exception: demanding
+    // three would mean three years of history, so two matching charges a year
+    // apart count — flagged as lower confidence.
+    const amountsRaw = series.map((t) => Math.abs(t.amount));
+    if (series.length < 3) {
+      if (cadence.name !== 'annual') continue;
+      const [a, b] = amountsRaw;
+      if (Math.abs(a - b) > Math.max(0.75, a * 0.12)) continue;
+    }
+    const confidence = series.length >= 3 ? 'high' : 'low';
+
+    const amounts = amountsRaw;
+    const recent = amounts.slice(-RECENT_WINDOW);
+    const changePoint = recent.length >= 4 ? findPriceLevel(recent) : (levelFit(recent) >= 0.85 ? 0 : null);
+
+    let variable = false;
+    if (changePoint === null) {
+      // No stable level. Still a real bill if it recurs dependably and the
+      // amount only wobbles — utilities, phone bills with usage, and the like.
+      if (series.length < 4 || onCadence < 0.75 || coefficientOfVariation(amounts) > 0.5) continue;
+      variable = true;
+    }
+
+    const last = series[series.length - 1];
+    // A purchase has no price to rise: the weekly shop went from "$82" to
+    // "$105" because one week was bigger, and was flagged as a 28% price
+    // rise, then queued for cancellation. Its usual is the recent median.
+    // A subscription charges the same amount to the cent, again and again.
+    // A lunch spot almost never charges the same twice: Sweetgreen at
+    // $15.38, $16.63, $17.33 settled into "levels" and was told it had raised
+    // its price 8%, four times over the summer.
+    const cents = recent.map((a) => Math.round(a * 100));
+    const repeated = cents.filter((c) => cents.indexOf(c) !== cents.lastIndexOf(c)).length;
+    const amountsDiffer = recent.length >= 3 && repeated / recent.length < 0.5;
+    const kind = recurringKind({ category: last.category, essential: isEssential(last.category), variable, amountsDiffer });
+    const purchase = kind === 'regular';
+
+    // Current price = the level in force now, not the all-time average.
+    const currentLevel = purchase ? recent
+      : variable
+        ? amounts.slice(-3)
+        : recent.slice(changePoint > 0 ? changePoint : Math.max(0, recent.length - 3));
+    const typical = round2(median(currentLevel));
+    if (typical <= 0) continue;
+
+    const dayOfMonth = cadence.months ? usualDayOfMonth(series) : null;
+    const nextExpected = nextOnCadence({ cadence: cadence.name, cadenceDays: Math.round(cadence.days), dayOfMonth, daysOfMonth }, last.date);
+    const monthlyCost = round2(typical * cadence.perMonth);
+    const group = serviceGroup(last.description, merchant);
+
+    const rec = {
+      merchant,
+      displayName: last.description,
+      category: last.category,
+      serviceGroup: group,
+      confidence,
+      essential: isEssential(last.category),
+      variable,
+      amountsDiffer,
+      kind,
+      cadence: cadence.name,
+      cadenceDays: Math.round(cadence.days),
+      dayOfMonth,
+      daysOfMonth,
+      typicalAmount: typical,
+      monthlyCost,
+      annualCost: round2(monthlyCost * 12),
+      count: series.length,
+      firstCharge: series[0].date,
+      lastCharge: last.date,
+      // A habit is not due: for regular spending the page says when you
+      // last went, where a bill says when it is next expected.
+      daysSinceLast: Math.max(0, diffDays(asOf, last.date)),
+      lastAmount: round2(Math.abs(last.amount)),
+      nextExpected,
+      daysUntilNext: diffDays(nextExpected, asOf),
+      history: series.map((t) => ({ date: t.date, amount: round2(Math.abs(t.amount)) })),
+      flags: [],
+    };
+
+    // --- A price step inside the recent window.
+    if (!variable && !purchase && changePoint > 0) {
+      const from = round2(median(recent.slice(0, changePoint)));
+      const to = typical;
+      const changedOn = series[series.length - recent.length + changePoint].date;
+      const trial = from < to * 0.6 && amounts[0] <= from + 0.01;
+      if (trial) {
+        rec.flags.push({ type: 'trial_converted', from, to, date: changedOn });
+      } else if (to > from) {
+        rec.flags.push({
+          type: 'price_increase',
+          from,
+          to,
+          pct: Math.round(((to - from) / from) * 100),
+          date: changedOn,
+          annualImpact: round2((to - from) * cadence.perMonth * 12),
+        });
+      } else {
+        rec.flags.push({ type: 'price_decrease', from, to, date: changedOn });
+      }
+    }
+
+    // --- Brand new commitment.
+    if (diffDays(asOf, series[0].date) <= 45) rec.flags.push({ type: 'new', since: series[0].date });
+
+    // --- Stopped charging, or about to renew for a year.
+    if (diffDays(asOf, last.date) > cadence.days * 2 + cadence.tolerance) {
+      rec.flags.push({ type: 'lapsed', lastCharge: last.date });
+    } else if (cadence.name === 'annual' && rec.daysUntilNext >= 0 && rec.daysUntilNext <= 21) {
+      rec.flags.push({ type: 'annual_renewal_soon', on: nextExpected, amount: typical });
+    }
+
+    found.push(rec);
+  }
+
+  found.sort((a, b) => b.monthlyCost - a.monthlyCost);
+  return found;
+}
+
+export function activeRecurring(recurring) {
+  return recurring.filter((r) => !r.flags.some((f) => f.type === 'lapsed'));
+}
+
+// What a bill is by its category, whatever the amount does: the power bill
+// varies and is still a bill.
+const BILL_CATEGORIES = new Set(['Housing', 'Utilities', 'Insurance', 'Debt', 'Childcare', 'Fees']);
+// Essential, but bought rather than billed: a steady $60 of gas is still a fill-up.
+const PURCHASE_CATEGORIES = new Set(['Groceries', 'Fuel']);
+
+/**
+ * A recurring merchant is one of three things:
+ *  - a bill: housing, utilities, insurance, debt, childcare, fees, or any
+ *    essential at a steady price (a transit pass, a prescription);
+ *  - a subscription: a steady charge for something you chose (Netflix, a gym);
+ *  - regular spending: a routine purchase whose amount moves (the weekly
+ *    shop, a lunch spot, gas). Recurring, but not committed: calling the
+ *    weekly Safeway a "fixed bill" made $37,224 a year of bills out of
+ *    groceries and salads.
+ */
+export function recurringKind(r) {
+  if (BILL_CATEGORIES.has(r.category)) return 'bill';
+  if (PURCHASE_CATEGORIES.has(r.category)) return 'regular';
+  if (r.amountsDiffer) return 'regular';
+  if (r.essential && !r.variable) return 'bill';
+  if (!r.essential && !r.variable) return 'subscription';
+  return 'regular';
+}
+
+/** Discretionary, fixed-price recurring charges — what people mean by "my subscriptions". */
+export function subscriptionsOnly(recurring) {
+  return activeRecurring(recurring).filter((r) => recurringKind(r) === 'subscription');
+}
+
+/** Bills: the committed floor each month. Not the weekly shop. */
+export function committedBills(recurring) {
+  return activeRecurring(recurring).filter((r) => recurringKind(r) === 'bill');
+}
+
+/** Routine purchases that recur but are not committed: groceries, a lunch spot, gas. */
+export function regularSpending(recurring) {
+  return activeRecurring(recurring).filter((r) => recurringKind(r) === 'regular');
+}
+
+/**
+ * Genuinely redundant services: two of the same *kind* of thing, not merely two
+ * charges that both happen to be tagged Subscriptions.
+ */
+export function findOverlaps(recurring) {
+  const REDUNDANT_GROUPS = {
+    streaming_video: 'streaming video services',
+    music: 'music services',
+    audiobooks: 'audiobook services',
+    cloud_storage: 'cloud storage plans',
+    ai_assistant: 'AI assistants',
+    news: 'news subscriptions',
+    fitness: 'gym or fitness memberships',
+    security: 'VPN / password managers',
+    food_delivery: 'food-delivery memberships',
+  };
+
+  const groups = new Map();
+  for (const r of activeRecurring(recurring)) {
+    if (!r.serviceGroup || !REDUNDANT_GROUPS[r.serviceGroup]) continue;
+    if (!groups.has(r.serviceGroup)) groups.set(r.serviceGroup, []);
+    groups.get(r.serviceGroup).push(r);
+  }
+
+  const out = [];
+  for (const [group, list] of groups) {
+    if (list.length < 2) continue;
+    const sorted = [...list].sort((a, b) => b.monthlyCost - a.monthlyCost);
+    out.push({
+      group,
+      label: REDUNDANT_GROUPS[group],
+      members: sorted.map((r) => ({ merchant: r.merchant, monthlyCost: r.monthlyCost, lastCharge: r.lastCharge })),
+      monthlyTotal: round2(sorted.reduce((t, r) => t + r.monthlyCost, 0)),
+      cheapest: sorted[sorted.length - 1],
+    });
+  }
+  out.sort((a, b) => b.monthlyTotal - a.monthlyTotal);
+  return out;
+}

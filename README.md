@@ -26,7 +26,7 @@ you can see every feature working before pointing it at anything real.
 
 ```bash
 npm start   # your own data, http://localhost:4173
-npm test    # 537 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
+npm test    # 541 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
 ```
 
 ![The Reports tab: seven months of income against spending, $21,390 kept, and spending by day of the week](docs/images/reports.png)
@@ -101,6 +101,7 @@ server/
     csv.js              tolerant CSV/TSV parser + column and sign inference
     ofx.js              OFX/QFX parser
     dedupe.js           cross-source duplicate detection
+    which.js            which account a file is from, when its name does not say
     simplefin.js        SimpleFIN sync: claim, fetch, map, holdings
     downloads.js        finds bank files waiting in your Downloads folder
     demo.js             deterministic 2-year sample dataset
@@ -147,7 +148,7 @@ test/competing.test.js  39 tests: migration, household, profiles, currency,
 test/coach.test.js      25 tests: run detection, bill exclusion, the coaching copy
 test/leakage.test.js    24 tests: habits, delivery, the watch list, count-once, judgements
 test/notify.test.js     28 tests: delivery, quiet hours, escaping, owed-on-failure
-test/banks.test.js      36 tests: Fidelity, Citi, Chase, BofA, Wells Fargo, Amex,
+test/banks.test.js      38 tests: Fidelity, Citi, Chase, BofA, Wells Fargo, Amex,
                         Discover, Capital One, Apple Card and US Bank exports
 test/overview.test.js   13 tests: each fact said once — no double-counted purchase,
                         no overlap with a cancelled service, flags Cleanup covers
@@ -155,7 +156,7 @@ test/browser.test.js     26 tests in a real Chrome: unlock, import through the f
                         picker, search, a category change, the budget, phone width
 test/answers.test.js    16 tests: people, moves, not a bill, renaming, statement
                         checks, Downloads, loading a backup
-test/screens.test.js    23 tests in a real Chrome of what you add, answer and change
+test/screens.test.js    25 tests in a real Chrome of what you add, answer and change
 test/chrome.js          starts the app and a headless Chrome for the two above
 scripts/check-docs.mjs  asserts this tree and the counts above still match the repo
 ```

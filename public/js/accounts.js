@@ -287,58 +287,131 @@ window.ssfOpenFiles = (list) => {
   addFilesFromOutside(list.map(({ name, b64 }) => new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name)));
 };
 
-/** Undo, and "import them anyway", on the note about the file just read. */
-function wireImportActions(res, name, again) {
-  const undo = $('#undo-import');
+/** Undo, "import them anyway" and "a different card", on the note about one file. */
+function wireImportActions(el, res, name, again) {
+  const undo = el.querySelector('[data-undo-file]');
   if (undo) undo.onclick = async () => {
     undo.disabled = true;
     const back = await api('/api/import/undo', { importId: res.importId });
     apply(back);
-    $('#import-note').innerHTML = `<div class="note">Undone: ${back.removed} transactions removed.</div>`;
+    el.innerHTML = `<div class="note">Undone: ${back.removed} transactions from ${esc(name)} removed.</div>`;
     toast('info', 'Import undone', `${back.removed} transactions removed.`);
   };
-  const force = document.querySelector('[data-force-import]');
+  const force = el.querySelector('[data-force-import]');
   if (force) force.onclick = async () => {
     force.disabled = true;
-    const more = await again({ allowDuplicates: true });
+    const more = await again({ allowDuplicates: true, ...(res.account ? { into: res.account.id } : {}) });
     apply(more);
-    $('#import-note').innerHTML = `<div class="note ok">${more.added} previously held-back rows imported.</div>`;
+    el.innerHTML = `<div class="note ok">${more.added} previously held-back rows imported.</div>`;
   };
+  const other = el.querySelector('[data-other-account]');
+  if (other) other.onclick = async () => {
+    const { kind, suggested } = res.elsewhere;
+    const newAccount = await askNewName(kind, suggested);
+    if (!newAccount) return;
+    other.disabled = true;
+    try {
+      await api('/api/import/undo', { importId: res.importId });
+      const moved = await again({ newAccount });
+      apply(moved);
+      el.remove();
+      showImported(name, moved, again);
+    } catch (err) {
+      apply(await api('/api/dashboard'));
+      el.innerHTML = `<div class="note err"><strong>${esc(name)}</strong><br>${esc(err.message)} Nothing from it is here now: add the file again.</div>`;
+    }
+  };
+}
+
+/** The name for a card or account that isn't here yet, or null. */
+async function askNewName(kind, suggested) {
+  const name = await ask({
+    title: `What should this ${kind} be called?`,
+    text: 'A name you\'ll recognise. You can change it later.',
+    field: {
+      value: suggested,
+      label: 'Name',
+      maxLength: 80,
+      check: (v) => (!v.trim() ? 'Type a name.' : data.accounts.some((a) => a.name.toLowerCase() === v.trim().toLowerCase()) ? 'You already have one with that name.' : ''),
+    },
+    choices: [{ label: 'Add it', primary: true }],
+  });
+  return name && name.trim();
+}
+
+/**
+ * Add one file, asking which account it's from when neither its name nor its
+ * rows say. Resolves to the result, or null when the person backed out.
+ * @param {(more: object) => Promise} send
+ */
+export async function sendFile(name, send) {
+  const res = await send({});
+  if (!res.which) return res;
+  const { kind, bank, other, accounts, suggested, shops } = res.which;
+  const one = accounts.length === 1 ? accounts[0].name : null;
+  const pick = await ask({
+    title: other ? `Is this a different ${kind}?` : `Which ${kind} is this from?`,
+    // The shops are what a person knows a card by; "Since Dec 1, 2026.CSV" isn't.
+    text: `“${name}” doesn't say which${bank ? ` ${bank}` : ''} ${kind} it's from.${shops.length ? ` In it: ${shops.join(', ')}.` : ''}${other
+      ? `\n\n${one ? `“${one}”` : 'Each one here'} has other transactions on the same days, so this looks like a different ${kind}.` : ''}`,
+    choices: [
+      ...accounts.slice(0, 6).map((a) => ({ label: a.name, value: { into: a.id } })),
+      { label: other ? `A different ${kind}` : `A new ${kind}`, value: 'new', primary: other },
+    ],
+  });
+  if (!pick) return null;
+  if (pick !== 'new') return send(pick);
+  const newAccount = await askNewName(kind, suggested);
+  return newAccount ? send({ newAccount }) : null;
 }
 
 /** A full backup isn't added to what's here, it replaces it, so it asks first. */
 async function loadBackup(name, content, res) {
   const { backup, here } = res;
   const n = (k, word) => `${k.toLocaleString()} ${word}${k === 1 ? '' : 's'}`;
-  const note = $('#import-note');
   const yes = await ask({
     title: 'Load this backup?',
     text: `${backup.savedAt ? `Saved ${dt(dayOf(backup.savedAt))}, with` : 'It has'} ${n(backup.transactions, 'transaction')} in ${n(backup.accounts, 'account')}.${here.transactions || here.accounts
       ? `\n\nIt takes the place of everything here now: ${n(here.transactions, 'transaction')} in ${n(here.accounts, 'account')}, with their notes, budgets and settings.` : ''}`,
     choices: [{ label: here.transactions ? 'Replace what\'s here' : 'Load it', danger: !!here.transactions, primary: !here.transactions }],
   });
-  if (!yes) { note.innerHTML = ''; return; }
+  if (!yes) return;
   const done = await api('/api/backup/restore', { content });
   apply(done);
-  note.innerHTML = `<div class="note ok"><strong>${esc(name)}</strong><br>Loaded: ${n(done.transactions, 'transaction')} in ${n(done.accounts, 'account')}, with your notes, budgets, goals and settings.</div>`;
+  importSlot(`<div class="note ok"><strong>${esc(name)}</strong><br>Loaded: ${n(done.transactions, 'transaction')} in ${n(done.accounts, 'account')}, with your notes, budgets, goals and settings.</div>`);
   toast('info', 'Backup loaded', `${n(done.transactions, 'transaction')} are back.`, null, { undo: done.undo });
 }
 
+/** A fresh list of results: what the last files added is no longer the news. */
+export const startImports = () => { $('#import-note').innerHTML = ''; };
+
+/** One file's own place under the drop zone, so several added at once each keep their result. */
+function importSlot(html) {
+  const el = document.createElement('div');
+  el.innerHTML = html;
+  $('#import-note').append(el);
+  return el;
+}
+
 export async function importFiles(files) {
-  const note = $('#import-note');
+  startImports();
   for (const file of files) {
-    note.innerHTML = `<div class="note">Reading ${esc(file.name)}…</div>`;
+    const reading = importSlot(`<div class="note">Reading ${esc(file.name)}…</div>`);
     try {
       const content = await file.text();
       // The server names the account from the file, without the download
       // date a bank stamps into it, so next month's export joins this one.
       const body = { filename: file.name, content, signHint: $('#signHint').value };
-      const res = await api('/api/import', body);
+      const send = (more) => api('/api/import', { ...body, ...more });
+      const res = await sendFile(file.name, send);
+      reading.remove();
+      if (!res) { importSlot(`<div class="note">${esc(file.name)} wasn't added.</div>`); continue; }
       if (res.backup) { await loadBackup(file.name, content, res); continue; }
       apply(res);
-      showImported(file.name, res, (more) => api('/api/import', { ...body, ...more }));
+      showImported(file.name, res, send);
     } catch (err) {
-      note.innerHTML = `<div class="note err">${esc(err.message)}</div>`;
+      reading.remove();
+      importSlot(`<div class="note err"><strong>${esc(file.name)}</strong><br>${esc(err.message)}</div>`);
     }
   }
 }
@@ -350,7 +423,7 @@ export async function importFiles(files) {
  * @param {(more: object) => Promise} again  the same file once more, with other options
  */
 export function showImported(name, res, again) {
-  const note = $('#import-note');
+  const note = importSlot('');
   const outside = !$('#data-dialog').open;
   const show = () => { if (!$('#data-dialog').open) $('#open-data').click(); note.scrollIntoView({ block: 'nearest' }); };
   if (!res.ok) {
@@ -392,6 +465,7 @@ export function showImported(name, res, again) {
     ${!res.added && res.duplicates
       ? `Nothing new: all ${res.duplicates} row${res.duplicates === 1 ? ' was' : 's were'} already here${res.account ? ` in <strong>${esc(res.account.name)}</strong>` : ''}.`
       : `${res.added} added${res.account ? ` to ${res.account.created ? 'a new account, ' : ''}<strong>${esc(res.account.name)}</strong>` : ''}${res.duplicates ? `, ${res.duplicates} already here` : ''}.`}
+    ${res.elsewhere ? `<button class="linkish" data-other-account>From a different ${res.elsewhere.kind}?</button>` : ''}
     ${res.capped ? `<br><strong>Exactly ${res.capped.rows.toLocaleString()} rows</strong>, the most Chase and Citi put in one download, so anything before ${esc(dt(res.capped.earliest))} was probably left out. Download the dates before it separately and drop that file here too.` : ''}
     ${res.gap ? `<br><strong>Nothing between ${esc(dt(res.gap.from))} and ${esc(dt(res.gap.to))}</strong>${res.gap.account ? ` in ${esc(res.gap.account)}` : ''}, ${res.gap.days} days, longer than this account has gone quiet before. To fill it, download ${esc(dt(res.gap.from))} to ${esc(dt(res.gap.to))} from the bank and drop it here; rows already here are skipped.` : ''}
     ${res.meta.balance ? `Balance ${money(res.meta.balance.amount, { cents: true })} as of ${esc(dt(res.meta.balance.asOf))}, from the file.` : ''}
@@ -401,9 +475,9 @@ export function showImported(name, res, again) {
     ${res.meta.skipped ? `<br>${res.meta.skipped} row${res.meta.skipped === 1 ? '' : 's'} skipped (no usable date or amount).` : ''}
     ${res.meta.pending ? `<br>${res.meta.pending} pending charge${res.meta.pending === 1 ? '' : 's'} left for your next export, once settled.` : ''}
     ${dupeNote}
-    ${res.added ? '<div style="margin-top:8px"><button class="btn tiny" id="undo-import">Undo this import</button></div>' : ''}
+    ${res.added ? '<div style="margin-top:8px"><button class="btn tiny" data-undo-file>Undo this import</button></div>' : ''}
   </div>`;
-  wireImportActions(res, name, again);
+  wireImportActions(note, res, name, again);
   if (outside && (res.nearDuplicateCount || res.gap || res.capped)) show();
   else toast('info', res.added ? 'Statement imported' : 'Nothing new in it', `${res.added} transactions from ${name}.`, outside ? show : null);
 }

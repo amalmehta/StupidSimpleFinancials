@@ -905,6 +905,7 @@ select:not(.cat-pick):not([multiple]) {
 @media (max-width: 560px) { .ask-foot { flex-direction: column-reverse; } .ask-foot .btn { width: 100%; } }
 #ask-field { margin-top: 14px; }
 #ask-field .cur-field, #ask-field input, #ask-field textarea { display: block; width: 100%; }
+#ask-field input { font: inherit; font-size: 14px; color: var(--text); }
 #ask-field textarea { min-height: 76px; resize: vertical; font: inherit; }
 .ask-error { margin: 8px 0 0 !important; color: var(--crit) !important; font-size: 13px !important; }
 #ask-field .cur-field > input { padding-left: 22px; }

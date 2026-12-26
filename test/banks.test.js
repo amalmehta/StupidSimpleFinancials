@@ -488,6 +488,67 @@ test('the period in a file name is not part of the account', async () => {
   for (const r of [dec, nov]) await post('/api/import/undo', { importId: r.body.importId });
 });
 
+test('a second card whose file does not say so is asked about, not mixed into the first', async () => {
+  const H = 'Status,Date,Description,Debit,Credit,Member Name\n';
+  const row = (d, what, amt) => `Cleared,${d},"${what}",${amt},,A MEMBER`;
+  const file = (...rows) => `${H}${rows.join('\n')}\n`;
+  const first = file(row('03/02/2026', 'WHICH GROCER', '41.20'), row('03/06/2026', 'WHICH TRANSIT', '2.90'), row('03/11/2026', 'WHICH CAFE', '6.10'), row('03/19/2026', 'WHICH GAS', '38.00'));
+  const second = file(row('03/01/2026', 'WHICH SHOES', '88.00'), row('03/06/2026', 'WHICH TRANSIT', '2.90'), row('03/14/2026', 'WHICH BOOKS', '19.99'), row('03/24/2026', 'WHICH LUNCH', '15.40'));
+  const add = (filename, content, more = {}) => post('/api/import', { filename, content, ...more }).then((r) => r.body);
+  const done = [];
+  const keep = (r) => { assert.equal(r.ok, true, JSON.stringify(r.errors)); done.push(r.importId); return r; };
+
+  const a = keep(await add('Since Mar 1, 2026.CSV', first));
+  assert.equal(a.account.name, 'Citi card');
+  assert.equal(a.elsewhere, null, 'the first from this bank');
+
+  const asked = await add('Since Mar 1, 2026 (1).CSV', second);
+  assert.equal(asked.ok, false);
+  assert.equal(asked.which.other, true, 'Citi card has purchases on those days that this file lacks');
+  assert.deepEqual(asked.which.accounts.map((x) => x.name), ['Citi card']);
+  assert.equal(asked.which.suggested, 'Citi card 2');
+  assert.equal(asked.which.shops.length, 3, 'with what is in it, since the file name says nothing');
+
+  const taken = await post('/api/import', { filename: 'x.CSV', content: second, newAccount: 'citi CARD' });
+  assert.equal(taken.status, 400);
+  const b = keep(await add('Since Mar 1, 2026 (1).CSV', second, { newAccount: 'Everyday' }));
+  assert.equal(b.account.name, 'Everyday');
+  assert.equal(b.added, 4, 'the same fare on both cards is two fares');
+
+  // Later downloads find their own card by the rows they repeat.
+  const more = (f, ...rows) => f.trimEnd() + '\n' + rows.join('\n') + '\n';
+  const a2 = keep(await add('Since Mar 2, 2026.CSV', more(first, row('03/28/2026', 'WHICH GROCER', '52.00'))));
+  assert.deepEqual([a2.account.name, a2.added], ['Citi card', 1]);
+  const b2 = keep(await add('Year to date.CSV', more(second, row('03/29/2026', 'WHICH SHOES', '12.00'))));
+  assert.deepEqual([b2.account.name, b2.added], ['Everyday', 1], 'whatever it was named');
+
+  // With nothing repeated, two cards can't be told apart: which one is it?
+  const april = file(row('04/08/2026', 'WHICH APRIL', '10.00'));
+  const which = await add('Statement closed Apr 28, 2026.CSV', april);
+  assert.equal(which.which.other, false);
+  assert.deepEqual(which.which.accounts.map((x) => x.name).sort(), ['Citi card', 'Everyday']);
+  const c = keep(await add('Statement closed Apr 28, 2026.CSV', april, { into: b.account.id }));
+  assert.equal(c.account.name, 'Everyday');
+  for (const id of done.reverse()) await post('/api/import/undo', { importId: id });
+});
+
+test('one card, two months apart, is still one card, with a way to say otherwise', async () => {
+  const { fits, whichAccount } = await import('../server/ingest/which.js');
+  const t = (date, amount) => ({ date, amount, source: 'csv', accountId: 'citi-card' });
+  const nov = [t('2026-11-03', -10), t('2026-11-12', -20), t('2026-11-28', -30)];
+  const dec = [t('2026-11-28', -5), t('2026-12-04', -11), t('2026-12-20', -12)];
+  assert.equal(fits(nov, dec), 'unknown', 'a day shared at the edge proves nothing');
+  assert.equal(fits([...nov, ...dec], [...dec, t('2026-12-24', -9)]), 'same');
+  assert.equal(fits([...nov, t('2027-01-05', -8)], dec), 'unknown', 'a month never added is a hole, not another card');
+  const sniffed = { institution: 'Citi', accountType: 'credit' };
+  const o = { label: 'Citi card', sniffed, transactions: nov, incoming: dec };
+  const mine = { id: 'citi-card', name: 'Blue', originalName: 'Citi card', type: 'credit' };
+  assert.deepEqual(whichAccount({ ...o, accounts: [mine] }), { account: mine, unsure: true });
+  // One you named "Citi Double Cash" might be this card: that is asked, not assumed.
+  assert.deepEqual(whichAccount({ ...o, accounts: [{ id: 'citi-card', name: 'Citi Double Cash', type: 'credit' }] }).ask.accounts, [{ id: 'citi-card', name: 'Citi Double Cash' }]);
+  assert.deepEqual(whichAccount({ ...o, accounts: [{ id: 'x', name: 'Chase ··1234', type: 'credit' }] }), {});
+});
+
 test('a headerless Wells Fargo file imports end to end as a named account', async () => {
   const res = await post('/api/import', { filename: 'Checking1.csv', content: `"11/28/2026","-17.42","*","","PURCHASE AUTHORIZED ON 11/27 BLUE BOTTLE COFFEE OAKLAND CA S586351299 CARD 1234"
 "11/27/2026","2875.00","*","","ACME CORP PAYROLL 261127 XXXXX1234 DOE JANE"

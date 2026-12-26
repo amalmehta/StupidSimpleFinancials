@@ -114,8 +114,12 @@ contains "DELI". Rows already imported are corrected on the next start.
 **Citi.** Open the card, then **Download** above the transaction list; pick
 the period and CSV. A period in the file's name ("Since Dec 1, 2026", "Year to
 date") isn't part of the account's, so each download joins the same "Citi
-card". With two Citi cards, put the card's name in the file's name first, so
-they stay apart. Separate Debit and Credit
+card". With two Citi cards, the rows tell them apart: a download holds
+everything on that card for its dates, so if "Citi card" has other purchases
+on those days, you're asked whether this is a different card and what to call
+it. Later files find their card by the rows they repeat; one that repeats
+nothing is asked about when there are two, and with one card it joins it, with
+**From a different card?** beside the result. Separate Debit and Credit
 columns, with Credit written negative; both are read correctly. Rows marked
 **Pending** are left for your next export, because they often settle at a
 different amount, and the import note says how many. A card payment ("ONLINE
@@ -332,6 +336,7 @@ ways that differ from one firm to the next.
 
 ## Imports are reversible
 
+Files added together each keep their own result under the drop zone.
 Every import records exactly which rows it added, so **Undo this import** takes
 those rows back out — and only those. The last five imports stay undoable,
 listed under **Recent imports** in *Accounts & data* with an Undo button each

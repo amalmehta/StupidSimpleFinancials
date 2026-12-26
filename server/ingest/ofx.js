@@ -52,7 +52,7 @@ export function parseOFX(text, opts = {}) {
   return {
     transactions,
     errors: [],
-    meta: { accountId, parsed: transactions.length, signMode: 'spend_negative', signNote: 'OFX signs spending negative by specification.' },
+    meta: { accountId, parsed: transactions.length, signMode: 'spend_negative' },
   };
 }
 

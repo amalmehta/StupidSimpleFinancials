@@ -383,13 +383,12 @@ export function parseCSV(text, opts = {}) {
     // purchases as income, the payment as $800 of spending.
     const thanks = raw.filter((r) => CARD_SIDE_PAYMENT.test(r.description.toUpperCase()));
     const thanksNegative = thanks.filter((r) => r.amount < 0).length;
-    if (usedDebitCredit) { signMode = 'spend_negative'; signNote = 'Separate debit/credit columns used.'; }
+    if (usedDebitCredit) { signMode = 'spend_negative'; } // its own columns say which way: nothing to check
     else if (outRows.length && typed.length >= raw.length * 0.9) {
       signMode = 'type_column';
-      signNote = 'Sign taken from the transaction-type column.';
     } else if (thanks.length && thanksNegative > thanks.length / 2) {
       signMode = 'spend_positive';
-      signNote = 'Card payments are negative in this file, so charges are read as positive — a credit-card export.';
+      signNote = 'Read as a card\'s file, where charges are positive and payments are negative.';
     } else if (thanks.length) {
       signMode = 'spend_negative';
       signNote = 'Negative amounts read as spending.';
@@ -402,7 +401,7 @@ export function parseCSV(text, opts = {}) {
       const ratio = raw.length ? pos / raw.length : 0;
       if (votes > 0) { signMode = 'spend_negative'; signNote = 'Money coming in is positive in this file, so negative amounts are read as spending.'; }
       else if (votes < 0) { signMode = 'spend_positive'; signNote = 'Money going out is positive in this file, so positive amounts are read as spending.'; }
-      else if (ratio > 0.7) { signMode = 'spend_positive'; signNote = `${Math.round(ratio * 100)}% of rows are positive — read as a credit-card export where charges are positive.`; }
+      else if (ratio > 0.7) { signMode = 'spend_positive'; signNote = 'Most amounts in this file are positive, so positive was read as spending.'; }
       else { signMode = 'spend_negative'; signNote = 'Negative amounts read as spending.'; }
     }
   }

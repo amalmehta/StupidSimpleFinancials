@@ -7,6 +7,7 @@ import { buildDashboard } from '../dashboard.js';
 import { parseBankExport } from '../ingest/banks.js';
 import { accountNameFromFile, parseCSV, sameAccountAsCopy, sniffInstitution } from '../ingest/csv.js';
 import { findNearDuplicates } from '../ingest/dedupe.js';
+import { nextName, whichAccount } from '../ingest/which.js';
 import { parseMigration } from '../ingest/migrate.js';
 import { detectAndParse } from '../ingest/ofx.js';
 import { diffDays, today } from '../util.js';
@@ -114,8 +115,14 @@ export function cappedDownload(meta = {}, transactions = []) {
 const slug = (s, fallback) =>
   String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || fallback;
 
+/** Three places the file has purchases at, the ones a person would know it by. */
+function someShops(transactions) {
+  const spent = transactions.filter((t) => t.amount < 0 && t.category !== 'Transfer').sort((a, b) => a.amount - b.amount);
+  return [...new Set(spent.map((t) => withName(t).name))].slice(0, 3);
+}
+
 /** Add one file's contents. Dropped, chosen or found in Downloads, it comes through here. */
-async function importContent({ filename = 'upload.csv', content = '', accountName, signHint, dayFirst, allowDuplicates }) {
+async function importContent({ filename = 'upload.csv', content = '', accountName, signHint, dayFirst, allowDuplicates, into: chosen, newAccount }) {
   if (typeof content !== 'string' || !content.trim()) throw badRequest('No file content received.');
   // One of the app's own full backups replaces what is here, so it isn't
   // added like a statement: the page is told what it holds, and asks.
@@ -137,19 +144,52 @@ async function importContent({ filename = 'upload.csv', content = '', accountNam
   // The period used to stay in the name. The same file again goes to
   // the account it made then, or every row in it would be counted twice.
   const before = accountNameFromFile(filename, sniffed, { periods: false });
-  const accountLabel = accountName || (known.includes(before) ? before
+  let accountLabel = accountName || (known.includes(before) ? before
     : sameAccountAsCopy(accountNameFromFile(filename, sniffed), known));
-  const accountId = slug(accountLabel, 'imported');
+  let accountId = slug(accountLabel, 'imported');
 
   // An export from another budgeting app carries categories, notes and tags
   // worth keeping; only fall back to the generic parser when it is not one.
   // Then exports from banks the generic parser reads wrongly (Fidelity).
   const migrated = parseMigration(content, { accountId }) || parseBankExport(content, { accountId, filename, accountName: accountLabel });
   if (migrated?.holdings) return importHoldings(migrated, filename, fileHash(content));
-  const parsed = migrated || detectAndParse(content, { accountId }) || parseCSV(content, { accountId, signHint, dayFirst });
+  const read = () => detectAndParse(content, { accountId }) || parseCSV(content, { accountId, signHint, dayFirst });
+  let parsed = migrated || read();
   if (parsed.errors?.length) return { ok: false, errors: parsed.errors, meta: parsed.meta };
   if (!parsed.transactions.length) {
     return { ok: false, errors: ['No usable transactions were found in that file.'], meta: parsed.meta };
+  }
+
+  // A file whose name doesn't say which account it's from. `into` and
+  // `newAccount` are the person's answer to being asked.
+  // Only the bank's name: "Citi card", or Discover's own "Discover-Statement".
+  const bankLabel = accountLabel;
+  const unnamed = !migrated && !accountName && [accountNameFromFile('', sniffed), sniffed.institution].includes(accountLabel);
+  let unsure = false;
+  let settled = !!(chosen || newAccount);
+  if (!migrated && (chosen || newAccount || unnamed)) {
+    let account = null;
+    if (chosen) {
+      account = store.accounts.find((a) => a.id === chosen);
+      if (!account) throw notFound('That account is no longer here.');
+    } else if (newAccount) {
+      const name = String(newAccount).trim().slice(0, 80);
+      if (!name) throw badRequest('Give the account a name.');
+      if (store.accounts.some((a) => a.name.toLowerCase() === name.toLowerCase())) throw badRequest(`You already have an account called ${name}.`);
+      let id = slug(name, 'imported');
+      for (let n = 2; store.accounts.some((a) => a.id === id); n++) id = `${slug(name, 'imported')}-${n}`;
+      account = { id, name };
+    } else {
+      const which = whichAccount({ label: bankLabel, sniffed, accounts: store.accounts, transactions: store.rawTransactions, incoming: parsed.transactions });
+      if (which.ask) return { ok: false, errors: [`${filename} doesn't say which account it's from.`], which: { ...which.ask, shops: someShops(parsed.transactions) } };
+      account = which.account || null;
+      unsure = !!which.unsure;
+      settled = !!account && !unsure;
+    }
+    if (account) {
+      accountLabel = account.name;
+      if (account.id !== accountId) { accountId = account.id; parsed = read(); }
+    }
   }
 
   return store.mutate(() => {
@@ -165,7 +205,9 @@ async function importContent({ filename = 'upload.csv', content = '', accountNam
     const gap = migrated
       ? migrated.summary.accounts.map((a) => gapIn(a.id, store.accounts.find((x) => x.id === a.id)?.name || a.name)).find(Boolean) || null
       : importGap(store.rawTransactions.filter((t) => t.accountId === accountId), parsed.transactions);
-    const { duplicates, unique } = findNearDuplicates(store.rawTransactions, parsed.transactions);
+    // Once it's known to be another card, the same fare on both on one day is
+    // two fares: only another kind of file can bring the same row twice.
+    const { duplicates, unique } = findNearDuplicates(store.rawTransactions, parsed.transactions, { crossSourceOnly: settled });
     const toAdd = allowDuplicates ? parsed.transactions : unique;
 
     // A migration can carry several source accounts; each is registered
@@ -181,6 +223,9 @@ async function importContent({ filename = 'upload.csv', content = '', accountNam
             id: accountId,
             name: accountLabel,
             type: parsed.meta?.accountType || sniffed.accountType || 'imported',
+            // So the next file that doesn't say can be matched to it, whatever
+            // it is called by then.
+            ...(unnamed ? { bank: bankLabel } : {}),
             ...(parsed.meta?.balance ? { balance: parsed.meta.balance.amount, balanceDate: parsed.meta.balance.asOf } : {}),
           },
           rows: toAdd,
@@ -229,6 +274,8 @@ async function importContent({ filename = 'upload.csv', content = '', accountNam
       // The name it goes by now: renamed "Joint checking", the next Chase
       // file still reported "1 added to Chase ··1234".
       account: migrated ? null : { id: accountId, name: store.accounts.find((a) => a.id === accountId)?.name || accountLabel, created: result.accountCreated },
+      // Nothing in the rows confirms it, so the page offers to move it out.
+      elsewhere: unsure && result.added ? { kind: sniffed.accountType === 'credit' ? 'card' : 'account', suggested: nextName(bankLabel, store.accounts) } : null,
       added: result.added,
       duplicates: result.duplicates,
       nearDuplicates: duplicates.slice(0, 20).map((d) => ({
@@ -273,10 +320,10 @@ export default {
 
   'POST /api/downloads/add': async (req) => {
     if (!store.settings.watchDownloads) throw badRequest('Looking in Downloads is turned off.');
-    const { hash } = await readJSON(req);
+    const { hash, allowDuplicates, into, newAccount } = await readJSON(req);
     const file = await readDownload(hash);
     if (!file) throw notFound('That file is no longer in your Downloads folder.');
-    return { ...await importContent(file), filename: file.filename };
+    return { ...await importContent({ ...file, allowDuplicates, into, newAccount }), filename: file.filename };
   },
 
   /** "Not this one": it stays where it is and isn't offered again. */

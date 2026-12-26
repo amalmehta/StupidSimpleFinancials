@@ -100,6 +100,82 @@ test('a file let go of anywhere on the window is added, once', { skip }, async (
   await clearToasts();
 });
 
+test("two cards' files added at once: the second is asked about, named, and both results stay on screen", { skip }, async () => {
+  const file = (...rows) => `Status,Date,Description,Debit,Credit,Member Name\n${rows.map(([d, what, amt]) => `Cleared,${us(daysAgo(d))},"${what}",${amt},,A MEMBER`).join('\n')}\n`;
+  const before = (await dashboard()).accounts.map((a) => a.name);
+  await goto('dashboard');
+  await click('#open-data');
+  await choose({
+    'Since Jan 2, 2026.CSV': file([1, 'TWOCARD PEARS', 5], [6, 'TWOCARD PLUMS', 6], [12, 'TWOCARD FIGS', 7], [20, 'TWOCARD LIMES', 8]),
+    'Since Jan 3, 2026.CSV': file([2, 'TWOCARD ROPE', 15], [9, 'TWOCARD NAILS', 16], [15, 'TWOCARD GLUE', 17], [21, 'TWOCARD WOOD', 18]),
+  });
+  const answer = (label) => run(`const b = $$('#ask-choices button').find((x) => x.textContent === ${JSON.stringify(label)}); if (!b) throw new Error($('#ask-dialog').innerText); b.click();`);
+  // The Citi card already here has its own purchases on these days.
+  for (const [shop, name] of [['Twocard Limes', 'Fruit card'], ['Twocard Wood', 'Shed card']]) {
+    await until(`$('#ask-dialog').open && $('#ask-text').textContent.includes('${shop}')`, `the question about ${name}`);
+    await answer('A different card');
+    await until(`$('#ask-field input')`, 'a box for its name');
+    await fill('#ask-field input', name);
+    await answer('Add it');
+  }
+  await until(`/4 added to a new account, Shed card/.test($('#import-note').innerText)`, 'the second added');
+  assert.match(await text('#import-note'), /4 added to a new account, Fruit card/, "and the first one's result, with its Undo, is still there");
+  assert.equal(await run(`return $$('#import-note [data-undo-file]').length;`), 2);
+  for (const left of [1, 0]) {
+    await click('#import-note [data-undo-file]');
+    await until(`$$('#import-note [data-undo-file]').length === ${left}`, 'its own import undone');
+  }
+  // Backing out of the question adds nothing.
+  await choose({ 'Year to date.CSV': file([40, 'TWOCARD OTHER', 9]) });
+  await until(`$('#ask-dialog').open`, 'which card');
+  await answer('Cancel');
+  await until(`/wasn't added/.test($('#import-note').textContent)`, 'it said so');
+  assert.deepEqual((await dashboard()).accounts.map((a) => a.name), before);
+  await run(`$('#data-dialog').close();`);
+  await clearToasts();
+});
+
+test('a later month joins the one card there is, and can be moved out; held-back rows from Downloads can be added', { skip }, async () => {
+  const before = (await dashboard()).accounts.length;
+  const discover = (...rows) => `Trans. Date,Post Date,Description,Amount,Category\n${rows.map(([d, what, amt]) => `${us(daysAgo(d))},${us(daysAgo(d))},${what},${amt},Merchandise`).join('\n')}\n`;
+  await goto('dashboard');
+  await click('#open-data');
+  await choose({ 'Discover-Statement-20260101.csv': discover([70, 'LATERON ONE', 11], [66, 'LATERON TWO', 12], [62, 'LATERON THREE', 13]) });
+  await until(`/3 added to a new account, Discover/.test($('#import-note').innerText)`, 'the first Discover file');
+  await choose({ 'Discover-Statement-20260201.csv': discover([40, 'LATERON FOUR', 14], [35, 'LATERON FIVE', 15], [31, 'LATERON SIX', 16]) });
+  await until(`/3 added to Discover/.test($('#import-note').innerText)`, 'the second joins it');
+  await click('[data-other-account]');
+  await until(`$('#ask-field input')`, 'what to call it');
+  await fill('#ask-field input', 'Discover travel');
+  await run(`$$('#ask-choices button').at(-1).click();`);
+  await until(`/3 added to a new account, Discover travel/.test($('#import-note').innerText)`, 'moved to its own');
+  assert.deepEqual((await dashboard()).accounts.filter((a) => /Discover/.test(a.name)).map((a) => `${a.name} ${a.count}`).sort(), ['Discover 3', 'Discover travel 3']);
+
+  // The same purchase in another account's file is held back, wherever the file came from.
+  await run(`$('#data-dialog').close();`);
+  fs.writeFileSync(path.join(DOWNLOADS, 'Chase8888_Activity_x.CSV'), `Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #,\nDEBIT,${us(daysAgo(35))},LATERON FIVE,-15.00,ACH,,,\n`);
+  await click('#open-data');
+  if (!await run(`return $('#watchDownloads').checked;`)) await click('#watchDownloads');
+  await run(`$('#data-dialog').close();`);
+  await until(`$('#found-card') && !$('#found-card').hidden && /Chase8888/.test($('#found-card').textContent)`, 'the offer', 20000);
+  await click('[data-found-add]');
+  await until(`$('[data-force-import]')`, 'the row held back');
+  await click('[data-force-import]');
+  await until(`/1 previously held-back/.test($('#import-note').textContent)`, 'added anyway');
+  assert.equal((await dashboard()).accounts.find((a) => /8888/.test(a.name))?.count, 1);
+
+  await run(`$('#data-dialog').close();`);
+  for (const a of (await dashboard()).accounts.filter((x) => /Discover|8888/.test(x.name))) {
+    await run(`const { api, apply } = await import('/js/load.js'); apply(await api('/api/accounts/remove', { accountId: '${a.id}' }));`);
+  }
+  assert.equal((await dashboard()).accounts.length, before);
+  await click('#open-data');
+  await click('#watchDownloads');
+  await run(`$('#data-dialog').close();`);
+  fs.rmSync(path.join(DOWNLOADS, 'Chase8888_Activity_x.CSV'));
+  await clearToasts();
+});
+
 test('a bank file in Downloads is offered on the Overview, and added with one press', { skip }, async () => {
   const words = `Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #,\nDEBIT,${us(daysAgo(1))},CORNER CAFE,-7.25,ACH,,,\n`;
   fs.writeFileSync(path.join(DOWNLOADS, 'Chase1234_Activity_new.CSV'), words);

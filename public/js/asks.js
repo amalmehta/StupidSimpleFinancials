@@ -3,7 +3,7 @@ import { $, CATEGORIES, data, dayOf, dt, esc, money } from './base.js';
 import { catIcon } from './icons.js';
 import { api, apply } from './load.js';
 import { currentView, toast } from './notifications.js';
-import { showImported } from './accounts.js';
+import { sendFile, showImported, startImports } from './accounts.js';
 
 const list = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] || '');
 
@@ -57,11 +57,14 @@ export function renderFound() {
       const { foundAdd: hash } = btn.dataset;
       const file = files.find((f) => f.hash === hash);
       try {
-        const res = await api('/api/downloads/add', { hash });
+        const send = (more) => api('/api/downloads/add', { hash, ...more });
+        const res = await sendFile(file.name, send);
+        if (!res) { btn.disabled = false; return; }
         found = { ...found, files: found.files.filter((f) => f.hash !== hash) };
         apply(res);
         renderFound();
-        showImported(file.name, res, (more) => api('/api/downloads/add', { hash, ...more }));
+        startImports();
+        showImported(file.name, res, send);
       } catch (err) {
         btn.disabled = false;
         toast('warn', "Couldn't add that file", err.message);

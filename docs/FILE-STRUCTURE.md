@@ -11,7 +11,7 @@ StupidSimpleFinancials/
 ├── server/          the Node process: API, store, crypto, ingest, analysis
 ├── public/          the front end, served as-is
 ├── mac/             the Mac app: a native window that runs the same server and page
-├── test/            node --test suites, 537 tests
+├── test/            node --test suites, 541 tests
 ├── scripts/         the one build-time check that is not a test
 ├── docs/            the instructions, the reference docs, the system design, screenshots
 ├── Dockerfile       single-stage image, non-root, /data volume
@@ -90,6 +90,7 @@ StupidSimpleFinancials/
 | [`migrate.js`](../server/ingest/migrate.js) | 292 | Mint, YNAB, Monarch and Copilot exports — keeps the categories, notes and tags a generic CSV import would throw away |
 | [`banks.js`](../server/ingest/banks.js) | 276 | Fidelity's activity file (merchant from *Action*, accounts split out, trades and dividends kept out of spending and income) and its positions file (holdings, not transactions) |
 | [`dedupe.js`](../server/ingest/dedupe.js) | 87 | Holds back the same transaction arriving from a *different* source, rather than silently doubling it |
+| [`which.js`](../server/ingest/which.js) | 81 | Which account a file belongs to when its name doesn't say, from the rows it repeats or lacks; otherwise the page asks |
 | [`simplefin.js`](../server/ingest/simplefin.js) | 449 | SimpleFIN Bridge adapter: claim a Setup Token, sync read-only. No credentials ever reach this machine |
 | [`downloads.js`](../server/ingest/downloads.js) | 90 | Bank files waiting in your Downloads folder: looked for only when turned on, and only offered |
 | [`demo.js`](../server/ingest/demo.js) | 197 | The deterministic demo dataset — one of every thing the alert engine is meant to catch |
@@ -140,12 +141,12 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`js/load.js`](../public/js/load.js) | 117 | Talking to the server: the dashboard, the lists behind it, and keeping a redraw from losing your scroll, focus or open sections |
 | [`js/gate.js`](../public/js/gate.js) | 164 | The lock screen: first run, the passphrase, the recovery key; and how the data is protected |
 | [`js/overview.js`](../public/js/overview.js) | 617 | The Overview's cards: the big figures, Worth a look, where it went, coming up, ways to save, the trend. And the Bills list |
-| [`js/asks.js`](../public/js/asks.js) | 168 | What the app asks on the Overview: a file found in Downloads, whether you moved some money yourself, and whether money sent to someone was spending |
+| [`js/asks.js`](../public/js/asks.js) | 171 | What the app asks on the Overview: a file found in Downloads, whether you moved some money yourself, and whether money sent to someone was spending |
 | [`js/save.js`](../public/js/save.js) | 311 | The Ways to save screen: what to cancel, habits, the watch list |
 | [`js/icons.js`](../public/js/icons.js) | 37 | A small line drawing for each category |
 | [`js/render.js`](../public/js/render.js) | 271 | Recent activity, and the redraw after every refresh. Only the screen in view is drawn; the Overview catches up when it is opened |
 | [`js/settings.js`](../public/js/settings.js) | 139 | The Settings dialog |
-| [`js/accounts.js`](../public/js/accounts.js) | 541 | Accounts & data: the account list, checking a statement, importing files, loading a backup, undoing an import, syncing |
+| [`js/accounts.js`](../public/js/accounts.js) | 615 | Accounts & data: the account list, checking a statement, importing files, loading a backup, undoing an import, syncing |
 | [`js/notifications.js`](../public/js/notifications.js) | 257 | Notifications, toasts, the in-app ask() dialog, and switching screens |
 | [`js/budget.js`](../public/js/budget.js) | 325 | The Budget screen and goals |
 | [`js/networth.js`](../public/js/networth.js) | 266 | The Net worth screen |
@@ -153,7 +154,7 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`js/reports.js`](../public/js/reports.js) | 628 | Reports, Investments, sharing and separate books |
 | [`js/palette.js`](../public/js/palette.js) | 237 | Light and dark, Search and keyboard shortcuts |
 | [`views.js`](../public/views.js) | 81 | The eight tabs and the `#links` that open them (`#overview`, `#net-worth`), apart from the rest so the tests can import it |
-| [`styles.css`](../public/styles.css) | 1240 | One stylesheet: the colours, type and controls. CSS custom properties drive light and dark |
+| [`styles.css`](../public/styles.css) | 1241 | One stylesheet: the colours, type and controls. CSS custom properties drive light and dark |
 | [`icon.svg`](../public/icon.svg) | 15 | The app's icon (a receipt with its total), used as the favicon, in the header and as the touch icon |
 | `fonts/` | — | Inter and Newsreader (latin, woff2) with their SIL OFL licences, so the page draws its type without a font host |
 | [`manifest.webmanifest`](../public/manifest.webmanifest) | 12 | Installable-web-app metadata |
@@ -169,7 +170,7 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`Info.plist`](../mac/Info.plist) | 58 | Bundle name, id, icon, finance category, local networking only |
 | [`AppIcon.svg`](../mac/AppIcon.svg) | 17 | The icon on the macOS grid; `build-app.sh` renders it to `.icns` |
 
-## `test/` — 537 tests, `node --test`
+## `test/` — 541 tests, `node --test`
 
 Every suite runs offline against a temporary data directory; nothing touches
 `.data/` or the network.
@@ -185,9 +186,9 @@ Every suite runs offline against a temporary data directory; nothing touches
 | [`competing.test.js`](../test/competing.test.js) | 538 | Migration, household sharing, profiles, currency conversion, learned categorisation, investment performance |
 | [`coach.test.js`](../test/coach.test.js) | 344 | That a detected run arrives while it can still be changed, with something to do about it |
 | [`leakage.test.js`](../test/leakage.test.js) | 344 | Habits, delivery, the watch list, that nothing is counted twice, and the "I don't use this" round trip |
-| [`banks.test.js`](../test/banks.test.js) | 689 | Fidelity, Citi, Chase, Bank of America, Wells Fargo, Amex, Discover, Capital One, Apple Card and US Bank exports, parsed and imported end to end |
+| [`banks.test.js`](../test/banks.test.js) | 750 | Fidelity, Citi, Chase, Bank of America, Wells Fargo, Amex, Discover, Capital One, Apple Card and US Bank exports, parsed and imported end to end |
 | [`overview.test.js`](../test/overview.test.js) | 218 | That the Overview says each thing once: a flagged purchase left out of its category's spike, cancelled services out of overlaps, big new commitments raised, flags Cleanup already covers folded into it |
 | [`answers.test.js`](../test/answers.test.js) | 327 | What you tell the app: people, your own money moving, not a bill, renaming, statement checks, Downloads, and a backup that loads back whole |
-| [`screens.test.js`](../test/screens.test.js) | 441 | What you add, answer and change, clicked and typed in a real Chrome |
+| [`screens.test.js`](../test/screens.test.js) | 517 | What you add, answer and change, clicked and typed in a real Chrome |
 | [`chrome.js`](../test/chrome.js) | 174 | Starts the app and a headless Chrome for the two browser suites, with the helpers they share |
 | [`browser.test.js`](../test/browser.test.js) | 628 | The app as someone uses it, in a real headless Chrome over the DevTools protocol with no dependency: first run, importing two downloads through the file picker, every screen drawing, search, a category change, creating the budget, Settings saved unchanged, no screen wider than a phone, no page errors. Skipped where there is no Chrome |

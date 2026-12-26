@@ -28,13 +28,13 @@ as the data. There is no passphrase to type, and the data file is unreadable on
 its own. It is not protection from anyone who has the whole folder: another
 program or person signed in as you, a Time Machine or other backup that includes
 it, a synced copy, or a stolen disk that FileVault doesn't encrypt. A passphrase
-closes those from then on.
+closes those from then on. (Until 1.3.0 these pages said that a backup or a
+stolen disk couldn't be read without one. That was wrong.)
 
 **It doesn't close copies made before it.** Adding a passphrase wraps the same
 data key, so a backup of the folder from when there was none still holds a key
 that opens it, and opens newer copies of the data too. If that matters, choose
-the passphrase on first run, or remove the older backups of the folder. (These pages said until 1.3.0 that a backup or a stolen
-disk couldn't be read this way. That was wrong.)
+the passphrase on first run, or remove the older backups of the folder.
 
 The shield at the foot of the sidebar says which of the two you have, and opens
 to what it means.

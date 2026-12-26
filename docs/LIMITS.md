@@ -158,6 +158,7 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   what encryption at rest means. Write the recovery key down.
 - **Without a passphrase, the key is kept beside the data.** Anyone signed in as
   you can open it, and so can anyone with a copy of the whole folder: a backup
-  of the computer, or a stolen disk that isn't encrypted. Set a passphrase if
-  that matters to you.
+  of the computer, or a stolen disk that isn't encrypted. If that matters
+  to you, set a passphrase, and do it before adding data: a backup made earlier
+  [can still open it](SECURITY.md#how-your-data-is-protected).
 

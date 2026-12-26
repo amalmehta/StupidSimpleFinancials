@@ -280,6 +280,7 @@ test('the protection panel says what is true here, and leads to a passphrase', {
   assert.match(says, /Opens without a passphrase/, 'never called locked when it is not');
   assert.match(says, /Anyone signed in to this computer as you can open/);
   assert.match(says, /Not connected to any bank/);
+  assert.match(says, /except from backups made before you set it/, 'and no more is promised than is so');
   assert.match(says, /copy of its whole folder/, 'the key is beside the data until there is a passphrase');
   assert.equal(await text('#trust-said'), 'Encrypted, no passphrase');
   await click('#add-passphrase');

@@ -112,7 +112,10 @@ Savings. Until December 2026 both were read as Dining, because "FIDELITY"
 contains "DELI". Rows already imported are corrected on the next start.
 
 **Citi.** Open the card, then **Download** above the transaction list; pick
-the period and CSV. Separate Debit and Credit
+the period and CSV. A period in the file's name ("Since Dec 1, 2026", "Year to
+date") isn't part of the account's, so each download joins the same "Citi
+card". With two Citi cards, put the card's name in the file's name first, so
+they stay apart. Separate Debit and Credit
 columns, with Credit written negative; both are read correctly. Rows marked
 **Pending** are left for your next export, because they often settle at a
 different amount, and the import note says how many. A card payment ("ONLINE

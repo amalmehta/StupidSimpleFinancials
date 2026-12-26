@@ -471,6 +471,23 @@ test('a file named only for the export takes the bank from its layout', async ()
   assert.equal(accountNameFromFile('My Savings.csv'), 'My Savings');
 });
 
+test('the period in a file name is not part of the account', async () => {
+  const { accountNameFromFile, sniffInstitution } = await import('../server/ingest/csv.js');
+  const citi = sniffInstitution('Status,Date,Description,Debit,Credit,Member Name\n');
+  for (const f of ['Since Dec 1, 2026.CSV', 'Statement closed Nov 28, 2026.CSV', 'Year to date.CSV', 'From 1_1_2026 To 12_31_2026.CSV', 'September 3 2026.csv']) {
+    assert.equal(accountNameFromFile(f, citi), 'Citi card', f);
+  }
+  // A name you gave the file keeps its words.
+  assert.equal(accountNameFromFile('Citi Paid From Test.csv', citi), 'Citi Paid From Test');
+  assert.equal(accountNameFromFile('Marcus 10.csv'), 'Marcus 10', 'not a day in March');
+
+  const H = 'Status,Date,Description,Debit,Credit,Member Name\n';
+  const nov = await post('/api/import', { filename: 'Statement closed Nov 28, 2026.CSV', content: `${H}Cleared,11/03/2026,"PERIOD SHOP ONE",40.10,,A MEMBER\n` });
+  const dec = await post('/api/import', { filename: 'Since Nov 29, 2026.CSV', content: `${H}Cleared,12/03/2026,"PERIOD SHOP TWO",12.30,,A MEMBER\n` });
+  assert.equal(dec.body.account.id, nov.body.account.id, 'the second month joins the same card');
+  for (const r of [dec, nov]) await post('/api/import/undo', { importId: r.body.importId });
+});
+
 test('a headerless Wells Fargo file imports end to end as a named account', async () => {
   const res = await post('/api/import', { filename: 'Checking1.csv', content: `"11/28/2026","-17.42","*","","PURCHASE AUTHORIZED ON 11/27 BLUE BOTTLE COFFEE OAKLAND CA S586351299 CARD 1234"
 "11/27/2026","2875.00","*","","ACME CORP PAYROLL 261127 XXXXX1234 DOE JANE"

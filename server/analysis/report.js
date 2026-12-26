@@ -201,8 +201,17 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
   const elapsedDays = Math.max(1, Number(asOf.slice(8, 10)));
   const daysRemaining = Math.max(0, totalDays - elapsedDays);
 
+  // A first download often starts late in a month: a card's last 30 days begin
+  // on November 27th. Those four days are not a usual November, but they were
+  // read as one: groceries "$207 more than usual", everything else "new this
+  // month", and a suggested budget of $165. History that starts in the first
+  // week is close enough to the whole month.
+  const since = txns.reduce((min, t) => (!min || t.date < min ? t.date : min), null);
+  const partMonth = since && Number(since.slice(8, 10)) > 7 ? monthKey(since) : null;
+  const usable = (m) => m.count > 0 && m.key !== partMonth;
+
   // --- Baselines from the trailing completed months (median = spike-resistant).
-  const baselineWindow = priorFull.slice(-3).filter((m) => m.count > 0);
+  const baselineWindow = priorFull.slice(-3).filter(usable);
   const baseline = {
     income: round2(median(baselineWindow.map((m) => m.income))),
     spend: round2(median(baselineWindow.map((m) => m.spend))),
@@ -218,7 +227,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
 
   // The same months, but only counting their first `elapsedDays` days.
   const partial = buildMonthly(txns, months, elapsedDays);
-  const partialWindow = partial.slice(0, -1).slice(-3).filter((m) => m.count > 0);
+  const partialWindow = partial.slice(0, -1).slice(-3).filter(usable);
   const pacedBaseline = {
     spend: round2(median(partialWindow.map((m) => m.spend))),
     essential: round2(median(partialWindow.map((m) => m.essential))),
@@ -307,7 +316,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
     // Nothing in the last three months at all: not "+100%", just new. (A
     // category with history but none by this day — fuel bought late in the
     // month — has no fair percentage either; the UI says what a month costs.)
-    const isNew = base <= 0 && now > 0;
+    const isNew = baselineWindow.length > 0 && base <= 0 && now > 0;
     movers.push({ category: cat, now, baseline: base, expectedByNow: expected, delta, pct, isNew, essential: isEssential(cat) });
   }
   movers.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
@@ -349,6 +358,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
     elapsedDays,
     totalDays,
     daysRemaining,
+    since,
     monthly,
     thisMonth,
     lastMonth,
@@ -386,8 +396,9 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
       spendMTD: thisMonth.spend,
       incomeMTD: thisMonth.income,
       netMTD: thisMonth.net,
-      spendLastMonth: lastMonth.spend,
-      spendChangePct: lastMonth.spend > 0
+      // Not known, rather than small, when history starts partway through it.
+      spendLastMonth: usable(lastMonth) ? lastMonth.spend : 0,
+      spendChangePct: usable(lastMonth) && lastMonth.spend > 0
         ? Math.round(((projectedSpend - lastMonth.spend) / lastMonth.spend) * 100)
         : 0,
     },

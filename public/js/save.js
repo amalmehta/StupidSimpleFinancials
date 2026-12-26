@@ -4,6 +4,7 @@ import { $, data, dt, esc, money, nameOf } from './base.js';
 import { catIcon } from './icons.js';
 import { api, apply } from './load.js';
 import { toast } from './notifications.js';
+import { OLDER, TOO_SOON, tooSoon } from './overview.js';
 
 // Everything in the first list is yours to decide, and says so once, in its
 // heading. "Clear case" and "likely" on every row were tags that told nobody
@@ -42,7 +43,7 @@ export function renderSave() {
         t.subscriptions > 0 && `${money(t.subscriptions)} by cancelling`,
         cut > 0 && `${money(cut)} by cutting back`,
       ].filter(Boolean))}.`
-    : 'Nothing stands out right now. Anything worth cancelling or cutting back shows here.';
+    : `${tooSoon() ? '' : 'Nothing stands out right now. '}Anything worth cancelling or cutting back shows here.`;
   renderCleanup();
   renderLeaks();
 }
@@ -165,7 +166,7 @@ export function renderCleanup() {
   const watched = watching.length ? group('watching', 'Cancelled', "you'll be told if one charges again", cards(watching, 'cleanup-watching')) : '';
 
   const nothing = open.length || queued.length || watching.length || b.zombies.length ? '' : `
-    <p class="quiet-line"><strong>Nothing to cut.</strong> No unused memberships, free trials now charging, price rises or services doing the same job.</p>`;
+    <p class="quiet-line">${tooSoon() ? `${TOO_SOON} ${OLDER}` : '<strong>Nothing to cut.</strong> No unused memberships, free trials now charging, price rises or services doing the same job.'}</p>`;
 
   // One already cancelled is listed above as still charging; whether it is
   // used is no longer the question.
@@ -275,7 +276,8 @@ export function renderLeaks() {
   const habits = cards.length
     ? cards.slice(0, cards.length - later.length).join('') + (later.length
       ? `<details class="flag-more" data-key="habits-more"><summary>${later.length} more</summary>${later.join('')}</details>` : '')
-    : `<p class="quiet-line"><strong>No small habits adding up.</strong> Nothing bought often enough in the last ${lk.window} days to be worth a line.</p>`;
+    : `<p class="quiet-line">${tooSoon() ? 'Small things bought often show here, with what they add up to in a year.'
+      : `<strong>No small habits adding up.</strong> Nothing bought often enough in the last ${lk.window} days to be worth a line.`}</p>`;
 
   const chosen = new Set(data.settings.avoidGroups || []);
   const chips = lk.avoidOptions.map((o) => `

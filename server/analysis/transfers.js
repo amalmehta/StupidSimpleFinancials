@@ -9,9 +9,10 @@
 // Matching on the money rather than the words finds those: equal and opposite
 // amounts, in different accounts, within a few days. The page then asks.
 
-import { isTransfer, withName } from './categorize.js';
+import { isCardPaymentSent, isTransfer, withName } from './categorize.js';
 import { addMoney } from '../money.js';
-import { dayNumber, round2 } from '../util.js';
+import { normalizeAccount } from './networth.js';
+import { addDays, dayNumber, diffDays, round2 } from '../util.js';
 
 const WINDOW_DAYS = 4;
 const filed = (t) => isTransfer(t.category);
@@ -141,6 +142,41 @@ export function transferPartners(transactions) {
     partners.set(p.in.id, { id: p.out.id, accountId: p.out.accountId });
   }
   return partners;
+}
+
+/**
+ * Cards paid from an account here that aren't here themselves. The payment is
+ * a transfer, so what was bought with the card is counted nowhere: checking
+ * alone, with an $842 card bill paid from it, said "$590 a day looks safe".
+ *
+ * A payment to a card that is here meets its other half on the card, so one
+ * that never has is to another card, as long as the cards here have rows from
+ * both sides of it, and list their payments at all. When they don't, it can't
+ * be told, and nothing is said.
+ * @returns {Array<{merchant: string, amount: number, date: string}>}
+ */
+export function cardsNotHere(transactions, accounts, asOf) {
+  const cards = new Map(accounts.filter((a) => normalizeAccount(a).kind === 'credit').map((a) => [a.id, { from: '9999', to: '', paid: false }]));
+  for (const t of transactions) {
+    const c = cards.get(t.accountId);
+    if (!c) continue;
+    if (t.date < c.from) c.from = t.date;
+    if (t.date > c.to) c.to = t.date;
+    if (t.amount > 0 && filed(t)) c.paid = true;
+  }
+  const partners = transferPartners(transactions);
+  const paid = new Map();
+  for (const t of transactions) {
+    if (cards.has(t.accountId) || !filed(t) || !isCardPaymentSent(t.description, t.amount)) continue;
+    const cur = paid.get(t.merchant) || { here: false, date: '' };
+    if (partners.has(t.id)) cur.here = true;
+    if (t.date >= cur.date) Object.assign(cur, { merchant: t.merchant, amount: round2(-t.amount), date: t.date });
+    paid.set(t.merchant, cur);
+  }
+  const couldTell = (date) => [...cards.values()].every((c) => c.paid && c.from <= addDays(date, -WINDOW_DAYS) && c.to >= addDays(date, WINDOW_DAYS));
+  return [...paid.values()]
+    .filter((p) => !p.here && diffDays(asOf, p.date) <= 45 && couldTell(p.date))
+    .map(({ merchant, amount, date }) => ({ merchant, amount, date }));
 }
 
 /**

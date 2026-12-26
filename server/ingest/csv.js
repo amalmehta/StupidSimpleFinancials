@@ -125,6 +125,16 @@ export function sniffInstitution(content) {
 // What an export calls itself rather than the account: "stmt", "Activity",
 // "transaction download", "AllAvailable", a month and a year.
 const EXPORT_WORDS = /\b(stmt|statements?|activity|transactions?|transaction ?download|download(ed)?|export(ed)?|all ?available|current ?transactions?|history|data|ytd|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|(19|20)\d{2})\b/gi;
+// The period a download covers, said in words: "Since Dec 1, 2026", "Statement
+// closed Nov 28, 2026", "Year to date". Left in, one card became an account
+// per download: "Citi Since 1," and "Citi closed 28,".
+const DATE_WORDS = '(?:(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?[ _]\\d{1,2}(?:st|nd|rd|th)?,?(?:[ _](?:19|20)\\d{2})?|\\d{1,2}[_-]\\d{1,2}[_-](?:\\d{4}|\\d{2}))(?!\\d)';
+const PERIOD_WORDS = [
+  // "since" and "from" go only with the date after them: a name you gave the
+  // file can have either in it.
+  new RegExp(`(?<![a-z\\d])(?:(?:statement[ _])?(?:closed|closing|ending|since|from)[ _](?:on[ _])?)?${DATE_WORDS}`, 'gi'),
+  /(?<![a-z\d])(?:year[ _]to[ _]date|last[ _]statement|current[ _]view)(?![a-z\d])/gi,
+];
 const TYPE_WORDS = [[/^credit ?card$/i, 'card'], [/^checking$/i, 'checking'], [/^savings?$/i, 'savings']];
 
 /**
@@ -134,13 +144,13 @@ const TYPE_WORDS = [[/^credit ?card$/i, 'card'], [/^checking$/i, 'checking'], [/
  * A name that is only the export's own words ("stmt.csv", "Checking1.csv")
  * takes the bank's name from the layout, so it says whose it is.
  */
-export function accountNameFromFile(filename, sniffed = {}) {
+export function accountNameFromFile(filename, sniffed = {}, { periods = true } = {}) {
   const base = String(filename || '').split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
   const chase = base.match(/^chase(\d{4})_activity/i);
   if (chase) return `Chase ··${chase[1]}`;
   const { institution, accountType } = sniffed;
-  let name = base
-    .replace(/\s*\(\d+\)$/, '')                                  // "export (1)" from a second download
+  let name = (periods ? PERIOD_WORDS.reduce((s, re) => s.replace(re, ' '), base) : base)
+    .replace(/\s*\(\d+\)\s*$/, '')                                  // "export (1)" from a second download
     .replace(/[\s_-]+copy(\s*\d+)?$/i, '')                         // "… copy", "… copy 2" from Finder
     .replace(/\d{4}-\d{2}-\d{2}|\d{2}-\d{2}-\d{4}|(?<!\d)\d{8}(?!\d)/g, ' ') // dates
     .replace(/([a-z])([A-Z])/g, '$1 $2')                           // "CreditCard1", "AllAvailable"

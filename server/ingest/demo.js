@@ -149,7 +149,11 @@ export function generateDemoData(asOf = today()) {
     }
 
     // ---- credit-card payoff mid-month
-    if (dom === 20) push(rows, 'chk', date, 'CREDIT CARD PMT AUTOPAY', -round2(between(700, 1400)));
+    if (dom === 20) {
+      const paid = round2(between(700, 1400));
+      push(rows, 'chk', date, 'CREDIT CARD PMT AUTOPAY', -paid);
+      push(rows, 'cc', date, 'AUTOPAY PAYMENT THANK YOU', paid);
+    }
   }
 
   // ---- planted anomalies in the current month -----------------------------

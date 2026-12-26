@@ -97,7 +97,7 @@ function inferKind(account) {
  * out of the total rather than counted as zero, which would quietly
  * understate what you have.
  */
-export function buildNetWorth(accounts, snapshots = [], asOf = today(), months = 12, money = {}, transactions = []) {
+export function buildNetWorth(accounts, snapshots = [], asOf = today(), months = 12, money = {}, transactions = [], cardsAway = []) {
   const { currency: display = null, rates = {} } = money;
   const normalized = accounts.map(normalizeAccount).filter((a) => !a.excluded).map((a) => {
     // A pound balance added to a dollar total is a wrong number that looks
@@ -134,7 +134,7 @@ export function buildNetWorth(accounts, snapshots = [], asOf = today(), months =
   }
   for (const g of Object.values(groups)) g.accounts.sort((x, y) => Math.abs(y.signed) - Math.abs(x.signed));
 
-  const estimates = estimatePast(transactions, net, asOf, months);
+  const estimates = estimatePast(transactions, net, asOf, months, cardsAway);
   const history = buildHistory(snapshots, net, asOf, months, estimates);
   const previous = history.length > 1 ? history[history.length - 2].net : null;
 
@@ -165,7 +165,8 @@ export function buildNetWorth(accounts, snapshots = [], asOf = today(), months =
     history,
     // Hand-entered figures old enough to be worth a second look.
     staleManual: counted.filter((a) => a.stale).map((a) => ({ id: a.id, name: a.name, updatedAt: a.updatedAt, ageDays: a.ageDays, signed: a.signed, byHand: a.byHand })),
-    change: previous == null ? null : {
+    // With no balance known at all, $0 is not a figure to be up or down from.
+    change: previous == null || !counted.length ? null : {
       amount: subMoney(net, previous),
       pct: previous !== 0 ? Math.round(((net - previous) / Math.abs(previous)) * 100) : null,
       since: history[history.length - 2].label,
@@ -187,10 +188,14 @@ const NOT_EARNED_OR_SPENT = new Set(['Transfer', 'Savings']);
  * transactions, so investments count at what was put in, not what it did.
  * Only months the data fully covers: a month-end before every account's
  * first row would miss that account's spending.
+ *
+ * Paying a card that isn't here (cardsAway, by merchant) is spending as far as
+ * these accounts can say: what it bought is nowhere else.
  */
-export function estimatePast(transactions, currentNet, asOf = today(), months = 12) {
+export function estimatePast(transactions, currentNet, asOf = today(), months = 12, cardsAway = []) {
+  const away = new Set(cardsAway);
   const rows = (transactions || []).filter((t) => t.date && t.date <= asOf && Number.isFinite(t.amount)
-    && !t.hidden && !t.investment && !NOT_EARNED_OR_SPENT.has(t.category));
+    && !t.hidden && !t.investment && (!NOT_EARNED_OR_SPENT.has(t.category) || (t.amount < 0 && away.has(t.merchant))));
   if (!rows.length) return new Map();
   const firstByAccount = new Map();
   for (const t of rows) {

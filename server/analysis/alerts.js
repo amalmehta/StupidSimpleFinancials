@@ -18,6 +18,25 @@ export function detectIncomeRecurring(txns, asOf = today()) {
   return detectRecurring(income.map((t) => ({ ...t, amount: -t.amount })), asOf);
 }
 
+/** "Citi Card Online Payment" is what the bank calls paying your Citi Card. */
+const cardName = (merchant) => say(merchant).replace(/(?:\s+(?:online|web|auto|e|ach|payment|pmts?|pay|autopay|epay(?:ment)?|bill|thank|you|ppd|id))+$/i, '');
+
+/** A card you pay that isn't here: what was bought with it is counted nowhere. */
+export function buildCardAlerts(cards, asOf = today()) {
+  return cards.map((c) => alert({
+    // One id for the card, not one a month: dismissed, it stays dismissed.
+    id: hashId('card_missing', c.merchant),
+    type: 'card_missing',
+    date: c.date,
+    severity: 'warn',
+    notify: false,
+    title: "You pay a card that isn't here",
+    body: `${money(c.amount)} went to ${cardName(c.merchant)} on ${dateText(c.date, asOf)}. What you bought with that card isn't counted, so you've spent more than this says.`,
+    amount: -c.amount,
+    evidence: { merchant: c.merchant },
+  }));
+}
+
 /** Most serious first, then most recent. */
 export function sortAlerts(list) {
   return list.sort((a, b) =>

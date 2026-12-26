@@ -9,13 +9,13 @@
 
 import { merchantNames, setMerchantNames, withName } from './analysis/categorize.js';
 import { buildReport, accountSummary } from './analysis/report.js';
-import { buildAlerts, sortAlerts, detectIncomeRecurring } from './analysis/alerts.js';
+import { buildAlerts, buildCardAlerts, sortAlerts, detectIncomeRecurring } from './analysis/alerts.js';
 import { findBloat, buildBloatAlerts, applyQueueDecisions, cleanupCovering, settledMerchants } from './analysis/bloat.js';
 import { detectRecurring, activeRecurring } from './analysis/recurring.js';
 import { buildBudget, buildGoals, suggestBudgets } from './analysis/budget.js';
 import { buildNetWorth, buildDebtPayoff, makeSnapshot } from './analysis/networth.js';
 import { buildUpcoming, buildRunway } from './analysis/insights.js';
-import { findTransferPairs, movesToAsk, paidInto, transferPartners } from './analysis/transfers.js';
+import { cardsNotHere, findTransferPairs, movesToAsk, paidInto, transferPartners } from './analysis/transfers.js';
 import { attachCoaching, buildRunAlerts, findSpendingRuns } from './analysis/coach.js';
 import { findLeakage } from './analysis/leakage.js';
 import { peopleToAsk } from './analysis/people.js';
@@ -107,9 +107,11 @@ function compute(store, asOf) {
   });
   const runAlerts = buildRunAlerts(runs, report, settings, asOf);
 
+  const awayCards = cardsNotHere(transactions, accounts, asOf);
   const allAlerts = sortAlerts([
     ...alerts,
     ...runAlerts,
+    ...buildCardAlerts(awayCards, asOf),
     ...buildBloatAlerts(bloat, asOf),
   ]);
   store.touchAlerts(allAlerts);
@@ -142,7 +144,7 @@ function compute(store, asOf) {
   const netWorth = buildNetWorth(allAccounts, store.snapshots, asOf, 12, {
     currency: settings.currency || 'USD',
     rates: store.state.rates || {},
-  }, transactions);
+  }, transactions, awayCards.map((c) => c.merchant));
   const goals = buildGoals(store.goals, transactions, asOf, netWorth.groups.flatMap((g) => g.accounts));
   const upcoming = buildUpcoming(recurring, asOf, 30);
   const runway = buildRunway(allAccounts, upcoming, report, incomeRecurring, asOf, activeRecurring(recurring).filter((r) => r.kind !== 'regular'));
@@ -256,11 +258,14 @@ export function digest(dashboard) {
   const aff = dashboard.report.affordability;
   const open = dashboard.openAlerts.filter((a) => !a.inCleanup).length;
   const cleanup = dashboard.openAlerts.length - open;
-  const budget = aff.remaining < 0
+  // Only what the page itself would say: not what's left on a guess, on old
+  // rows, or with a card's spending missing.
+  const unsure = aff.allowance <= 0 || aff.provisional || dashboard.dataBehind || dashboard.openAlerts.some((a) => a.type === 'card_missing');
+  const budget = unsure ? null : aff.remaining < 0
     ? `${fmt(-aff.remaining)} over your spending money`
     : `${fmt(aff.remaining)} left (${fmt(aff.safeToSpendPerDay)}/day)`;
   const flags = open ? `${open} thing${open === 1 ? '' : 's'} to look at` : 'nothing to look at';
-  return `${dashboard.report.monthLabel}: ${fmt(dashboard.report.totals.spendMTD)} spent · ${budget} · ${flags}${cleanup ? `, ${cleanup} more under Ways to save` : ''}`;
+  return `${dashboard.report.monthLabel}: ${fmt(dashboard.report.totals.spendMTD)} spent${budget ? ` · ${budget}` : ''} · ${flags}${cleanup ? `, ${cleanup} more under Ways to save` : ''}`;
 }
 
 function fmt(n) {

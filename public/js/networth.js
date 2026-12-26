@@ -1,7 +1,7 @@
 // The Net worth screen.
 import { $, ACCOUNT_KINDS, ageText, data, dt, esc, money, monthName } from './base.js';
 import { api, apply } from './load.js';
-import { chartWidth, labelEvery, markAttrs, wireReadout } from './overview.js';
+import { cardGap, chartWidth, labelEvery, markAttrs, wireReadout } from './overview.js';
 import { ADD_FIRST } from './render.js';
 import { ask, toast, typedAmount } from './notifications.js';
 
@@ -9,6 +9,9 @@ import { ask, toast, typedAmount } from './notifications.js';
 /** The two sides of the figure, in a sentence: what is owned, and what is owed. */
 function ownOwe(nw, uncounted, partial) {
   const owed = nw.debts ? money(nw.debts) : '';
+  // "Owe nothing" is only what these accounts say: a card paid from one of
+  // them may not be here.
+  if (!partial && cardGap()) return `You own ${money(nw.assets)}${owed ? ` and owe ${owed}` : ''}, without what you owe on the card that isn't here.`;
   if (!partial) return `You own ${money(nw.assets)} and owe ${owed || 'nothing'}.`;
   const unknown = uncounted.length ? ` What you owe on ${esc(uncounted.length === 1 ? uncounted[0] : `${uncounted.length} accounts`)} isn't known yet.` : '';
   return `Counted so far: ${money(nw.assets)} owned${owed ? ` and ${owed} owed` : ''}.${unknown}`;
@@ -18,7 +21,7 @@ export function renderNetWorth() {
   const nw = data.netWorth;
   $('#nw-note').textContent = nw.change
     ? `${nw.change.amount >= 0 ? 'up' : 'down'} ${money(Math.abs(nw.change.amount))} since ${nw.change.since}${nw.change.estimated ? ', estimated' : ''}`
-    : nw.groups.length ? 'tracking from today' : 'nothing yet';
+    : nw.groups.length ? 'tracking from today' : (nw.unknown || []).length ? 'needs a balance to start from' : 'nothing yet';
 
   // A card with no balance is not a card with nothing owed on it.
   const uncounted = nw.uncountedDebts || [];
@@ -54,13 +57,16 @@ export function renderNetWorth() {
   // With no account at all, "$0 net worth · $0 assets · $0 debts" read as a
   // verdict on a person the app knows nothing about.
   const none = !nw.groups.length && !nw.unknown.length;
+  // Accounts, and no balance for any: "at most $0" over a chart falling to
+  // it was drawn from nothing. Only the boxes to fill in are shown.
+  const blind = !nw.groups.length && nw.unknown.length > 0;
   $('#nw-body').innerHTML = none ? `<div class="empty"><strong>Nothing to add up yet</strong>${ADD_FIRST} and its balance shows here, or add something by hand below: a house, a pension, a loan.</div>` : `
-    <div class="nw-head">
+    ${blind ? '' : `<div class="nw-head">
       <div class="nw-stat"><div class="n">${bound ? `<span class="bound">${bound}</span>` : ''}${money(nw.net)}</div><div class="k">net worth${leftOut.length ? `, without ${esc(allWithout)}` : ''}</div></div>
       <p class="nw-said">${ownOwe(nw, uncounted, leftOut.length)}</p>
-    </div>
+    </div>`}
     ${checklist}
-    <div id="nw-chart">${netWorthChart(nw.history, chartWidth($('#nw-body')))}</div>
+    ${blind ? '' : `<div id="nw-chart">${netWorthChart(nw.history, chartWidth($('#nw-body')))}</div>`}
     ${nw.groups.map((g) => `
       <div class="nw-group">
         <div class="table-title">${esc(g.group)}${g.accounts.length > 1 ? `<span class="amt">${money(g.total)}</span>` : ''}</div>

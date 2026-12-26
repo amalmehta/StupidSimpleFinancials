@@ -349,6 +349,13 @@ export function coachFor(alert, ctx) {
       ];
     }
 
+    case 'card_missing': {
+      return [
+        `Download that card's transactions from its bank, and add the file under Accounts & data. The payment itself won't be counted twice.`,
+        `Already added it, or rather leave it out? Dismiss this.`,
+      ];
+    }
+
     case 'income_missing': {
       return [
         `Check with whoever pays you. It's usually only late, because of a holiday or a slow bank day.`,

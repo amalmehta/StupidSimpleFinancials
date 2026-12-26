@@ -24,12 +24,21 @@ export function monthInWords(d) {
   const month = String(r.monthLabel).split(' ')[0];
   const days = r.daysRemaining > 0 ? `${r.daysRemaining} day${r.daysRemaining === 1 ? '' : 's'} to go` : 'the last day';
   if (d.dataBehind && d.mode !== 'demo') return `Nothing has been added since ${dt(d.dataBehind.through)}, so ${month} can't be judged yet.`;
-  if (a.allowance <= 0 || a.provisional) return `You've spent ${money(r.totals.spendMTD)} so far in ${month}, with ${days}.`;
+  if (a.allowance <= 0 || a.provisional || cardGap(d)) return `You've spent ${money(r.totals.spendMTD)} so far in ${month}, with ${days}.`;
   if (a.remaining < 0) return `You're ${money(Math.abs(a.remaining))} over ${month}'s spending money, with ${days}.`;
   return `You have ${money(a.remaining)} left to spend in ${month}, with ${days}.`;
 }
 
+// ------------------------------------------------------------- early days
+/** Under three full months, "nothing to cut" would claim checks not yet possible. */
+export const tooSoon = () => (data.report?.baseline?.monthsUsed ?? 3) < 3;
+export const TOO_SOON = '<strong>Too early to tell.</strong> Unused memberships, price rises and habits take about three months of history to show.';
+export const OLDER = '<button class="linkish" data-open-accounts>Add older statements</button> to get there sooner.';
+
 // ------------------------------------------------------------------ hero
+/** A card is paid from here and isn't here, so its spending is missing. */
+export const cardGap = (d = data) => (d.alerts || []).some((a) => a.type === 'card_missing' && !a.dismissed);
+
 /** Past the month's spending money, on figures good enough to say so. */
 const isOver = (d) => {
   const a = d.report.affordability;
@@ -60,11 +69,14 @@ export function renderHero() {
   const behind = data.mode !== 'demo' ? data.dataBehind : null;
   const unsure = a.allowance <= 0 || a.provisional;
   const over = isOver(data);
-  const daily = !behind && !unsure && !over;
+  const gap = !behind && !over && cardGap(data);
+  const daily = !behind && !unsure && !over && !gap;
 
   const budget = (words) => `<a href="#" id="hero-budget-link">${words}</a>`;
   const note = behind
     ? `Nothing imported after ${esc(dt(behind.through))}, ${behind.days} days ago. <button class="linkish" data-open-accounts>Bring it up to date</button> to see what's safe to spend.`
+    : gap
+      ? `Without what you buy on a card that isn't here. <button class="linkish" data-open-accounts>Add it</button> to see what's safe to spend.`
     : unsure
       ? a.allowance > 0
         ? `About ${money(a.safeToSpendPerDay)} a day looks safe, going by this month alone. ${budget('Set your budget')} for a surer figure.`
@@ -77,7 +89,7 @@ export function renderHero() {
     : `, ${money(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than last month`;
   const workings = [
     `You've spent ${money(r.totals.spendMTD)} so far: ${money(a.essentialMTD)} on essentials and ${money(a.discretionaryMTD)} on extras.`,
-    a.allowance > 0 && !behind && `Spending money is for the extras: what's left of your income after essentials${a.savingsTarget ? ` and ${money(a.savingsTarget)} a month for savings${a.savingsTargetInferred ? ', which is what you already move there' : ''}` : ''}. By this day you'd usually have used ${money(a.expectedByNow)} of it.`,
+    a.allowance > 0 && !behind && !gap && `Spending money is for the extras: what's left of your income after essentials${a.savingsTarget ? ` and ${money(a.savingsTarget)} a month for savings${a.savingsTargetInferred ? ', which is what you already move there' : ''}` : ''}. By this day you'd usually have used ${money(a.expectedByNow)} of it.`,
     !behind && `${month} should land near ${money(a.projectedSpend)}${against}.`,
   ].filter(Boolean);
   // Being over is said above, so what would help is here rather than in an
@@ -89,7 +101,7 @@ export function renderHero() {
       <div class="label">${daily ? 'Safe to spend' : `Spent in ${esc(month)}`}</div>
       <div class="value">${daily ? `${money(a.safeToSpendPerDay)}<span class="per"> a day</span>` : money(r.totals.spendMTD)}</div>
       ${note ? `<div class="sub${behind ? ' stale-figure' : ''}">${note}</div>` : ''}
-      ${a.allowance > 0 && !behind ? `
+      ${a.allowance > 0 && !behind && !gap ? `
       <div class="meter"><span class="used" style="width:${spentPct}%"></span><span class="over" style="width:${overPct}%"></span></div>
       <div class="meter-legend">${over
         ? `${money(a.discretionaryMTD)} on extras, out of ${money(a.allowance)} spending money`
@@ -193,11 +205,10 @@ export function renderFlags() {
     const months = data.report?.baseline?.monthsUsed ?? 3;
     $('#flags-body').innerHTML = months >= 3
       ? `<p class="quiet-line"><strong>All clear.</strong> No unusual spending, price rises or stray subscriptions found.</p>`
-      : `<div class="empty"><strong>Nothing yet</strong>${months === 0
-          ? 'There is no full month to compare against yet.'
-          : `With ${months === 1 ? 'one full month' : 'two full months'} to go on, only large and double charges can be spotted.`}
-          Unusual spending needs a couple of months to know what usual is, and subscriptions and price rises show up after about three.
-          Importing older statements gets there sooner.</div>`;
+      : `<p class="quiet-line"><strong>Early days.</strong> ${months === 0
+          ? 'With no full month yet, only large and double charges can be spotted.'
+          : `With ${months === 1 ? 'one full month' : 'two full months'}, only large and double charges can be spotted.`}
+          Unusual spending, subscriptions and price rises show up after about three. ${OLDER}</p>`;
     return;
   }
 
@@ -258,7 +269,8 @@ export function renderSaveCard() {
   const annual = couldKeep();
   const top = waysToSave().slice(0, 3);
   if (!(annual > 0) || !top.length) {
-    $('#save-body').innerHTML = `<p class="quiet-line"><strong>Nothing to cut.</strong> No unused memberships, price rises or habits adding up. <button class="linkish" data-go-view="save">Have a look</button></p>`;
+    $('#save-body').innerHTML = tooSoon() ? `<p class="quiet-line">${TOO_SOON} ${OLDER}</p>`
+      : `<p class="quiet-line"><strong>Nothing to cut.</strong> No unused memberships, price rises or habits adding up. <button class="linkish" data-go-view="save">Have a look</button></p>`;
     return;
   }
   $('#save-body').innerHTML = `
@@ -324,7 +336,10 @@ export function wireReadout(el) {
 export const markAttrs = (text) => `class="mark" tabindex="-1" role="button" aria-label="${esc(text)}" data-read="${esc(text)}"`;
 
 export function renderTrend() {
-  const months = data.report.monthly;
+  // Months before your history starts aren't months of spending nothing.
+  const { monthly, since } = data.report;
+  const months = monthly.filter((m) => !since || m.key >= since.slice(0, 7));
+  const anyIncome = months.some((m) => m.income > 0);
   const peak = Math.max(...months.map((m) => Math.max(m.spend, m.income)), 1);
   const W = chartWidth($('#trend-body')), H = 196, pad = { l: 6, r: 6, t: 22, b: 26 };
   const plotH = H - pad.t - pad.b;
@@ -343,7 +358,7 @@ export function renderTrend() {
     let figY = y(m.spend) - 6;
     if (m.income > 0 && Math.abs(figY - 4 - y(m.income)) < 9) figY = y(m.income) - 6;
     figY = Math.max(12, figY);
-    const said = `${monthName(m.key)}${isCurrent ? ' so far' : ''}: ${money(m.spend)} spent (${money(m.essential)} on essentials, ${money(m.discretionary)} on extras), ${money(m.income)} came in`;
+    const said = `${monthName(m.key)}${isCurrent ? ' so far' : ''}: ${money(m.spend)} spent (${money(m.essential)} on essentials, ${money(m.discretionary)} on extras)${anyIncome ? `, ${money(m.income)} came in` : ''}`;
     return `
       <g ${markAttrs(said)} opacity="${isCurrent ? 1 : 0.92}">
         <rect class="band" x="${pad.l + slot * i + 2}" y="2" width="${slot - 4}" height="${H - 4}" rx="6"/>
@@ -357,12 +372,12 @@ export function renderTrend() {
 
   $('#trend-body').innerHTML = `
     <svg class="chart" viewBox="0 0 ${W} ${H}" role="group"
-         aria-label="Monthly spending for the last six months">${bars}</svg>
+         aria-label="Spending by month">${bars}</svg>
     <p class="chart-read" aria-live="polite"></p>
     <div class="legend">
       <span><i style="background:var(--essential)"></i>Essentials</span>
       <span><i style="background:var(--discretionary)"></i>Extras</span>
-      <span><i class="dash"></i>Income (the dashed line)</span>
+      ${anyIncome ? '<span><i class="dash"></i>Income (the dashed line)</span>' : ''}
     </div>`;
   wireReadout($('#trend-body'));
 }
@@ -406,7 +421,7 @@ export function renderCategories() {
  */
 export function againstUsual(c, mv) {
   if (!mv) return null;
-  if (mv.isNew) return { text: 'new this month', dir: '', title: 'Nothing here in the last three months' };
+  if (mv.isNew) return { text: 'new this month', dir: '', title: 'Nothing here in the months before' };
   if (!(mv.expectedByNow > 0)) {
     return mv.baseline > 0 ? { text: 'mostly comes later', dir: '', title: `Usually ${money(mv.baseline)} a month, mostly later in it` } : null;
   }

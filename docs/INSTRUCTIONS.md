@@ -182,7 +182,7 @@ says what you spend there a month and this month.
 
 | Screen | Key | What it's for |
 | --- | --- | --- |
-| Overview | `o` | What's safe to spend, what's worth a look, where it went and the next three charges. The line at the foot opens the biggest ways to save, the last six months and the latest rows |
+| Overview | `o` | What's safe to spend, what's worth a look, where it went and the next three charges. The line at the foot opens the biggest ways to save, spending month by month and the latest rows |
 | Budget | `b` | Per-category budgets, and what the app would suggest from your own history |
 | Bills | `s` | What's due in the next 7 days, then every bill and subscription: what each costs a month and when it's next due. Press one for every time it charged you |
 | Ways to save | `w` | Subscriptions and fees worth cancelling, with how to, and the habits that add up |
@@ -319,7 +319,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 532 tests, around 30s on an idle machine (26 of them drive
+npm test     # 537 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```

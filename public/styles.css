@@ -939,6 +939,7 @@ html { scroll-padding-top: calc(var(--topbar-h, 0px) + 12px); }
 /* Net worth: which way the missing figures would move it, and the list of them to add. */
 .nw-stat .n .bound { display: block; font-family: var(--sans, inherit); font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-bottom: 2px; }
 .nw-missing { margin: 16px 0 6px; padding: 14px 16px; border-radius: var(--r); background: var(--surface-2); }
+.nw-missing:first-child { margin-top: 0; }
 .nw-missing-head { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 .nw-missing-row { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
 .nw-missing-row:first-of-type { border-top: 0; }

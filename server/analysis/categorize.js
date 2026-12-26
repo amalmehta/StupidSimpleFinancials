@@ -321,7 +321,7 @@ const PROCESSOR = /^(SQ|TST|PP|PAYPAL|SP|PY|IC|DD|GOOGLE|APL|APPLE PAY|CKO|BT|FS
 const BRAND_CASE = new Map(Object.entries({
   AMZN: 'Amazon', AMC: 'AMC', ATM: 'ATM', BART: 'BART', CVS: 'CVS', DOORDASH: 'DoorDash', DASHPASS: 'DashPass',
   GEICO: 'GEICO', GITHUB: 'GitHub', HBO: 'HBO', HELLOFRESH: 'HelloFresh', ICLOUD: 'iCloud', IKEA: 'IKEA',
-  LLC: 'LLC', MKT: 'Market', MKTPL: 'Marketplace', MKTP: 'Marketplace', NYTIMES: 'NYTimes', OPENAI: 'OpenAI', CHATGPT: 'ChatGPT', 'PG&E': 'PG&E', PGANDE: 'PG&E', SDGE: 'SDG&E', US: 'US', ETF: 'ETF', IRA: 'IRA',
+  LLC: 'LLC', WHOLEFDS: 'Whole Foods', MKT: 'Market', MKTPL: 'Marketplace', MKTP: 'Marketplace', NYTIMES: 'NYTimes', OPENAI: 'OpenAI', CHATGPT: 'ChatGPT', 'PG&E': 'PG&E', PGANDE: 'PG&E', SDGE: 'SDG&E', US: 'US', ETF: 'ETF', IRA: 'IRA',
   'T-MOBILE': 'T-Mobile', TJMAXX: 'TJ Maxx', UPS: 'UPS', USPS: 'USPS', YOUTUBE: 'YouTube', '1PASSWORD': '1Password',
   ITUNES: 'iTunes', MCDONALD: "McDonald", "MCDONALD'S": "McDonald's", PAYPAL: 'PayPal', LINKEDIN: 'LinkedIn',
   WSJ: 'WSJ', HSA: 'HSA', IRS: 'IRS', DMV: 'DMV', HOA: 'HOA', ESPN: 'ESPN', XFINITY: 'Xfinity',

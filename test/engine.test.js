@@ -886,3 +886,63 @@ test('a row saved under its old short id is recognised when it is imported again
   assert.deepEqual([r.added, r.duplicates], [0, 2]);
   assert.equal(JSON.stringify(rows()).includes('shortId'), false, 'the short id is never saved');
 });
+
+// ------------------------------------------------------- the first download
+
+test('a first month that starts late is not taken for a usual month', () => {
+  // A card's last 30 days: July 27th on, seen on August 22nd.
+  const rows = [
+    txn('2026-07-27', 'TRADER JOE S #12', -41), txn('2026-07-29', 'SHELL OIL 57444', -47),
+    txn('2026-08-03', 'TRADER JOE S #12', -88), txn('2026-08-09', 'CHIPOTLE 1234', -16),
+    txn('2026-08-17', 'TRADER JOE S #12', -71),
+  ];
+  const r = buildReport(rows, {}, ASOF);
+  assert.equal(r.baseline.monthsUsed, 0, 'five days of July say nothing about a usual month');
+  assert.ok(r.movers.every((m) => !m.isNew), 'nothing is "new this month" with nothing before it');
+  assert.equal(r.totals.spendLastMonth, 0, 'and there is no last month to be more than');
+  assert.equal(r.since, '2026-07-27');
+
+  // From the first week it is close enough to the whole month.
+  const whole = buildReport([txn('2026-07-02', 'TRADER JOE S #12', -60), ...rows], {}, ASOF);
+  assert.equal(whole.baseline.monthsUsed, 1);
+  assert.ok(whole.totals.spendLastMonth > 0);
+});
+
+test('a card paid from checking that is not here is pointed out, and one that is here is not', async () => {
+  const { cardsNotHere } = await import('../server/analysis/transfers.js');
+  const { buildCardAlerts } = await import('../server/analysis/alerts.js');
+  const on = (accountId, t) => ({ ...t, id: `${accountId}-${t.id}`, accountId });
+  const bank = { id: 'chk', name: 'Checking', type: 'checking' };
+  const card = { id: 'citi', name: 'Citi card', type: 'credit' };
+  const paid = on('chk', txn('2026-08-10', 'CITI CARD ONLINE PAYMENT', -842.1));
+  const amex = on('chk', txn('2026-08-12', 'AMERICAN EXPRESS ACH PMT', -300));
+  const citiRows = [on('citi', txn('2026-07-20', 'TARGET 0123', -50)), on('citi', txn('2026-08-10', 'ONLINE PAYMENT, THANK YOU', 842.1)), on('citi', txn('2026-08-20', 'TARGET 0123', -20))];
+
+  assert.deepEqual(cardsNotHere([paid], [bank], ASOF).map((c) => c.amount), [842.1]);
+  assert.deepEqual(cardsNotHere([paid, ...citiRows], [bank, card], ASOF), [], 'its other half is on the card');
+  assert.deepEqual(cardsNotHere([paid, amex, ...citiRows], [bank, card], ASOF).map((c) => c.amount), [300], 'a second card still counts');
+  assert.deepEqual(cardsNotHere([paid, citiRows[2]], [bank, card], ASOF), [], "the card's file starts after the payment, so it can't be told");
+  assert.deepEqual(cardsNotHere([paid, citiRows[0], citiRows[2]], [bank, card], ASOF), [], 'a card whose file leaves its payments out');
+  assert.deepEqual(cardsNotHere([{ ...paid, date: '2026-05-10' }], [bank], ASOF), [], 'not one paid months ago');
+
+  const [a] = buildCardAlerts(cardsNotHere([paid], [bank], ASOF), ASOF);
+  assert.match(a.body, /\$842\.10 went to Citi Card on Aug 10\. What you bought with that card isn't counted/i);
+  const [later] = buildCardAlerts([{ merchant: a.evidence.merchant, amount: 10, date: '2026-08-20' }], ASOF);
+  assert.equal(later.id, a.id, 'dismissed once, next month does not bring it back');
+});
+
+test('net worth counts paying a card that is not here as money gone', async () => {
+  const { estimatePast } = await import('../server/analysis/networth.js');
+  const rows = [txn('2026-07-02', 'ACME PAYROLL', 1000), txn('2026-08-10', 'CITI CARD ONLINE PAYMENT', -842.1), txn('2026-08-12', 'TRADER JOE S #12', -57.9)];
+  const was = (away) => estimatePast(rows, 1000, ASOF, 2, away).get('2026-07').net;
+  assert.equal(was([]), 1057.9, 'the card is here, so its own rows say what was spent');
+  assert.equal(was([rows[1].merchant]), 1900);
+});
+
+test('the notification says what is left only when the page would', () => {
+  const d = (over) => ({ report: { monthLabel: 'December 2026', affordability: { allowance: 3000, remaining: 2900, safeToSpendPerDay: 580, ...over }, totals: { spendMTD: 80 } }, openAlerts: [] });
+  assert.match(digest(d()), /\$2,900 left/);
+  assert.doesNotMatch(digest(d({ provisional: true })), /left/);
+  assert.doesNotMatch(digest({ ...d(), openAlerts: [{ type: 'card_missing' }] }), /left/);
+  assert.doesNotMatch(digest({ ...d(), dataBehind: { days: 9 } }), /left/);
+});

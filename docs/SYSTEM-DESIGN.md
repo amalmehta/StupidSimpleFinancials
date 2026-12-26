@@ -123,7 +123,7 @@ These are pure functions over the effective transaction array.
 | `people.js` | Reads the person out of a Venmo, Zelle or Cash App row and applies your answer for them (`state.people`) on read, below a per-row override. |
 | `statement-check.js` | Compares an account's money out between two dates with a typed total, and names what would explain the difference. |
 | `recurring.js` | Detects cadence (weekly to annual) and price steps. |
-| `alerts.js` | Flag engine with 15 alert types: over budget, pace, runway, large purchase, category spike, price increase, trial converted, new recurring, annual renewal, overlapping subscriptions, duplicate charge, new merchant, fees, missing income, and more. |
+| `alerts.js` | Flag engine with 16 alert types: over budget, a card you pay that isn't here, pace, runway, large purchase, category spike, price increase, trial converted, new recurring, annual renewal, overlapping subscriptions, duplicate charge, new merchant, fees, missing income, and more. |
 | `bloat.js` / `usage.js` | Waste detection, the cleanup queue, cancellation routes, "zombie" charges that continue after cancellation, and the user's own used/unused answers for subscriptions bank data can't judge (stored in the cleanup map under a `judge` id). |
 | `leakage.js` | Habits (frequent small discretionary purchases), the delivery premium against the user's own eat-out tickets, the opt-in watch list (`settings.avoidGroups`), and one leak total. Runs after `bloat.js` and skips every merchant Cleanup already lists, and claims transaction ids as it goes, so nothing is counted twice. |
 | `report.js` | Default settings, monthly buckets, affordability. |
@@ -437,7 +437,7 @@ User settings live in the state document (defaults in `analysis/report.js`).
 - Losing both the passphrase and the recovery key loses the data.
 
 ## 1.7 Build, test, deploy
-- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 532 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
+- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 537 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
 - Setting it up and using it: [INSTRUCTIONS.md](INSTRUCTIONS.md). What's in which file: [FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 - **Docker:** `node:24-alpine`, non-root `ssf` user, `/data` volume, `SSF_HOST=0.0.0.0`, healthcheck on `/api/health`. Recommended run: `-p 127.0.0.1:4173:4173`. No TLS or reverse-proxy setup.
 - **CI** (GitHub Actions, push and PR) has four jobs:

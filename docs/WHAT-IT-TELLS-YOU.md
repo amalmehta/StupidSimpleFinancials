@@ -77,6 +77,7 @@ once (rules version 7), and names you've given the merchant follow.
 | `new_merchant` | a first-ever charge, large enough to be worth recognising |
 | `fees_charged` | bank fees this month (usually refundable if you ask) |
 | `income_missing` | a paycheck that lands on a regular cadence hasn't, in rows from after the day it was due (an import that stops before payday says nothing) |
+| `card_missing` | an account here pays a credit card that isn't here, so what was bought with it is counted nowhere. While it stands, the Overview shows what's been spent rather than what's safe to spend, and Reports doesn't say "kept". Not said when it can't be told: the cards here don't have rows from both sides of the payment, or don't list payments |
 | `spending_streak` | a category has run well above its own normal for a fortnight |
 
 **Investments** — if a brokerage or retirement account is connected, the
@@ -217,8 +218,15 @@ empty card.
 
 After a first import of a month or two, the app says what it can and can't
 tell yet. Category spikes wait for two full months, so one November of
-groceries doesn't make December "up 132%". "Worth a look" says "Nothing yet"
-and why, instead of "All clear", and the category comparison names its basis.
+groceries doesn't make December "up 132%". A first month that starts after the
+7th isn't a usual month: a card's last 30 days begin on November 27th, and
+those four days made most of December "new this month" and a budget of $165.
+It is charted, and nothing is compared with it. "Worth a look" says "Early
+days" and why, instead of "All clear", Ways to save says "Too early to tell"
+instead of "Nothing to cut", and both offer to add older statements. Charts
+start where your history does, Net worth with no balance known shows only the
+box to type one in, a weekday is named only after ten purchases over three
+weeks, and the category comparison names its basis.
 Bank lines that drop an apostrophe read properly ("TRADER JOE S" is Trader
 Joe's, "LOWE S" is Lowe's), and PG&E's "PGANDE WEB ONLINE", Duke Energy,
 Southern California Edison and other large utilities are Utilities.
@@ -244,7 +252,7 @@ twelve-month chart labels every third month there.
 **Overview** — one figure for the month, what to act on, where it went and
 what's coming up. The figure is what's safe to spend a day, or what you've
 spent once you're over; how it is worked out, and where the month should
-land, open under it. The biggest ways to save, the last six months and recent
+land, open under it. The biggest ways to save, month by month and recent
 activity wait behind one line at the foot, which stays open if you leave it
 open. When
 nothing has been imported for a week or more, the month's figure says so

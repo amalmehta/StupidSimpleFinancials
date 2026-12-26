@@ -133,10 +133,12 @@ async function importContent({ filename = 'upload.csv', content = '', accountNam
   // Named for the account, not the download: the date a bank stamps into the
   // filename would otherwise make every month's export a new account.
   const sniffed = sniffInstitution(content);
-  const accountLabel = accountName || sameAccountAsCopy(
-    accountNameFromFile(filename, sniffed),
-    store.state.accounts.flatMap((a) => [a.name, a.originalName].filter(Boolean)),
-  );
+  const known = store.state.accounts.flatMap((a) => [a.name, a.originalName].filter(Boolean));
+  // The period used to stay in the name. The same file again goes to
+  // the account it made then, or every row in it would be counted twice.
+  const before = accountNameFromFile(filename, sniffed, { periods: false });
+  const accountLabel = accountName || (known.includes(before) ? before
+    : sameAccountAsCopy(accountNameFromFile(filename, sniffed), known));
   const accountId = slug(accountLabel, 'imported');
 
   // An export from another budgeting app carries categories, notes and tags

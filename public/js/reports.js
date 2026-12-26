@@ -3,7 +3,7 @@ import { $, data, dt, esc, money, monthName, nameOf } from './base.js';
 import { catIcon } from './icons.js';
 import { api, apply, load } from './load.js';
 import { authStatus, gate, showRecoveryKey, showUnlock } from './gate.js';
-import { chartWidth, labelEvery, markAttrs, wireReadout } from './overview.js';
+import { cardGap, chartWidth, labelEvery, markAttrs, wireReadout } from './overview.js';
 import { ask, toast, typedAmount } from './notifications.js';
 
 // ---------------------------------------------------------------- reports
@@ -16,6 +16,9 @@ export async function renderReports() {
     api(`/api/reports/year${reportYear ? `?year=${reportYear}` : ''}`),
   ]);
 
+  const from = data.dateRange?.from;
+  const gap = cardGap();
+
   // --- cash flow
   if (!cf.series.length) {
     $('#cf-note').textContent = 'nothing imported yet';
@@ -23,9 +26,16 @@ export async function renderReports() {
   } else {
   // The answer, at the top of the page: over the months there are, and "kept",
   // which is what income less spending is.
-  const over = `over ${cf.months} month${cf.months === 1 ? '' : 's'}`;
+  // "Over 2 months" was four days of November and most of December.
+  const over = cf.months < 3 && from ? `since ${dt(from)}` : `over ${cf.months} months`;
+  // A card on its own has no pay in it: "$1,363 more than came in" only says
+  // the account your pay lands in isn't here.
+  const anyIncome = cf.totals.income > 0;
   $('#cf-note').textContent = '';
-  $('#rep-note').textContent = cf.totals.net >= 0
+  $('#rep-note').textContent = !anyIncome ? `You've spent ${money(cf.totals.spend)} ${over}.`
+    // Not "kept", with a card's spending missing.
+    : gap ? `${money(cf.totals.income)} came in and ${money(cf.totals.spend)} went out ${over}, without what you bought on a card that isn't here.`
+    : cf.totals.net >= 0
     ? `You kept ${money(cf.totals.net)} ${over}${cf.totals.averageSavingsRate != null ? `, ${cf.totals.averageSavingsRate}% of what came in` : ''}.`
     : `You spent ${money(-cf.totals.net)} more than came in ${over}.`;
   const peak = Math.max(...cf.series.flatMap((m) => [m.income, m.spend]), 1);
@@ -43,18 +53,18 @@ export async function renderReports() {
         const ih = (m.income / peak) * (H - pad * 2);
         const sh = (m.spend / peak) * (H - pad * 2);
         const net = m.income - m.spend;
-        const said = `${monthName(m.month)}${i === last ? ' so far' : ''}: ${money(m.income)} in, ${money(m.spend)} out, ${net >= 0 ? `${money(net)} kept` : `${money(-net)} more out than in`}`;
+        const said = `${monthName(m.month)}${i === last ? ' so far' : ''}: ${!anyIncome ? `${money(m.spend)} spent` : `${money(m.income)} in, ${money(m.spend)} out${gap ? '' : `, ${net >= 0 ? `${money(net)} kept` : `${money(-net)} more out than in`}`}`}`;
         return `<g ${markAttrs(said)}>
           <rect class="band" x="${pad + slot * i + 1}" y="2" width="${slot - 2}" height="${H - 4}" rx="5"/>
           <rect x="${cx - bw - 1}" y="${H - pad - ih}" width="${bw}" height="${Math.max(0, ih)}" rx="2" fill="var(--ok)" opacity=".85"/>
-          <rect x="${cx + 1}" y="${H - pad - sh}" width="${bw}" height="${Math.max(0, sh)}" rx="2" fill="var(--discretionary)" opacity=".85"/>
+          <rect x="${anyIncome ? cx + 1 : cx - bw / 2}" y="${H - pad - sh}" width="${bw}" height="${Math.max(0, sh)}" rx="2" fill="var(--discretionary)" opacity=".85"/>
           ${(last - i) % every === 0 ? `<text x="${cx}" y="${H - 8}" font-size="11" fill="var(--muted)" text-anchor="middle">${esc(m.label)}</text>` : ''}
         </g>`;
       }).join('')}
     </svg>
     <p class="chart-read" aria-live="polite"></p>
     <div class="legend">
-      <span><i style="background:var(--ok)"></i>Income</span>
+      ${anyIncome ? '<span><i style="background:var(--ok)"></i>Income</span>' : ''}
       <span><i style="background:var(--discretionary)"></i>Spending</span>
     </div>`;
   wireReadout($('#cf-body'));
@@ -82,14 +92,15 @@ export async function renderReports() {
 
   // --- weekday
   const maxDay = Math.max(...wd.days.map((d) => d.perWeek), 1);
-  const anyDay = wd.days.some((d) => d.total > 0);
-  $('#wd-note').textContent = !anyDay ? 'not enough data'
+  // A pattern needs a few of each day: two purchases said "Sundays cost the most".
+  const anyDay = wd.weeks >= 3 && wd.days.reduce((n, d) => n + d.count, 0) >= 10;
+  $('#wd-note').textContent = !anyDay ? ''
     : wd.peak ? `${wd.peak.name}s cost the most`
     : 'spread evenly across the week';
   const large = wd.leftOut?.largeCount
     ? ` The ${wd.leftOut.largeCount === 1 ? 'one purchase' : `${wd.leftOut.largeCount} purchases`} big enough to be flagged as large ${wd.leftOut.largeCount === 1 ? 'is' : 'are'} left out too.`
     : '';
-  $('#wd-body').innerHTML = !anyDay ? '<p class="quiet-line">No day-to-day spending in the last six months yet.</p>' : `<div class="week" role="list">${wd.days.map((d) => `
+  $('#wd-body').innerHTML = !anyDay ? '<p class="quiet-line">With a few more weeks of everyday spending, this shows which days cost the most.</p>' : `<div class="week" role="list">${wd.days.map((d) => `
       <div class="week-day${wd.peak?.name === d.name ? ' peak' : ''}" role="listitem" aria-label="${esc(d.name)}, ${money(d.perWeek)}">
         <span class="fig">${money(d.perWeek)}</span>
         <span class="bar" style="--share:${(d.perWeek / maxDay).toFixed(3)}"></span>
@@ -98,7 +109,7 @@ export async function renderReports() {
     <p class="chart-note">A usual week, ${money(wd.perWeek)} in all. Rent, bills and subscriptions are left out, since you don't pick the day they fall on.${large}</p>`;
 
   // --- merchants
-  $('#merch-note').textContent = 'last 6 months';
+  $('#merch-note').textContent = from && (new Date(data.asOf) - new Date(from)) / 864e5 < 180 ? `since ${dt(from)}` : 'last 6 months';
   // An empty card under a heading, with nothing said, read as broken.
   if (!merch.merchants.length) $('#merch-body').innerHTML = '<p class="quiet-line">The places your money goes most are listed here once there is spending in the last six months.</p>';
   else {
@@ -163,9 +174,9 @@ export function paintYear(year) {
     $('#year-body').innerHTML = `
       <div class="big-line"><span class="n">${money(year.total)}</span> spent${year.perMonthMonths > 1 ? `, about ${money(year.perMonth)} a month` : ''}</div>
       <p class="lead">
-        ${year.income > 0 ? `${money(year.income)} came in, and ${year.saved >= 0
+        ${year.income > 0 ? `${money(year.income)} came in${cardGap() ? '' : `, and ${year.saved >= 0
           ? `you kept ${money(year.saved)}${year.intoSavings > 0 ? `, ${money(Math.min(year.intoSavings, year.saved))} of it in savings or investments` : ''}`
-          : `you spent ${money(-year.saved)} more than that`}. ` : ''}${c.whole || c.current ? '' : 'The history doesn\'t cover the whole year, so the monthly figure is the one to compare. '}${c.months > 1 && year.busiestMonth ? `The most in one month was ${money(year.busiestMonth.amount)}, in ${esc(year.busiestMonth.label.replace(` ${year.year}`, ''))}. ` : ''}${year.biggestPurchase.oneOff ? `The biggest one-off was ${esc(nameOf(year.biggestPurchase.description))}, ${money(year.biggestPurchase.amount)} on ${esc(dt(year.biggestPurchase.date))}.` : ''}
+          : `you spent ${money(-year.saved)} more than that`}`}. ` : ''}${c.whole || c.current ? '' : 'The history doesn\'t cover the whole year, so the monthly figure is the one to compare. '}${c.months > 1 && year.busiestMonth ? `The most in one month was ${money(year.busiestMonth.amount)}, in ${esc(year.busiestMonth.label.replace(` ${year.year}`, ''))}. ` : ''}${year.biggestPurchase.oneOff ? `The biggest one-off was ${esc(nameOf(year.biggestPurchase.description))}, ${money(year.biggestPurchase.amount)} on ${esc(dt(year.biggestPurchase.date))}.` : ''}
       </p>
       ${yearCats(year.topCategories)}`;
   }

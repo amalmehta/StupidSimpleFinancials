@@ -26,7 +26,7 @@ you can see every feature working before pointing it at anything real.
 
 ```bash
 npm start   # your own data, http://localhost:4173
-npm test    # 532 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
+npm test    # 537 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
 ```
 
 ![The Reports tab: seven months of income against spending, $21,390 kept, and spending by day of the week](docs/images/reports.png)
@@ -135,7 +135,7 @@ server/
     settings.js         the dashboard, settings, notifications, starting over
 public/                 the UI — markup, app.js and a module per screen in js/, one stylesheet, the icon and fonts, no framework
 mac/                    the Mac app: a native window that runs the same server and page (build-app.sh builds it)
-test/engine.test.js     74 engine and parser tests
+test/engine.test.js     78 engine and parser tests
 test/api.test.js        57 HTTP-level tests (routing, validation, concurrency)
 test/security.test.js   45 tests: encryption, auth, CSRF, headers, throttling,
                         backups, corruption recovery, export, shutdown,
@@ -147,7 +147,7 @@ test/competing.test.js  39 tests: migration, household, profiles, currency,
 test/coach.test.js      25 tests: run detection, bill exclusion, the coaching copy
 test/leakage.test.js    24 tests: habits, delivery, the watch list, count-once, judgements
 test/notify.test.js     28 tests: delivery, quiet hours, escaping, owed-on-failure
-test/banks.test.js      35 tests: Fidelity, Citi, Chase, BofA, Wells Fargo, Amex,
+test/banks.test.js      36 tests: Fidelity, Citi, Chase, BofA, Wells Fargo, Amex,
                         Discover, Capital One, Apple Card and US Bank exports
 test/overview.test.js   13 tests: each fact said once — no double-counted purchase,
                         no overlap with a cancelled service, flags Cleanup covers

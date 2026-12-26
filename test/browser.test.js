@@ -341,7 +341,7 @@ test('the Overview says good morning, and how the month is going in one line', {
     const month = (affordability, more = {}) => monthInWords({ mode: 'live', dataBehind: null, ...more, report: { monthLabel: 'December 2026', daysRemaining: 8, totals: { spendMTD: 1200 }, affordability: { allowance: 1000, remaining: 300, provisional: false, ...affordability } } });
     return {
       hours: [2, 8, 13, 20].map(greeting),
-      left: month({}), over: month({ remaining: -474 }), unset: month({ allowance: 0 }), early: month({ provisional: true }),
+      left: month({}), over: month({ remaining: -474 }), unset: month({ allowance: 0 }), noCard: month({}, { alerts: [{ type: 'card_missing' }] }), early: month({ provisional: true }),
       behind: month({}, { dataBehind: { through: '2026-11-30', days: 23 } }),
     };`);
   assert.deepEqual(said.hours, ['Up late', 'Good morning', 'Good afternoon', 'Good evening']);
@@ -349,6 +349,7 @@ test('the Overview says good morning, and how the month is going in one line', {
   assert.equal(said.over, "You're $474 over December's spending money, with 8 days to go.");
   assert.equal(said.unset, "You've spent $1,200 so far in December, with 8 days to go.");
   assert.equal(said.early, said.unset, 'an allowance guessed from one month is not said as fact');
+  assert.equal(said.noCard, said.unset, "nor one that leaves out a card's spending");
   assert.match(said.behind, /^Nothing has been added since Nov 30(, 2026)?, so December can't be judged yet\.$/);
   await goto('dashboard');
   assert.match(await run(`return $('#hello').textContent;`), /^(Up late|Good (morning|afternoon|evening))\.$/);

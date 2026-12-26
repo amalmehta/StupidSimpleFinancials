@@ -29,7 +29,7 @@ test('importing two bank downloads through the file picker fills every screen', 
   const files = [['Chase1234_Activity.CSV', chase], ['Citi Custom Cash.csv', citi]].map(([n, c]) => { const p = path.join(dir, n); fs.writeFileSync(p, c); return p; });
   const { root } = await page.send('DOM.getDocument');
   const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#file-input' });
-  await run(`window.__firstChart = null; new MutationObserver((_, watch) => {
+  await run(`$('#overview-more').open = true; window.__firstChart = null; new MutationObserver((_, watch) => {
     const svg = $('#trend-body svg'); if (!svg) return;
     window.__firstChart = { wide: svg.viewBox.baseVal.width, room: $('#trend-body').clientWidth }; watch.disconnect();
   }).observe($('#trend-body'), { childList: true, subtree: true });`);
@@ -349,8 +349,6 @@ test('the Overview says good morning, and how the month is going in one line', {
   await goto('dashboard');
   assert.match(await run(`return $('#hello').textContent;`), /^(Up late|Good (morning|afternoon|evening))\.$/);
   assert.match(await run(`return $('#hello-note').textContent;`), /\.$/);
-  // The big figures count up; "/day" stays small beside its figure after.
-  assert.equal(await run(`const { animateFigures } = await import('/js/overview.js'); const box = document.createElement('div'); box.innerHTML = '<div class="value">$1,299<span class="per">/day</span></div>'; document.body.append(box); animateFigures(box); await wait(700); const out = box.innerHTML; box.remove(); return out;`), '<div class="value">$1,299<span class="per">/day</span></div>');
 });
 
 test('at phone width no screen is wider than the phone, and the sections are along the bottom', { skip }, async () => {
@@ -387,14 +385,14 @@ test('at phone width no screen is wider than the phone, and the sections are alo
     // Bills are rows, not a table to scroll sideways.
     await goto('bills');
     await until(`$$('#subs .bill-row').length`, 'the bill rows');
-    assert.match(await run(`return $('#subs .bill-row .meta').textContent;`), /^every [^·]+(· [^·]+ each time )?· (next|last) /);
+    assert.match(await run(`return $('#subs .bill-row .meta').textContent;`), /^(every [^·]+, [^·]+ each time · )?(next|last) /);
     // A fixed monthly charge says its price once, exactly, and a charge a few
     // weeks off says no year.
-    const monthly = await run(`return $$('#subs .bill-row').map((r) => ({ meta: r.querySelector('.bill-main .meta').textContent, amt: r.querySelector('.amt').textContent })).filter((r) => r.meta.startsWith('every month'));`);
+    const monthly = await run(`return $$('#subs .bill-row').map((r) => ({ meta: r.querySelector('.bill-main .meta').textContent, amt: r.querySelector('.amt').textContent })).filter((r) => !/each time/.test(r.meta));`);
     assert.ok(monthly.length, 'the test data has monthly charges');
     for (const r of monthly) {
-      assert.doesNotMatch(r.meta, /\$[\d,.]+ each time/, `the price is said once: ${r.meta} | ${r.amt}`);
-      assert.doesNotMatch(r.meta, /, 20\d\d, in \d+ days/, `no year on a date weeks away: ${r.meta}`);
+      assert.doesNotMatch(r.meta, /\$|every month/, `the price is said once, and monthly goes without saying: ${r.meta} | ${r.amt}`);
+      assert.doesNotMatch(r.meta, /, 20\d\d/, `no year on a date weeks away: ${r.meta}`);
     }
     // The filters wait behind Filter.
     await goto('transactions');
@@ -451,10 +449,18 @@ test('a change made on another screen shows on the Overview when you go back to 
   assert.notEqual(after, before, 'the spending figure caught up');
 });
 
-test('the Overview is short: the next charges and six latest rows, each with the way to the whole list', { skip }, async () => {
+test('the Overview is short: one figure, the next charges, and the rest behind a line that stays as you left it', { skip }, async () => {
   await goto('dashboard');
   await until(`$('#coming-body .row')`, 'the coming-up rows');
-  assert.ok(await run(`return $$('#coming-body .row').length;`) <= 5);
+  assert.equal(await run(`return $$('#hero .value').length;`), 1, 'one big figure');
+  assert.ok(await run(`return $$('#coming-body .row').length;`) <= 3);
+  // Closed, the charts and recent rows take no room; opened, the chart is drawn at its card's width.
+  await run(`$('#overview-more').open = false; await wait(50);`);
+  assert.equal(await run(`return $('#txns').checkVisibility();`), false);
+  assert.equal(await run(`return localStorage.getItem('ssf-overview-more');`), '');
+  await run(`$('#overview-more > summary').click(); await wait(100);`);
+  assert.equal(await run(`return localStorage.getItem('ssf-overview-more');`), '1', 'open next time too');
+  assert.ok(await run(`return Math.abs($('#trend-body svg').viewBox.baseVal.width - $('#trend-body').clientWidth) <= 1;`), 'the chart fits its card');
   assert.equal(await run(`return $$('#txn-body .row').length;`), 6);
   await run(`$('#coming-body [data-go-view="bills"]').click();`);
   await until(`!$('#view-bills').hidden && $$('#subs-body .bill-row').length`, 'the Bills screen with its list');
@@ -482,14 +488,19 @@ test('every place Search can take you opens, and every dialog closes again', { s
   assert.equal(await run(`return $$('dialog[open]').length;`), 0);
 });
 
-test('the sample data: four alerts, a line each that opens, ways to save on a screen of its own, and investments in plain words', { skip }, async () => {
+test('the sample data: three alerts, a line each that opens, ways to save on a screen of its own, and investments in plain words', { skip }, async () => {
   await run(`const { api, apply } = await import('/js/load.js'); apply(await api('/api/sample/open', {}));`);
   await until(`!$('#sample-banner').hidden`, 'the sample banner');
   await goto('dashboard');
   await until(`$$('#flags-body .flag').length`, 'the alerts');
   const flags = await run(`return { shown: $$('#flags-body > .flag').length, more: $('#flags-body .flag-more > summary')?.textContent || '', folded: $$('#flags-body .flag-more .flag').length };`);
   assert.ok(flags.folded > 1, `the sample has more than three alerts to fold: ${JSON.stringify(flags)}`);
-  assert.equal(flags.shown, 4, 'four alerts show');
+  assert.equal(flags.shown, 3, 'three alerts show');
+  // Being over for the month is said once, at the top, with what would help.
+  assert.match(await run(`return $('#hello-note').textContent;`), / over /);
+  assert.equal(await run(`return $$('#flags-body .flag-title').filter((t) => /over your spending money/.test(t.textContent)).length;`), 0);
+  assert.ok(await run(`return $$('#hero .coach li').length;`) > 1, 'what would help is under the figure');
+  assert.equal(await run(`return $('#hero details').open;`), false);
   // A line each until one is asked about, and what to do is in it.
   assert.equal(await run(`return $$('#flags-body .flag').filter((f) => f.open).length;`), 0, 'every alert starts as one line');
   await run(`$('#flags-body > .flag > summary').click();`);
@@ -502,13 +513,17 @@ test('the sample data: four alerts, a line each that opens, ways to save on a sc
   await run(`$('#save-body [data-go-view="save"]').click();`);
   await until(`!$('#view-save').hidden && location.hash === '#ways-to-save'`, 'Ways to save');
   assert.match(await run(`return $('#save-note').textContent;`), /^You could keep about \$[\d,]+ a year: /);
-  assert.match(flags.more, new RegExp(`^${flags.folded} more: `));
+  assert.match(flags.more, new RegExp(`^${flags.folded} more, `));
   assert.doesNotMatch(await run(`return $('#hero').innerText + $('#flags-body').textContent;`), /over budget/, 'spending money is not called a budget');
   // Cleanup: dates said the app's way, plain tags, and on a phone the reason has the width.
   await until(`$$('#cleanup .bloat').length`, 'the cleanup list');
   const cleanup = await run(`return $('#cleanup').innerText;`);
   assert.doesNotMatch(cleanup, /\d{4}-\d{2}-\d{2}/, 'no date printed raw');
   assert.doesNotMatch(cleanup, /confident/i);
+  // A line each until one is opened, with its reason and buttons inside; deciding closes it.
+  assert.equal(await run(`return $$('#cleanup details.bloat').filter((b) => b.open).length;`), 0);
+  await run(`$('#cleanup [data-group="open"] details.bloat > summary').click(); await wait(50);`);
+  assert.ok(await run(`const b = $('#cleanup details.bloat[open]'); return b.querySelector('.bloat-reason').offsetHeight > 0 && b.querySelector('[data-cleanup]').offsetHeight > 0;`), 'why, and what to do');
   // A heading for each stage; how to cancel opens when asked.
   const shown = await run(`return { groups: $$('#cleanup .save-group').map((g) => g.dataset.group), routes: $$('#cleanup .route').map((r) => r.open) };`);
   assert.deepEqual(shown.groups, ['still-charging', 'open', 'queued'], JSON.stringify(shown));
@@ -517,7 +532,8 @@ test('the sample data: four alerts, a line each that opens, ways to save on a sc
   await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 2, mobile: true });
   try {
     await run('await wait(200);');
-    const narrow = await run(`return $$('#cleanup .bloat').filter((b) => b.querySelector('.bloat-main').offsetWidth < b.clientWidth * 0.78).length;`);
+    await run(`for (const b of $$('#cleanup details.bloat')) b.open = true; await wait(50);`);
+    const narrow = await run(`return $$('#cleanup .bloat').filter((b) => b.offsetHeight && (b.querySelector('.bloat-main') || b.querySelector('.bloat-more')).offsetWidth < b.clientWidth * 0.78).length;`);
     assert.equal(narrow, 0, 'every cleanup reason takes the width of its item on a phone');
     // An opened alert's text has the width of its card, and Dismiss is under it.
     await goto('dashboard');

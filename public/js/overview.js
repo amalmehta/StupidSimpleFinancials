@@ -1,6 +1,6 @@
-// The Overview: the big figures, Worth a look, where it went, what's coming up, the ways to save and the trend. And the Bills screen's list.
+// The Overview: the month's one figure, Worth a look, where it went and what's coming up, then the ways to save and the trend for whoever asks. And the Bills screen's list.
 import { howOften } from '../views.js';
-import { $, data, deltaTag, dt, esc, money, monthName, nameOf, relDate } from './base.js';
+import { $, data, dt, esc, money, monthName, nameOf, relDate } from './base.js';
 import { catIcon } from './icons.js';
 import { api, apply } from './load.js';
 import { couldKeep, waysToSave } from './save.js';
@@ -30,83 +30,90 @@ export function monthInWords(d) {
 }
 
 // ------------------------------------------------------------------ hero
+/** Past the month's spending money, on figures good enough to say so. */
+const isOver = (d) => {
+  const a = d.report.affordability;
+  return a.allowance > 0 && !a.provisional && a.remaining < 0 && !(d.dataBehind && d.mode !== 'demo');
+};
+
+/**
+ * One figure, and the bar it comes from. Three boxes of figures said the
+ * month three ways before anything else on the page; over the limit, all
+ * three were red. The line above says how it is going, this says what to do
+ * with today, and the workings open for anyone who wants them.
+ */
 export function renderHero() {
   $('#hello').textContent = `${greeting(new Date().getHours())}.`;
   $('#hello-note').textContent = monthInWords(data);
-  // (rendered below; the budget link is wired up after innerHTML is set)
   const r = data.report;
   const a = r.affordability;
+  const month = r.monthLabel.split(' ')[0];
   // The bar spans the allowance, or everything spent once that is more, so
   // the part past the allowance shows red instead of being clipped away.
   const span = Math.max(a.allowance, a.discretionaryMTD);
   const spentPct = span > 0 ? (Math.min(a.discretionaryMTD, a.allowance) / span) * 100 : 0;
   const overPct = span > 0 && a.remaining < 0 ? (Math.abs(a.remaining) / span) * 100 : 0;
-  const pacePct = span > 0 ? Math.min(100, (a.expectedByNow / span) * 100) : 0;
 
-  const safeState = a.remaining < 0 ? 'danger' : a.runwayDays != null && a.runwayDays < 5 ? 'danger' : 'good';
   // With nothing imported for a week or more, what's left to spend and how
   // the month compares are both read off a month missing its latest weeks:
-  // "$309/day" and "−25% on last month" said spend freely on three-week-old
-  // data. Not shown until the data catches up.
+  // "$309/day" said spend freely on three-week-old data.
   const behind = data.mode !== 'demo' ? data.dataBehind : null;
+  const unsure = a.allowance <= 0 || a.provisional;
+  const over = isOver(data);
+  const daily = !behind && !unsure && !over;
+
+  const budget = (words) => `<a href="#" id="hero-budget-link">${words}</a>`;
+  const note = behind
+    ? `Nothing imported after ${esc(dt(behind.through))}, ${behind.days} days ago. <button class="linkish" data-open-accounts>Bring it up to date</button> to see what's safe to spend.`
+    : unsure
+      ? a.allowance > 0
+        ? `About ${money(a.safeToSpendPerDay)} a day looks safe, going by this month alone. ${budget('Set your budget')} for a surer figure.`
+        : `${budget('Set your income and living expenses')} to see what's safe to spend each day.`
+      : '';
+
+  const change = a.projectedSpend - r.totals.spendLastMonth;
+  const against = !(r.totals.spendLastMonth > 0) ? ''
+    : Math.abs(change) < Math.max(20, r.totals.spendLastMonth * 0.02) ? ', about the same as last month'
+    : `, ${money(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than last month`;
+  const workings = [
+    `You've spent ${money(r.totals.spendMTD)} so far: ${money(a.essentialMTD)} on essentials and ${money(a.discretionaryMTD)} on extras.`,
+    a.allowance > 0 && !behind && `Spending money is for the extras: what's left of your income after essentials${a.savingsTarget ? ` and ${money(a.savingsTarget)} a month for savings${a.savingsTargetInferred ? ', which is what you already move there' : ''}` : ''}. By this day you'd usually have used ${money(a.expectedByNow)} of it.`,
+    !behind && `${month} should land near ${money(a.projectedSpend)}${against}.`,
+  ].filter(Boolean);
+  // Being over is said above, so what would help is here rather than in an
+  // alert that says it a second time.
+  const help = over ? data.alerts.find((x) => x.type === 'over_budget' && !x.dismissed) : null;
 
   $('#hero').innerHTML = `
     <div class="stat">
-      <div class="label">Spent in ${esc(r.monthLabel)} · day ${r.elapsedDays} of ${r.totalDays}</div>
-      <div class="value">${money(r.totals.spendMTD)}</div>
-      <div class="sub">
-        ${money(a.essentialMTD)} on essentials · ${money(a.discretionaryMTD)} on extras
-      </div>
-      ${data.dataBehind && data.mode !== 'demo' ? `<div class="sub stale-figure" title="Every figure here counts only what has been imported">nothing imported after ${esc(dt(data.dataBehind.through))}, ${data.dataBehind.days} days ago: <button class="linkish" data-open-accounts>bring it up to date</button></div>` : ''}
-      ${a.allowance > 0 ? `
-      <div class="meter" title="What you've spent on extras, against your spending money for the month">
-        <span class="used" style="width:${spentPct}%"></span>
-        <span class="over" style="width:${overPct}%"></span>
-        ${pacePct > 0 && pacePct < 100 ? `<span class="pace-marker" style="margin-left:calc(${pacePct}% - ${spentPct + overPct}% - 1px)"></span>` : ''}
-      </div>
-      <div class="meter-legend">
-        <span title="${a.savingsTarget ? `Your spending money: what's left of your income after essentials and ${money(a.savingsTarget)} a month for savings${a.savingsTargetInferred ? ', which is what you already move there' : ''}` : "Your spending money: what's left of your income after essentials"}">${money(a.discretionaryMTD)} of ${money(a.allowance)} spending money</span>
-        <span title="The line on the bar: what you'd usually have spent on extras by this day of the month">usually ${money(a.expectedByNow)}</span>
-      </div>` : ''}
-    </div>
-
-    ${behind ? `
-    <div class="stat">
-      <div class="label">Safe to spend</div>
-      <div class="value sm">—</div>
-      <div class="sub">Not worked out on data that stops at ${esc(dt(behind.through))}: anything spent since isn't here.</div>
-    </div>` : a.allowance <= 0 || a.provisional ? `
-    <div class="stat">
-      <div class="label">Safe to spend</div>
-      <div class="value sm">${a.allowance > 0 ? money(a.safeToSpendPerDay) : '—'}${a.allowance > 0 ? '<span class="per">/day</span>' : ''}</div>
-      <div class="sub">
-        ${a.allowance > 0
-          ? `Estimated from this month alone — <a href="#" id="hero-budget-link">set your budget</a> for real alerts.`
-          : `Not enough history yet. <a href="#" id="hero-budget-link">Set your income and living expenses</a> to get a daily figure.`}
-      </div>
-    </div>` : `
-    <div class="stat ${safeState}">
-      <div class="label">Safe to spend</div>
-      <div class="value sm">${a.remaining < 0 ? money(0) : money(a.safeToSpendPerDay)}<span class="per">/day</span></div>
-      <div class="sub">
-        ${a.remaining < 0
-          ? r.daysRemaining > 0 ? `Nothing left for the last ${r.daysRemaining === 1 ? 'day' : `${r.daysRemaining} days`} of the month` : 'Nothing left this month'
-          : `${money(a.remaining)} left for ${r.daysRemaining} more day${r.daysRemaining === 1 ? '' : 's'}`}
-      </div>
-    </div>`}
-
-    <div class="stat">
-      <div class="label">Month should land near</div>
-      <div class="value sm">${behind ? '—' : money(a.projectedSpend)}</div>
-      <div class="sub">
-        ${behind ? `${money(r.totals.spendLastMonth)} last month; this one can't be judged until it's imported` : `vs ${money(r.totals.spendLastMonth)} last month ${deltaTag(r.totals.spendChangePct)}`}
-      </div>
+      <div class="label">${daily ? 'Safe to spend' : `Spent in ${esc(month)}`}</div>
+      <div class="value">${daily ? `${money(a.safeToSpendPerDay)}<span class="per"> a day</span>` : money(r.totals.spendMTD)}</div>
+      ${note ? `<div class="sub${behind ? ' stale-figure' : ''}">${note}</div>` : ''}
+      ${a.allowance > 0 && !behind ? `
+      <div class="meter"><span class="used" style="width:${spentPct}%"></span><span class="over" style="width:${overPct}%"></span></div>
+      <div class="meter-legend">${over
+        ? `${money(a.discretionaryMTD)} on extras, out of ${money(a.allowance)} spending money`
+        : `${money(a.discretionaryMTD)} of ${money(a.allowance)} spending money used`}</div>` : ''}
+      <details class="flag-more quiet" data-key="month-workings">
+        <summary>${help ? 'What would help' : 'How this is worked out'}</summary>
+        ${help ? coachBlock(help) : ''}
+        ${workings.map((t) => `<p>${esc(t)}</p>`).join('')}
+      </details>
     </div>`;
-
-  animateFigures($('#hero'));
 
   const link = $('#hero-budget-link');
   if (link) link.onclick = (e) => { e.preventDefault(); fillSettings(); $('#settings-dialog').showModal(); };
+}
+
+// Below the fold of the page: closed until asked for, and left the way it was
+// last put. A chart takes the width of its card, so it is drawn on opening.
+{
+  const more = $('#overview-more');
+  try { more.open = localStorage.getItem('ssf-overview-more') === '1'; } catch { /* fine */ }
+  more.addEventListener('toggle', () => {
+    try { localStorage.setItem('ssf-overview-more', more.open ? '1' : ''); } catch { /* fine */ }
+    if (more.open && data?.transactionCount) renderTrend();
+  });
 }
 
 // Any "bring it up to date" or "Add one" link opens Accounts & data, wherever
@@ -114,45 +121,6 @@ export function renderHero() {
 document.addEventListener('click', (e) => {
   if (e.target.closest?.('[data-open-accounts]')) $('#open-data').click();
 });
-
-/**
- * Count the big figures up from zero. Purely decorative, so it is skipped for
- * anyone who has asked for reduced motion, and the final text is always the
- * exact value rather than something rounded by the animation.
- */
-export const prefersReducedMotion = () =>
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-export function animateFigures(root) {
-  if (!root || prefersReducedMotion()) return;
-  for (const el of root.querySelectorAll('.value')) {
-    // The figure's own words only: writing over the whole element dropped the
-    // small "/day" beside it, which came out as big as the figure.
-    const node = [...el.childNodes].find((n) => n.nodeType === 3 && /\d/.test(n.textContent));
-    if (!node) continue;
-    const finalText = node.textContent;
-    const match = finalText.match(/-?[\d,]+(\.\d+)?/);
-    if (!match) continue;
-    const target = Number(match[0].replace(/,/g, ''));
-    if (!Number.isFinite(target) || Math.abs(target) < 10) continue;
-
-    const started = performance.now();
-    const DURATION = 420;
-    const tick = (now) => {
-      const p = Math.min(1, (now - started) / DURATION);
-      // easeOutCubic — quick to start, settles gently.
-      const eased = 1 - Math.pow(1 - p, 3);
-      if (p < 1) {
-        const v = Math.round(target * eased);
-        node.textContent = finalText.replace(match[0], v.toLocaleString('en-US'));
-        requestAnimationFrame(tick);
-      } else {
-        node.textContent = finalText;
-      }
-    };
-    requestAnimationFrame(tick);
-  }
-}
 
 /**
  * The "and what do I do about it" half of a flag.
@@ -212,7 +180,9 @@ export function renderFlags() {
   $('#flags-body').className = '';
   // A flag Cleanup already shows, with what to do, is said once — there.
   const folded = data.alerts.filter((a) => !a.dismissed && a.inCleanup);
-  const open = data.alerts.filter((a) => !a.dismissed && !a.inCleanup);
+  // Being over for the month is said at the top, with what would help.
+  const saidAbove = (a) => a.type === 'over_budget' && isOver(data);
+  const open = data.alerts.filter((a) => !a.dismissed && !a.inCleanup && !saidAbove(a));
   const dismissed = data.alerts.filter((a) => a.dismissed);
   const counts = open.reduce((m, a) => ({ ...m, [a.severity]: (m[a.severity] || 0) + 1 }), {});
   // Announce only when the picture changes, not on every background refresh.
@@ -224,8 +194,8 @@ export function renderFlags() {
     announce(summary, !!counts.critical);
   }
   $('#flags-note').textContent = open.length
-    ? [counts.critical && `${counts.critical} urgent`, counts.warn && `${counts.warn} to check`, counts.info && `${counts.info} for information`].filter(Boolean).join(' · ')
-    : 'nothing needs your attention';
+    ? counts.critical ? `${counts.critical} to see to first` : 'no rush'
+    : '';
 
   if (!open.length && !dismissed.length && !folded.length) {
     // With a month or two of history, "all clear" claims checks it couldn't
@@ -241,16 +211,11 @@ export function renderFlags() {
     return;
   }
 
-  const ICON = {
-    critical: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.6 15 14H1L8 1.6Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6v3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="11.8" r=".95" fill="currentColor"/></svg>',
-    warn: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="11.1" r=".95" fill="currentColor"/></svg>',
-    info: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 7.4v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r=".95" fill="currentColor"/></svg>',
-  };
   const card = (a) => `
     <details class="flag ${a.severity}${a.dismissed ? ' dismissed' : ''}" data-key="flag-${esc(a.id)}">
       <summary>
-        <span class="flag-icon">${ICON[a.severity] || ICON.info}</span>
-        <span class="flag-title">${esc(a.title)}</span>
+        <span class="flag-dot"></span>
+        <span class="flag-title">${a.severity === 'critical' ? '<span class="visually-hidden">See to this first: </span>' : ''}${esc(a.title)}</span>
         <span class="flag-meta">${esc(relDate(a.date))}</span>
       </summary>
       <div class="flag-body">
@@ -263,22 +228,17 @@ export function renderFlags() {
       </div>
     </details>`;
 
-  const fold = foldedSummary(folded);
+  const keep = couldKeep();
   const foldedLine = folded.length
-    ? `<button class="flag-fold linkish" data-go-view="save">${fold.count
-          ? `${fold.count === 1 ? 'One more is' : `${fold.count} more are`} under Ways to save: ${esc(fold.text)}`
-          : 'Subscriptions worth cutting are under Ways to save'}</button>`
+    ? `<button class="flag-fold linkish" data-go-view="save">${keep > 0 ? `See how to keep about ${money(keep)} a year` : 'See what could be cut'}</button>`
     : '';
-  // Eight cards were a wall to scroll before anything else on the page. A
-  // line each now, and what to do about one opens under it. The four most
-  // pressing show; the rest wait behind one line saying what they are.
-  const SHOWN = 4;
-  const later = open.slice(SHOWN);
-  const laterCounts = later.reduce((m, a) => ({ ...m, [a.severity]: (m[a.severity] || 0) + 1 }), {});
-  const laterSaid = [laterCounts.critical && `${laterCounts.critical} urgent`, laterCounts.warn && `${laterCounts.warn} to check`, laterCounts.info && `${laterCounts.info} for information`].filter(Boolean).join(', ');
-  const shown = later.length > 1 ? open.slice(0, SHOWN).map(card).join('')
-    + `<details class="flag-more" data-key="more-alerts"><summary>${later.length} more: ${esc(laterSaid)}</summary>${later.map(card).join('')}</details>`
-    : open.map(card).join('');
+  // A line each, and what to do about one opens under it. The three most
+  // pressing show; the rest wait behind one line.
+  const SHOWN = 3;
+  const later = open.length > SHOWN + 1 ? open.slice(SHOWN) : [];
+  const first = later.filter((a) => a.severity === 'critical').length;
+  const shown = open.slice(0, open.length - later.length).map(card).join('') + (later.length
+    ? `<details class="flag-more quiet" data-key="more-alerts"><summary>${later.length} more${first ? `, ${first} to see to first` : ', no rush'}</summary>${later.map(card).join('')}</details>` : '');
   $('#flags-body').innerHTML =
     (open.length ? shown
       : folded.length ? ''
@@ -298,30 +258,6 @@ export function renderFlags() {
       if (dismissing) toast('info', 'Dismissed', title ? `“${title}” is off the list.` : 'Off the list.', null, { undo: res.undo });
     };
   }
-}
-
-/**
- * "a price rise, a converted trial and 2 overlapping services", from the
- * folded flags. The two that summarise that screen itself aren't named or
- * counted: the line already says where it is.
- */
-export function foldedSummary(list) {
-  const NAMES = {
-    price_increase: ['a price rise', 'price rises'],
-    trial_converted: ['a converted trial', 'converted trials'],
-    annual_renewal: ['an annual renewal', 'annual renewals'],
-    overlapping_subscriptions: ['an overlap', 'overlapping services'],
-    fees_charged: ['bank fees', 'bank fees'],
-  };
-  const counts = new Map();
-  for (const a of list) {
-    if (!NAMES[a.type]) continue;
-    counts.set(a.type, (counts.get(a.type) || 0) + 1);
-  }
-  const parts = [...counts].map(([type, n]) => (n === 1 ? NAMES[type][0] : `${n} ${NAMES[type][1]}`));
-  const count = [...counts.values()].reduce((t, n) => t + n, 0);
-  const text = parts.length <= 1 ? (parts[0] || '') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-  return { count, text };
 }
 
 // ---------------------------------------------------------- ways to save
@@ -449,10 +385,7 @@ export function renderCategories() {
   // Said as it is: a "3-month norm" from one month of history is last month.
   const used = r.baseline?.monthsUsed ?? 3;
   const month = r.monthLabel.split(' ')[0];
-  $('#cat-note').textContent = used >= 3 ? `${month} so far`
-    : used === 2 ? `${month} so far; usual is your last 2 months`
-    : used === 1 ? `${month} so far; usual is last month alone`
-    : `${month} so far`;
+  $('#cat-note').textContent = `${money(r.totals.spendMTD)} so far in ${month}${used === 2 ? '; usual is your last 2 months' : used === 1 ? '; usual is last month alone' : ''}`;
   if (!cats.length) {
     $('#cat-body').innerHTML = `<p class="quiet-line">No spending recorded this month yet.</p>`;
     return;
@@ -470,7 +403,7 @@ export function renderCategories() {
         <div class="amt">${money(c.amount)}${said ? `<div class="vs ${said.dir}"${said.title ? ` title="${esc(said.title)}"` : ''}>${esc(said.text)}</div>` : ''}</div>
       </a>`;
   };
-  const SHOWN = 6;
+  const SHOWN = 5;
   const later = cats.length > SHOWN + 1 ? cats.slice(SHOWN) : [];
   $('#cat-body').innerHTML = `<div class="rows bar-rows">${cats.slice(0, cats.length - later.length).map(row).join('')}</div>${later.length
     ? `<details class="flag-more quiet" data-key="more-categories"><summary>${later.length} more, ${money(later.reduce((n, c) => n + c.amount, 0))} between them</summary><div class="rows bar-rows">${later.map(row).join('')}</div></details>` : ''}`;
@@ -479,8 +412,8 @@ export function renderCategories() {
 /**
  * How a category compares with usual, as one phrase in money: "$1,294 more
  * than usual". A tag saying 3.8x, a share of spending and a "usually $471 by
- * now" were three figures to do that sum from. Red is for half as much again
- * or more; $53 on a power bill is said, not shouted.
+ * now" were three figures to do that sum from. About usual says nothing, so
+ * what is said stands out; colour is for half as much again or more.
  */
 export function againstUsual(c, mv) {
   if (!mv) return null;
@@ -490,7 +423,7 @@ export function againstUsual(c, mv) {
   }
   const diff = c.amount - mv.expectedByNow;
   const title = `Usually ${money(mv.expectedByNow)} by this day of the month`;
-  if (Math.abs(diff) < Math.max(10, mv.expectedByNow * 0.1)) return { text: 'about usual', dir: '', title };
+  if (Math.abs(diff) < Math.max(10, mv.expectedByNow * 0.1)) return null;
   return { text: `${money(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than usual`, dir: diff <= 0 ? 'less' : diff >= mv.expectedByNow * 0.5 ? 'more' : '', title };
 }
 
@@ -523,9 +456,7 @@ export function sparkline(history, flagged) {
 export function renderComingUp() {
   const kindOf = new Map((data.activeRecurring || []).map((s) => [s.merchant, s.kind || (!s.essential && !s.variable ? 'subscription' : 'bill')]));
   const fixed = (data.activeRecurring || []).filter((s) => kindOf.get(s.merchant) !== 'regular');
-  const monthly = fixed.reduce((t, s) => t + s.monthlyCost, 0);
-  const next = (data.upcoming?.items || []).filter((i) => kindOf.has(i.merchant) && kindOf.get(i.merchant) !== 'regular').slice(0, 5);
-  $('#coming-note').textContent = fixed.length ? `${money(monthly)} a month in bills and subscriptions` : '';
+  const next = (data.upcoming?.items || []).filter((i) => kindOf.has(i.merchant) && kindOf.get(i.merchant) !== 'regular').slice(0, 3);
   if (!fixed.length) {
     $('#coming-body').innerHTML = paydayLine() + '<p class="quiet-line">Nothing that repeats has turned up yet. Bills and subscriptions show here once each has charged twice.</p>';
     return;
@@ -615,7 +546,7 @@ export function renderSubs() {
   const flagTag = (f) => ({
     price_increase: `<span class="tag warn">+${f.pct}% price rise</span>`,
     price_decrease: `<span class="tag">price drop</span>`,
-    trial_converted: `<span class="tag crit">trial ended</span>`,
+    trial_converted: `<span class="tag warn">trial ended</span>`,
     new: `<span class="tag new">new</span>`,
     annual_renewal_soon: `<span class="tag warn">renews soon</span>`,
     lapsed: `<span class="tag">stopped</span>`,
@@ -624,31 +555,39 @@ export function renderSubs() {
   // "in 0d" and "1d late" were the only way a date was put.
   const dueText = (d) => d === 0 ? 'today' : d === 1 ? 'tomorrow' : d > 0 ? `in ${d} days` : `${-d} day${d === -1 ? '' : 's'} late`;
   const agoText = (d) => d === 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
-  // One line for each, on every screen size. A six-column table said "every
-  // month" seventeen times and the same price twice, under "Each time" and
-  // "Per month"; how a price has moved is drawn only where it has.
+  // One line for each, on every screen size, saying only what differs: most
+  // are monthly, so only the ones that aren't say how often. A price's year is
+  // on hover, and how it has moved is drawn only where it has. Six show,
+  // anything new or changed among them and then the dearest; the rest wait
+  // behind a line saying what they come to.
+  const SHOWN = 6;
+  const folded = (list, row, title) => {
+    const first = new Set([...list].sort((a, b) => !!b.flags.length - !!a.flags.length).slice(0, tidying || list.length <= SHOWN + 1 ? list.length : SHOWN));
+    const later = list.filter((s) => !first.has(s));
+    return `<div class="bill-rows">${list.filter((s) => first.has(s)).map(row).join('')}</div>${later.length
+      ? `<details class="flag-more quiet" data-key="bills-${esc(title)}"><summary>${later.length} more, ${money(total(later))} a month between them</summary><div class="bill-rows">${later.map(row).join('')}</div></details>` : ''}`;
+  };
   const group = (title, note, list, habit = false) => !list.length ? '' : `
     <section class="card bill-group">
       <div class="card-head"><h2>${esc(title)}</h2><p>${esc(note)}</p></div>
-      <div class="bill-rows">${list.map((s) => {
+      ${folded(list, (s) => {
         const moved = s.flags.some((f) => f.type === 'price_increase' || f.type === 'trial_converted');
         // Places you go back to are not called bills, so there is nothing to take back.
         const tidy = tidying && !habit;
         const tag = tidy ? 'div' : 'a';
         return `
-        <${tag} class="bill-row${tidy ? '' : ' drill'}" ${tidy ? '' : `href="#transactions" data-drill-q="${esc(s.merchant)}" title="See every ${esc(nameOf(s.merchant))} charge${s.firstCharge ? `, since ${esc(dt(s.firstCharge))}` : ''}"`}>
+        <${tag} class="bill-row${tidy ? '' : ' drill'}" ${tidy ? '' : `href="#transactions" data-drill-q="${esc(s.merchant)}" title="${habit ? '' : `${money(s.annualCost)} a year. `}See every ${esc(nameOf(s.merchant))} charge${s.firstCharge ? `, since ${esc(dt(s.firstCharge))}` : ''}"`}>
           ${catIcon(s.category)}
           <div class="bill-main">
             <div class="name">${esc(nameOf(s.merchant))} ${s.flags.map(flagTag).join('')}</div>
-            <div class="meta">${esc(howOften(s.cadence))}${s.cadence === 'monthly' ? (s.variable ? ' · amount varies' : '') : ` · ${s.variable ? 'about ' : ''}${money(s.typicalAmount, { cents: true })} each time`} · ${habit
+            <div class="meta">${s.cadence === 'monthly' ? '' : `${esc(howOften(s.cadence))}, ${s.variable ? 'about ' : ''}${money(s.typicalAmount, { cents: true })} each time · `}${habit
               ? `last ${esc(dt(s.lastCharge))}, ${agoText(s.daysSinceLast)}`
-              : `next ${esc(dt(s.nextExpected))}, ${dueText(s.daysUntilNext)}`}</div>
+              : `next ${esc(dt(s.nextExpected))}${s.daysUntilNext <= 7 ? `, ${dueText(s.daysUntilNext)}` : ''}`}${s.cadence === 'monthly' && s.variable ? ' · amount varies' : ''}</div>
           </div>
           ${tidy ? `<button class="btn tiny" data-not-bill="${esc(s.merchant)}" aria-label="${esc(nameOf(s.merchant))} is not a bill">Not a bill</button>` : `${moved ? sparkline(s.history, true) : ''}
-          <div class="bill-year">${habit ? '' : `${money(s.annualCost)} a year`}</div>
-          <div class="bill-side"><div class="amt">${exactMonthly(s) ? money(s.typicalAmount, { cents: s.typicalAmount % 1 !== 0 }) : money(s.monthlyCost)}</div><div class="meta">a month</div></div>`}
+          <div class="bill-side"><span class="amt">${exactMonthly(s) ? money(s.typicalAmount, { cents: s.typicalAmount % 1 !== 0 }) : money(s.monthlyCost)}</span><span class="per"> a month</span></div>`}
         </${tag}>`;
-      }).join('')}</div>
+      }, title)}
     </section>`;
 
   // What leaves the account this week, before the whole list: the question

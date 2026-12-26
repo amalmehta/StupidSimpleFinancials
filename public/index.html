@@ -65,43 +65,45 @@
 
     <section class="hero" id="hero"><div class="stat skeleton">Loading your money…</div></section>
 
-    <!-- What the app needs you to say: a file to add, whether money sent to someone was spending. -->
     <section class="card" id="found-card" hidden></section>
-    <section class="card" id="moves-card" hidden></section>
-    <section class="card" id="people-card" hidden></section>
 
+    <!-- What the app would like to ask, then what it noticed: a line each, in one card. -->
     <section class="card" id="flags" aria-labelledby="flags-heading">
       <div class="card-head"><h2 id="flags-heading">Worth a look</h2><p id="flags-note"></p></div>
+      <details class="flag ask" id="moves-card" data-key="ask-moves" hidden></details>
+      <details class="flag ask" id="people-card" data-key="ask-people" hidden></details>
       <div id="flags-body" class="skeleton">…</div>
     </section>
 
     <div class="grid-2">
-      <div class="stack">
-        <section class="card" id="categories">
-          <div class="card-head"><h2>Where it went</h2><p id="cat-note"></p></div>
-          <div id="cat-body"></div>
-        </section>
+      <section class="card" id="categories">
+        <div class="card-head"><h2>Where it went</h2><p id="cat-note"></p></div>
+        <div id="cat-body"></div>
+      </section>
+      <section class="card" id="coming-up">
+        <div class="card-head"><h2>Coming up</h2></div>
+        <div id="coming-body"></div>
+      </section>
+    </div>
+
+    <!-- Each has a screen of its own too, so they wait to be asked for. -->
+    <details id="overview-more" data-key="overview-more">
+      <summary>Ways to save, the last six months and recent activity</summary>
+      <div class="grid-2">
         <section class="card" id="ways">
           <div class="card-head"><h2>Ways to save</h2></div>
           <div id="save-body"></div>
-        </section>
-      </div>
-      <div class="stack">
-        <section class="card" id="coming-up">
-          <div class="card-head"><h2>Coming up</h2><p id="coming-note"></p></div>
-          <div id="coming-body"></div>
         </section>
         <section class="card" id="trend">
           <div class="card-head"><h2>Last six months</h2></div>
           <div id="trend-body"></div>
         </section>
       </div>
-    </div>
-
-    <section class="card" id="txns">
-      <div class="card-head"><h2>Recent activity</h2><p id="txn-note"></p></div>
-      <div id="txn-body"></div>
-    </section>
+      <section class="card" id="txns">
+        <div class="card-head"><h2>Recent activity</h2><p id="txn-note"></p></div>
+        <div id="txn-body"></div>
+      </section>
+    </details>
     </div><!-- /view-dashboard -->
 
     <div class="view" id="view-budget" hidden>

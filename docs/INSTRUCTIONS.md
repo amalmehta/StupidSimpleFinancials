@@ -75,7 +75,7 @@ npm run demo
 Open <http://localhost:4174>. Two years of generated activity, with every
 feature live — flags, subscription bloat, trends, recurring charges.
 
-![The Overview: a greeting and how the month is going in one line, then month-to-date spend, a safe-to-spend figure, the month's likely end, and the one thing to look at](images/overview.png)
+![The Overview: a greeting and how the month is going in one line, then what's safe to spend a day, and a short list of things worth a look](images/overview.png)
 
 The demo data is deterministic and reseeds once a day, so the same numbers come
 back. Stop the server with `Ctrl-C`.
@@ -177,9 +177,9 @@ says what you spend there a month and this month.
 
 | Screen | Key | What it's for |
 | --- | --- | --- |
-| Overview | `o` | The month so far, what's safe to spend, what's worth a look, where it went, the next few charges, the biggest ways to save and the latest six rows |
+| Overview | `o` | What's safe to spend, what's worth a look, where it went and the next three charges. The line at the foot opens the biggest ways to save, the last six months and the latest rows |
 | Budget | `b` | Per-category budgets, and what the app would suggest from your own history |
-| Bills | `s` | What's due in the next 7 days, then every bill and subscription: how often, what each costs a month and a year, when it's next due. Press one for every time it charged you |
+| Bills | `s` | What's due in the next 7 days, then every bill and subscription: what each costs a month and when it's next due. Press one for every time it charged you |
 | Ways to save | `w` | Subscriptions and fees worth cancelling, with how to, and the habits that add up |
 | Transactions | `t` | Everything, a day at a time with what went out and came in that day (once there are two to add), searchable by name, note or amount (`/` jumps here and focuses the box). Tap a row to rename the shop or add a note; **Select** puts a box on each row to change or hide several at once |
 | Net worth | `n` | Balances and snapshots over time |
@@ -208,7 +208,7 @@ taught the app about that shop. Each Undo works once, and not after the app
 restarts or is locked.
 
 **Ways to save** starts with subscriptions and fees: unused memberships,
-trials that ended, price rises, services that do the same job. **Add to my
+trials that ended, price rises, services that do the same job. Press one for why and what to do. **Add to my
 list** keeps one to deal with, **How to cancel** says where, and once you press
 **I cancelled it** the app checks whether the charge actually stopped. It never cancels anything itself and never contacts a merchant —
 that stays your click.

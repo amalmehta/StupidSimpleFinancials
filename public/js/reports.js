@@ -1,5 +1,5 @@
 // Reports, investments, sharing and separate books.
-import { $, data, deltaTag, dt, esc, money, monthName, nameOf } from './base.js';
+import { $, data, dt, esc, money, monthName, nameOf } from './base.js';
 import { catIcon } from './icons.js';
 import { api, apply, load } from './load.js';
 import { authStatus, gate, showRecoveryKey, showUnlock } from './gate.js';

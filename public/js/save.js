@@ -91,20 +91,22 @@ export function bloatCard(item) {
     cancelled: `<button class="btn tiny" data-cleanup="${esc(item.id)}" data-status="queued">Undo</button>`,
   }[item.status] || '';
 
+  // A line each: what it is and what it comes to. Why, how, and what to do
+  // about it open under it. Eight of them open at once was a page of homework.
   return `
-    <div class="bloat ${esc(item.status)}">
-      ${catIcon(iconOf(item))}
-      <div class="bloat-main">
-        <div class="bloat-title">${esc(item.title)}${CONF_LABEL[item.confidence]
-          ? ` <span class="tag conf" title="${esc(CONF_SAID[item.confidence])}">${CONF_LABEL[item.confidence]}</span>` : ''}</div>
+    <details class="bloat fold ${esc(item.status)}" data-key="save-${esc(item.id)}">
+      <summary>
+        ${catIcon(iconOf(item))}
+        <span class="bloat-title">${esc(item.title)}${CONF_LABEL[item.confidence]
+          ? ` <span class="tag conf" title="${esc(CONF_SAID[item.confidence])}">${CONF_LABEL[item.confidence]}</span>` : ''}</span>
+        <span class="bloat-amount">${money(item.annualSaving)}<span> a year</span></span>
+      </summary>
+      <div class="bloat-more">
         <div class="bloat-reason">${esc(item.reason)}</div>
         ${['open', 'queued'].includes(item.status) ? routeBlock(item.action, item.id) : ''}
-      </div>
-      <div class="bloat-side">
-        <div class="bloat-amount">${money(item.annualSaving)}<span> a year</span></div>
         <div class="bloat-actions">${actions}</div>
       </div>
-    </div>`;
+    </details>`;
 }
 
 export function renderCleanup() {
@@ -199,6 +201,9 @@ export function renderCleanup() {
     btn.onclick = async () => {
       btn.disabled = true;
       const status = btn.dataset.status;
+      // Decided, so it is a line again wherever it lands.
+      const row = btn.closest('details.bloat');
+      if (row) row.open = false;
       apply(await api('/api/cleanup/decide', { id: btn.dataset.cleanup, status }));
       if (status === 'cancelled') {
         toast('info', 'Watching that charge', "If it charges you again you'll be told, which is when your bank can reverse it.");
@@ -275,12 +280,12 @@ export function renderLeaks() {
       </div>`).join('')}</div>` : '';
 
   body.innerHTML = `${habits}
-    <section class="save-group">
-      <div class="table-title">Want less of something?</div>
+    <details class="flag-more quiet" data-key="want-less"${chosen.size ? ' open' : ''}>
+      <summary>Want less of something?</summary>
       <p class="chart-note">Pick anything you'd like to keep an eye on. It stays on this computer.</p>
       <div class="watch-chips" role="group" aria-label="Watch list">${chips}</div>
       ${lines}
-    </section>`;
+    </details>`;
 
   for (const chip of body.querySelectorAll('[data-watch]')) {
     chip.onclick = async () => {

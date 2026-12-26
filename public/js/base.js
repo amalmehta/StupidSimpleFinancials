@@ -54,8 +54,8 @@ export function relDate(iso) {
   if (days <= 0) return 'today';
   if (days === 1) return 'yesterday';
   if (days < 7) return `${days} days ago`;
-  if (days < 60) return `${Math.round(days / 7)} weeks ago`;
-  return iso;
+  if (days < 60) return ageText(days);
+  return dt(iso);
 }
 
 /** 140 → "5 months ago", 400 → "over a year ago". */
@@ -83,17 +83,3 @@ export function nameOf(merchant) {
   return data?.merchantNames?.[merchant] || merchant;
 }
 
-export function deltaTag(pct) {
-  // A bare dash read as "no data"; level with usual is a fact worth saying.
-  if (pct === 0) return '<span class="delta flat" title="The same as usual">as usual</span>';
-  if (!Number.isFinite(pct)) return '';
-  const cls = pct > 0 ? 'up' : 'down';
-  // Past tripling, a percentage stops meaning anything ("+2496%"); a multiple
-  // is the same fact in a form people read at a glance ("26× usual").
-  if (pct >= 200) {
-    const times = (pct + 100) / 100;
-    const shown = times < 10 ? String(Math.round(times * 10) / 10) : String(Math.round(times));
-    return `<span class="delta ${cls}" title="${pct > 0 ? '+' : ''}${pct}%">${shown}× usual</span>`;
-  }
-  return `<span class="delta ${cls}">${pct > 0 ? '+' : ''}${pct}%</span>`;
-}

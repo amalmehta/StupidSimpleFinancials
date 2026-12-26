@@ -159,13 +159,16 @@ All of it is in `styles.css`:
   hairline between them, never boxes in a box and never a table.
 - **A row** is a small grey tile with a line drawing of its category
   (`icons.js`), the name, one plain line, and the money. What a row compares
-  with is one phrase in dollars. A tag is only for what is out of the ordinary.
+  with is one phrase in dollars. A tag is only for what is out of the ordinary, and
+  about usual is not said.
 - **Asked for, then shown.** An alert opens to its advice, a form waits behind
-  its button (`.add-fold`), and a long list shows six and says what the rest
-  come to. Each is a `<details data-key>`, which `load.js` keeps open across a
+  its button (`.add-fold`), a saving to its reason and buttons, and a long
+  list shows its first few and says what the rest come to. The Overview has
+  one big figure and four cards; what has a screen of its own waits under
+  `#overview-more`, whose state is kept in `localStorage`. Each is a `<details data-key>`, which `load.js` keeps open across a
   redraw.
 - **Colour means something, and comes as a thin edge**, not a filled box: red
-  for money overspent or owed, amber for something to check, green for money
+  for money overspent or what to see to first, amber for something to check, green for money
   kept. The one accent is blue (`#2f5d8a`): a warm one beside the red of an
   overspend would blur the one colour that has to be plain.
 - **Type.** Newsreader for a screen's name and a card's heading; Inter for

@@ -114,6 +114,9 @@ test('a bank file in Downloads is offered on the Overview, and added with one pr
 test('money sent to someone is asked about once, and counts as what you say', { skip }, async () => {
   await goto('dashboard');
   await until(`!$('#people-card').hidden`, 'the question');
+  // A line until it is opened; answering leaves the way it was.
+  assert.match(await text('#people-card'), /^Was money you sent Jamie Lee spending\? one question$/);
+  await click('#people-card > summary');
   assert.match(await text('#people-card'), /Jamie Lee \$65 in 2 payments by Venmo/);
   assert.doesNotMatch(await text('#people-card'), /cashout/i, 'your own balance moving is not a question');
   const spent = async () => (await dashboard()).report.monthly.reduce((n, m) => n + (m.byCategory.Gifts || 0), 0);
@@ -134,6 +137,7 @@ test('money moved between your own accounts is asked about, then counts as neith
   await choose({ 'Ally Savings.csv': `Date,Description,Amount\n${iso(daysAgo(3))},DEPOSIT,450.00\n${iso(daysAgo(8))},MONTHLY FEE,-2.00\n` });
   await until(`!$('#moves-card').hidden`, 'the question');
   await run(`$('#data-dialog').close();`);
+  await click('#moves-card > summary');
   assert.match(await text('#moves-card'), /Did you move this money yourself\?.*\$450\.00 from Chase.* to Ally Savings “Online Banking” .*, then “Deposit”/);
   const other = async () => (await dashboard()).report.monthly.reduce((n, m) => n + (m.byCategory.Other || 0), 0);
   const was = await other();

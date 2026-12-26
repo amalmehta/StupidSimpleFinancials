@@ -134,26 +134,26 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 
 | File | Lines | What it is |
 | --- | --- | --- |
-| [`index.html`](../public/index.html) | 349 | The whole markup: eight views, the first-run gate, the settings and data dialogs, the command palette |
+| [`index.html`](../public/index.html) | 351 | The whole markup: eight views, the first-run gate, the settings and data dialogs, the command palette |
 | [`app.js`](../public/app.js) | 159 | Starts the app: imports every module, opens the lock screen or the last screen, sets the polls. Vanilla ES modules, no framework and no build |
-| [`js/base.js`](../public/js/base.js) | 99 | Formatting, the shared state and the helpers every screen uses. Imports nothing but `views.js`, so it is ready before any other module runs; the few values other modules change go through its setters |
+| [`js/base.js`](../public/js/base.js) | 85 | Formatting, the shared state and the helpers every screen uses. Imports nothing but `views.js`, so it is ready before any other module runs; the few values other modules change go through its setters |
 | [`js/load.js`](../public/js/load.js) | 117 | Talking to the server: the dashboard, the lists behind it, and keeping a redraw from losing your scroll, focus or open sections |
 | [`js/gate.js`](../public/js/gate.js) | 127 | The lock screen: first run, the passphrase, the recovery key |
-| [`js/overview.js`](../public/js/overview.js) | 674 | The Overview's cards: the big figures, Worth a look, where it went, coming up, ways to save, the trend. And the Bills list |
-| [`js/asks.js`](../public/js/asks.js) | 164 | What the app asks on the Overview: a file found in Downloads, whether you moved some money yourself, and whether money sent to someone was spending |
-| [`js/save.js`](../public/js/save.js) | 294 | The Ways to save screen: what to cancel, habits, the watch list |
+| [`js/overview.js`](../public/js/overview.js) | 613 | The Overview's cards: the big figures, Worth a look, where it went, coming up, ways to save, the trend. And the Bills list |
+| [`js/asks.js`](../public/js/asks.js) | 168 | What the app asks on the Overview: a file found in Downloads, whether you moved some money yourself, and whether money sent to someone was spending |
+| [`js/save.js`](../public/js/save.js) | 299 | The Ways to save screen: what to cancel, habits, the watch list |
 | [`js/icons.js`](../public/js/icons.js) | 37 | A small line drawing for each category |
 | [`js/render.js`](../public/js/render.js) | 271 | Recent activity, and the redraw after every refresh. Only the screen in view is drawn; the Overview catches up when it is opened |
 | [`js/settings.js`](../public/js/settings.js) | 146 | The Settings dialog |
 | [`js/accounts.js`](../public/js/accounts.js) | 536 | Accounts & data: the account list, checking a statement, importing files, loading a backup, undoing an import, syncing |
-| [`js/notifications.js`](../public/js/notifications.js) | 262 | Notifications, toasts, the in-app ask() dialog, and switching screens |
+| [`js/notifications.js`](../public/js/notifications.js) | 259 | Notifications, toasts, the in-app ask() dialog, and switching screens |
 | [`js/budget.js`](../public/js/budget.js) | 325 | The Budget screen and goals |
 | [`js/networth.js`](../public/js/networth.js) | 255 | The Net worth screen |
 | [`js/browser.js`](../public/js/browser.js) | 455 | The Transactions screen: filters, paging, a category in place, the box that renames a shop or adds a note, bulk changes |
 | [`js/reports.js`](../public/js/reports.js) | 611 | Reports, Investments, sharing and separate books |
 | [`js/palette.js`](../public/js/palette.js) | 241 | The theme switch, Search and keyboard shortcuts |
 | [`views.js`](../public/views.js) | 81 | The eight tabs and the `#links` that open them (`#overview`, `#net-worth`), apart from the rest so the tests can import it |
-| [`styles.css`](../public/styles.css) | 1123 | One stylesheet: the portfolio's palette and type. CSS custom properties drive light, dark and the theme button |
+| [`styles.css`](../public/styles.css) | 1134 | One stylesheet: the portfolio's palette and type. CSS custom properties drive light, dark and the theme button |
 | [`icon.svg`](../public/icon.svg) | 21 | The app's icon (a receipt and a coin), used as the favicon, in the header and as the touch icon |
 | `fonts/` | — | Inter and Newsreader (latin, woff2) with their SIL OFL licences, so the page draws its type without a font host |
 | [`manifest.webmanifest`](../public/manifest.webmanifest) | 12 | Installable-web-app metadata |
@@ -188,6 +188,6 @@ Every suite runs offline against a temporary data directory; nothing touches
 | [`banks.test.js`](../test/banks.test.js) | 672 | Fidelity, Citi, Chase, Bank of America, Wells Fargo, Amex, Discover, Capital One, Apple Card and US Bank exports, parsed and imported end to end |
 | [`overview.test.js`](../test/overview.test.js) | 218 | That the Overview says each thing once: a flagged purchase left out of its category's spike, cancelled services out of overlaps, big new commitments raised, flags Cleanup already covers folded into it |
 | [`answers.test.js`](../test/answers.test.js) | 327 | What you tell the app: people, your own money moving, not a bill, renaming, statement checks, Downloads, and a backup that loads back whole |
-| [`screens.test.js`](../test/screens.test.js) | 378 | What you add, answer and change, clicked and typed in a real Chrome |
+| [`screens.test.js`](../test/screens.test.js) | 382 | What you add, answer and change, clicked and typed in a real Chrome |
 | [`chrome.js`](../test/chrome.js) | 173 | Starts the app and a headless Chrome for the two browser suites, with the helpers they share |
-| [`browser.test.js`](../test/browser.test.js) | 604 | The app as someone uses it, in a real headless Chrome over the DevTools protocol with no dependency: first run, importing two downloads through the file picker, every screen drawing, search, a category change, creating the budget, Settings saved unchanged, no screen wider than a phone, no page errors. Skipped where there is no Chrome |
+| [`browser.test.js`](../test/browser.test.js) | 620 | The app as someone uses it, in a real headless Chrome over the DevTools protocol with no dependency: first run, importing two downloads through the file picker, every screen drawing, search, a category change, creating the budget, Settings saved unchanged, no screen wider than a phone, no page errors. Skipped where there is no Chrome |

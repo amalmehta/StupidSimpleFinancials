@@ -29,7 +29,7 @@ is now. Categories are compared against *the same days* of previous
 months, not a prorated average — so rent paid on the 1st doesn't show up as a
 40% overspend on the 22nd.
 
-**Bills and subscriptions** (their own screen; the Overview shows the next four under *Coming up*) — split three ways, each with its true monthly and
+**Bills and subscriptions** (their own screen; the Overview shows the next three under *Coming up*) — split three ways, each with its true monthly and
 annual cost: **subscriptions** (a steady charge for something you chose),
 **bills** (housing, utilities, insurance, debt, childcare, fees, or another
 essential at a steady price), and **regular spending** (the weekly shop, a
@@ -167,13 +167,16 @@ save, which says to check whether the rate itself went up, with advice about the
 
 Every flag carries the evidence that produced it and can be dismissed. Each
 is one line, what it is and when, and opens to say what it means and what to
-do. The four most pressing show; any more wait behind one line saying what
-they are ("5 more: 4 to check, 1 for information").
+do. The three most pressing show, with a red dot only on what to see to
+first; any more wait behind one line ("5 more, no rush"). Going over for the
+month is said at the top of the Overview, with what would help under the
+figure, so it isn't a flag there as well.
 
 **Each thing is said once.** A price rise, a converted trial, an annual
 renewal, an overlap or bank fees that *Ways to save* already lists, with
 how to cancel or get the money back, fold into one line under *Worth a look*
-that opens that screen, rather than being said twice.
+("See how to keep about $4,045 a year") that opens that screen, rather than
+being said twice.
 They still send notifications; urgent flags never fold. Likewise a $1,285
 purchase flagged on its own is left out of its category's spike, so one
 television isn't reported again as "Shopping up 2,496%".
@@ -237,23 +240,25 @@ labels stay readable on a phone instead of shrinking with the drawing; a
 twelve-month chart labels every third month there. Net worth sits above
 assets and debts, side by side.
 
-**Overview** — the month so far, what to act on, where it went, what's coming
-up, the biggest ways to save, and the last six months. When
+**Overview** — one figure for the month, what to act on, where it went and
+what's coming up. The figure is what's safe to spend a day, or what you've
+spent once you're over; how it is worked out, and where the month should
+land, open under it. The biggest ways to save, the last six months and recent
+activity wait behind one line at the foot, which stays open if you leave it
+open. When
 nothing has been imported for a week or more, the month's figure says so
 under it: "nothing imported after Nov 28, 22 days ago", with a link to
 *Accounts & data*. Without it, January 3 with nothing imported since
 December 19 read "$0 spent, $121 a day safe to spend". Until the data
-catches up, Safe to spend and Month should land near show "—" with the
-reason, rather than a daily figure and a "−25%" read off a month missing its
-latest weeks, and the Budget line adds "nothing imported after …". The
-allowance bar turns red for the part spent past the allowance, and its line
-marks what you'd normally have spent by today. *Where it went* compares each
-category with usual once, in money: "$1,294 more than usual", "about usual",
-in
-red only at half as much again or more. In flags, a rise past tripling is written as a multiple ("6× your usual") rather than a
+catches up, no daily figure or month-end estimate is given, rather than ones
+read off a month missing its latest weeks, and the Budget line adds "nothing imported after …". The
+allowance bar turns red for the part spent past the allowance. *Where it
+went* compares a category with usual once, in money ("$1,294 more than
+usual"), in amber only at half as much again or more, and says nothing when
+it is about usual. In flags, a rise past tripling is written as a multiple ("6× your usual") rather than a
 percentage nobody can picture ("+499%"). A category with nothing in the last
 three months is marked *new*, and one that normally lands later in the month
-(fuel, say) says "mostly comes later". Six show, and the rest wait behind a
+(fuel, say) says "mostly comes later". Five show, and the rest wait behind a
 line that adds them up. Every category there opens its transactions for the month.
 
 **Budget** — an envelope per category. Leftover carries into next month and so
@@ -419,7 +424,7 @@ week is even.
 
 ### Forecasting
 
-*Month should land near* is what has landed so far plus what normally lands in
+Where the month *should land* is what has landed so far plus what normally lands in
 the days that are left: a normal month minus a normal month's first N days. A
 flat daily average missed timing. It treated essentials as "whichever is larger,
 what has landed or a normal month", so on the 19th, with rent paid, it added
@@ -456,7 +461,8 @@ the obvious wording; a bank that says "ONLINE BANKING" on one side and
 "DEPOSIT" on the other slips through, and then the app counts a transfer as
 both spending and income. So when the same amount leaves one of your accounts
 and reaches another within four days, and neither row says what it was, the
-Overview asks: **Did you move this money yourself?** **Yes, I moved it** and
+Overview asks, on a line under *Worth a look* that opens: **Did you move this
+money yourself?** **Yes, I moved it** and
 both count as neither, as will the next one like it between those two accounts.
 **No** leaves them, and isn't asked again.
 
@@ -569,8 +575,9 @@ as months of saving nothing.
 
 ## Ways to save: subscriptions and fees
 
-*Ways to save* is a screen of its own, with a card on the Overview for the
-yearly total and the three biggest. Its first half finds recurring money that has stopped buying anything, ranks
+*Ways to save* is a screen of its own, with the yearly total and the three
+biggest at the foot of the Overview. Each is one line until you open it for
+why, how, and the buttons. Its first half finds recurring money that has stopped buying anything, ranks
 it by annual dollars, keeps your list of what to cancel, and then **checks
 that the cancellation actually took**. It reads top to bottom in the order things
 happen: anything still charging after you cancelled, what there is to decide,
@@ -762,11 +769,11 @@ one you said yes to.
 Some things a bank file can't say, so the app asks or lets you tell it. Each is
 one answer, kept, with Undo.
 
-- **Was this spending?** Venmo, Zelle and Cash App payments
+- **Was money you sent to people spending?** Venmo, Zelle and Cash App payments
   could be dinner with a friend or your own money moving. The Overview lists
   each person with what you've sent them, and one press says which category it
   was, or **No**. Every payment to them, past and future, follows. Until you
-  answer they aren't counted, and the card says how much that leaves out this
+  answer they aren't counted, and the question says how much that leaves out this
   month. Change your mind from any payment to them, in Transactions.
 - **Did you move this money yourself?** One question for each pair of accounts
   and wordings, when a move between them could be counted as spent and earned.
@@ -787,8 +794,8 @@ Categorization is rules, and rules miss things. Two levers, both stored as data
 and applied on read, so a correction is retroactive across all history the
 moment you make it:
 
-- **Per-transaction** — the category on any row in *Recent activity* is a
-  dropdown. Change it and only that row moves.
+- **Per-transaction** — the category on any row in Transactions, or under
+  *Recent activity*, can be changed. Change it and only that row moves.
 - **Per-merchant rules** — a rule matches a substring, or a `/regex/` if you
   write one, and claims every transaction that matches. Rules lose to
   per-transaction overrides, and removing a rule reverts everything it touched.

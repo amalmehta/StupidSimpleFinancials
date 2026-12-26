@@ -133,7 +133,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
       severity: eatsBudget ? 'critical' : 'warn',
       title: `${money(amt)} at ${say(t.merchant)}`,
       body: eatsBudget
-        ? `That one purchase is ${Math.round((amt / aff.allowance) * 100)}% of a whole month's spending money (${money(aff.allowance)}). Left after it: ${money(aff.remaining)}.`
+        ? `That one purchase is ${Math.round((amt / aff.allowance) * 100)}% of a whole month's spending money (${money(aff.allowance)}). ${aff.remaining >= 0 ? `${money(aff.remaining)} of it is left.` : `You're ${money(Math.abs(aff.remaining))} over for the month.`}`
         : `Above your ${money(report.largePurchaseThreshold)} large-purchase threshold, in ${t.category}. Worth confirming it was intentional.`,
       amount: -amt,
       category: t.category,

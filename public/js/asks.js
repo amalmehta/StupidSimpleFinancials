@@ -96,10 +96,12 @@ export function renderMoves() {
         </div>
       </div>`;
   el.innerHTML = `
-    <div class="card-head"><h2>Did you move this money yourself?</h2></div>
+    <summary><span class="flag-dot"></span><span class="flag-title">Did you move this money yourself?</span><span class="flag-meta">${ask.length === 1 ? 'one question' : `${ask.length} questions`}</span></summary>
+    <div class="flag-body">
     <p class="lead">The same amount left one of your accounts and reached another. Right now that counts as money spent, money earned, or both. If it was yours all along, it should be neither.</p>
     <div class="rows">${ask.slice(0, 3).map(row).join('')}</div>
-    ${ask.length > 3 ? `<details class="flag-more" data-key="moves-more"><summary>${ask.length - 3} more</summary><div class="rows">${ask.slice(3, 40).map((m, i) => row(m, i + 3)).join('')}</div></details>` : ''}`;
+    ${ask.length > 3 ? `<details class="flag-more" data-key="moves-more"><summary>${ask.length - 3} more</summary><div class="rows">${ask.slice(3, 40).map((m, i) => row(m, i + 3)).join('')}</div></details>` : ''}
+    </div>`;
   const send = async (m, moved) => {
     try {
       const res = await api('/api/moves/answer', { key: m.key, moved });
@@ -144,10 +146,12 @@ export function renderPeople() {
         </div>
       </div>`;
   el.innerHTML = `
-    <div class="card-head"><h2>Was this spending?</h2></div>
+    <summary><span class="flag-dot"></span><span class="flag-title">Was money you sent ${ask.length === 1 && ask[0].name ? esc(ask[0].name) : 'to people'} spending?</span><span class="flag-meta">${ask.length === 1 ? 'one question' : `${ask.length} questions`}</span></summary>
+    <div class="flag-body">
     <p class="lead">${esc(list(apps))} payments could be dinner with a friend or your own money moving, and the bank doesn't say which. Until you answer, they aren't counted as spending${thisMonth > 0 ? `: ${money(thisMonth)} so far this month` : ''}.</p>
     <div class="rows">${ask.slice(0, 3).map(row).join('')}</div>
-    ${ask.length > 3 ? `<details class="flag-more" data-key="people-more"><summary>${ask.length - 3} more</summary><div class="rows">${ask.slice(3, 40).map(row).join('')}</div></details>` : ''}`;
+    ${ask.length > 3 ? `<details class="flag-more" data-key="people-more"><summary>${ask.length - 3} more</summary><div class="rows">${ask.slice(3, 40).map(row).join('')}</div></details>` : ''}
+    </div>`;
   const who = (key) => ask.find((p) => p.key === key)?.name || '';
   const send = async (key, category) => {
     try { await answerPerson(key, who(key), category); } catch (err) { toast('warn', "Couldn't save that", err.message); }

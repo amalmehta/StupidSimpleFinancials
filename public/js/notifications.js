@@ -200,15 +200,12 @@ export async function poll() {
 /** Shaped placeholders during the first load, instead of an ellipsis. */
 export function showSkeletons() {
   const bar = (w) => `<span class="sk" style="width:${w}"></span>`;
-  $('#hero').innerHTML = Array.from({ length: 3 }, () => `
-    <div class="stat">${bar('42%')}<div style="height:10px"></div>${bar('66%')}
-      <div style="height:8px"></div>${bar('82%')}</div>`).join('');
+  $('#hero').innerHTML = `
+    <div class="stat">${bar('22%')}<div style="height:10px"></div>${bar('36%')}
+      <div style="height:8px"></div>${bar('82%')}</div>`;
   $('#flags-body').className = '';
   $('#flags-body').innerHTML = Array.from({ length: 3 }, () => `
-    <div class="flag" style="background:var(--surface-2);border-color:var(--border)">
-      <span class="flag-icon">${bar('16px')}</span>
-      <div class="flag-body">${bar('48%')}<div style="height:7px"></div>${bar('90%')}</div>
-    </div>`).join('');
+    <div style="padding:9px 0">${bar('60%')}</div>`).join('');
   for (const id of ['#cat-body', '#trend-body', '#coming-body', '#save-body', '#txn-body']) {
     $(id).innerHTML = Array.from({ length: 4 }, () => `<div style="padding:9px 0">${bar('100%')}</div>`).join('');
   }

@@ -47,7 +47,7 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   bank never put in any file can't be noticed. These limits come from guides
   written by others; none of the banks publishes them.
 - **Everything counts only what has been imported.** With files a week or more
-  old, the Overview says so and holds back Safe to spend and the month's
+  old, the Overview says so and holds back what's safe to spend and the month's
   projection rather than reading them off a month missing its latest weeks;
   the rest of the page still describes the data as it stands.
 - **Income is a typical month, not an average.** It is the median of the last

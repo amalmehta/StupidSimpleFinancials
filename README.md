@@ -5,7 +5,7 @@ tells you, in plain English, where the money went, what changed, and what's
 worth a look — then nudges you when spending outruns what your living expenses
 leave room for.
 
-![The Overview on made-up data for Chase checking, a Citi card and Fidelity: "Good evening. You have $2,362 left to spend in December, with 8 days to go", then $3,484 spent, $295 a day safe to spend, the month heading for $3,599, whether money sent to two people was spending, and one thing to look at: 5× the usual on shopping](docs/images/overview.png)
+![The Overview on made-up data for Chase checking, a Citi card and Fidelity: "Good evening. You have $1,792 left to spend in December, with 6 days to go", then $299 a day safe to spend, and four lines worth a look: two questions about money moved or sent, 5× the usual on shopping, and one $450 payment](docs/images/overview.png)
 
 No sign-up, no cloud, no ads, free. Your data stays on your computer, encrypted
 ([privacy](docs/PRIVACY.md)).

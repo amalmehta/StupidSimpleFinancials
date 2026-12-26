@@ -482,7 +482,7 @@ export async function renderHousehold() {
       share a secret, changing yours doesn't lock anyone else out, and revoking
       someone takes effect immediately.
     </p>
-    <details data-key="change-pass" style="margin-top:12px"><summary>Change your passphrase</summary>
+    <details class="fold-line" data-key="change-pass"><summary>Change your passphrase</summary>
       <form id="changepass-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
         <input type="password" id="changepass-now" aria-label="Your passphrase now, or your recovery key" placeholder="Passphrase now, or recovery key" autocomplete="current-password" required style="flex:1 1 100%">
         <input type="password" id="changepass" aria-label="New passphrase" placeholder="New passphrase" autocomplete="new-password" minlength="8" required style="flex:1;min-width:150px">

@@ -58,7 +58,8 @@ version, [Releasing](RELEASING.md).
   shows unread mail. It clears when you deal with them, when you lock the
   app, and never counts sample data.
 - **Saving** a spreadsheet or backup asks where, with a Mac save panel.
-  **Notify me** asks macOS once, then alerts arrive as Mac notifications.
+  **Settings → As a notification, too → Turn on** asks macOS once, then alerts
+  arrive as Mac notifications.
 - **Help** has the instructions, the privacy page, the latest version and a
   place to report a problem. The app doesn't check for updates by itself.
 - **Only one copy at a time** can use a data folder; a second says so instead
@@ -107,7 +108,7 @@ anything else:
 | Choice | What it means |
 | --- | --- |
 | **Lock it with a passphrase** | The store is encrypted under your passphrase. You get a recovery key, shown **once** — write it down. Lose both and the data is unrecoverable; that is what encryption at rest means. Required if you want to share the books with someone else. |
-| **Just keep it on this computer** | A key in `.data/local.key` (mode 0600). Stops a stolen disk or a backup being readable. Does **not** stop a process running as you. |
+| **Just keep it on this computer** | Encrypted, with the key in `.data/local.key` (mode 0600) in the same folder. The data file alone can't be read, but anyone signed in as you, or with a copy of the whole folder such as a backup of the computer, can open it. |
 
 Pick the passphrase unless you have a reason not to — but the answer is not
 final. **Accounts & data → Passphrase and sharing** puts a passphrase on a vault that has
@@ -141,7 +142,8 @@ Tick **Look in my Downloads folder for new bank files** and the next one is
 offered on the Overview when you open the app, with **Add it**. Nothing is
 added until you press it.
 
-**Check** beside an account compares it with a statement: type the dates and
+**Edit** beside an account renames it, says what it is, or removes it. **Check
+against a statement**, in the same place, compares the two: type the dates and
 the money-out total from its first page, and it says whether they match, or
 which charge is the difference.
 
@@ -153,13 +155,16 @@ protocol cannot move money. See **SimpleFIN syncing** in
 
 ### Tell it what you earn
 
+The shield at the foot of the sidebar says whether a passphrase is set, and
+opens to how your data is protected and what is connected.
+
 Press **Settings** in the sidebar, under **More** on a phone, or behind **⋯** on a small window. Each box you leave empty shows, in grey,
 the figure the app is using instead: *Monthly income* what your deposits show,
 *Fixed living expenses* your own 3-month average, *Monthly savings target* what
 you already move into savings, and the large-purchase line 5% of income (at
-least $150). Type a number to set your own; empty the box to go back. The other two are
-switches: tell me when something is worth a look, and also when the app is in
-the background. That is all there is. Nothing here is required for the app to be useful. Every box that takes an
+least $150). Type a number to set your own; empty the box to go back. Under
+those: whether it tells you when something is worth a look, as a notification
+too, and every hour in the background; and light, dark or automatic. That is all there is. Nothing here is required for the app to be useful. Every box that takes an
 amount starts with your currency's sign. **Save** names what you changed
 ("Changed savings target"), and says nothing if you changed nothing.
 
@@ -170,7 +175,7 @@ amount starts with your currency's sign. **Save** names what you changed
 Eight screens. Each has a one-key shortcut, a link that reads like its name
 (`localhost:4173/#net-worth`), and an entry in **Search** (the button at the
 top, a magnifying glass on a phone, or `⌘K`; `Ctrl-K` on Windows and Linux).
-Search takes everyday words as well as names: "dark" finds the theme switch,
+Search takes everyday words as well as names: "dark" switches light and dark, "private" how your data is protected,
 "export" the spreadsheet, "password" the passphrase, "cancel" Ways to save, and an
 account's name (say "citi") opens that account's transactions. A shop's name
 says what you spend there a month and this month.
@@ -314,7 +319,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 525 tests, around 30s on an idle machine (26 of them drive
+npm test     # 526 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```

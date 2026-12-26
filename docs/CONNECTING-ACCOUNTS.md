@@ -315,7 +315,7 @@ once whether the app may see Downloads.
 
 ## Checking an account against a statement
 
-**Accounts & data → Check**, beside a bank or card account. Type the dates and
+**Accounts & data → Edit → Check against a statement**, on a bank or card account. Type the dates and
 the money-out total from a statement's first page:
 
 - **It matches, to the cent**, and the account's line says so from then on.

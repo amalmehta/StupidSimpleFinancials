@@ -9,9 +9,9 @@
 //               without the passphrase, including a stolen disk image. A
 //               recovery key, shown once, wraps the same DEK as a second way in.
 //   local       the DEK is wrapped by a key file only the owner can read.
-//               No passphrase to enter, and the data is still unreadable in a
-//               backup, a Time Machine snapshot or a synced folder — but any
-//               process running as you can open it. An explicit, stated trade.
+//               No passphrase to enter, and the store can't be read by itself.
+//               The key sits beside it, so anything running as you, or a copy
+//               of the whole folder, can open it. An explicit, stated trade.
 //
 // Wrapping the DEK rather than encrypting with the passphrase directly means
 // changing the passphrase rewrites one small file instead of the whole store.

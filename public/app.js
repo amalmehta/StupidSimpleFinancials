@@ -26,22 +26,20 @@ export function renderOnboarding() {
   document.body.classList.toggle('no-data', empty);
   if (!empty) return;
   el.innerHTML = `
-    <div class="card-head"><h2>Let's get your money in here</h2></div>
-    <p style="margin:0 0 14px;font-size:14px;color:var(--muted)">
-      Two ways to add your accounts, or a look around first. Your data stays on this computer.
-    </p>
-    <div class="rows">
-      <div class="row">
+    <header class="page-head"><h1>Let's get your money in here</h1>
+      <p class="page-sub">Two ways to add your accounts, or a look around first. Your data stays on this computer.</p></header>
+    <div class="card rows">
+      <div class="row with-ico"><svg class="line-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.5v8.6M6.6 8.9l3.4 3.4 3.4-3.4M3.8 13.2v2.2a1.4 1.4 0 0 0 1.4 1.4h9.6a1.4 1.4 0 0 0 1.4-1.4v-2.2"/></svg>
         <div><div class="name">Add a download from your bank</div>
           <div class="meta">On your bank's or card's website, download your recent activity (it's often under "Download" or "Export"), then choose that file here. Works right now, no setup.</div></div>
         <button class="btn primary" id="ob-import">Choose a file</button>
       </div>
-      <div class="row">
+      <div class="row with-ico"><svg class="line-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.6 9.4a5.5 5.5 0 0 1 10-2.9L16 8M16 4.7V8h-3.3M15.4 10.6a5.5 5.5 0 0 1-10 2.9L4 12M4 15.3V12h3.3"/></svg>
         <div><div class="name">Have it update on its own</div>
           <div class="meta">A paid service (SimpleFIN, about $15 a year) fetches new activity for you. You sign in on their site, not here, and it can only look, never move money.</div></div>
         <button class="btn" id="ob-connect">Set it up</button>
       </div>
-      <div class="row">
+      <div class="row with-ico"><svg class="line-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.6 10S5.2 4.9 10 4.9 17.4 10 17.4 10 14.8 15.1 10 15.1 2.6 10 2.6 10z"/><circle cx="10" cy="10" r="2.3"/></svg>
         <div><div class="name">Look around with sample data first</div>
           <div class="meta">Two years of made-up spending, so you can see what it shows before adding your own. Your own books stay empty and untouched.</div></div>
         <button class="btn" id="ob-demo">Show me</button>

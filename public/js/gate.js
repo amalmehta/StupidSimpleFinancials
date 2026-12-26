@@ -1,6 +1,6 @@
 // The lock screen: first run, the passphrase, the recovery key.
 import { viewFromHash } from '../views.js';
-import { $, data, esc, money, setData } from './base.js';
+import { $, data, esc, setData } from './base.js';
 import { api, load } from './load.js';
 import { dockBadge } from './render.js';
 import { setView, toast } from './notifications.js';
@@ -27,6 +27,7 @@ export async function authStatus() {
   // The Lock control only makes sense once a passphrase exists, and that can
   // happen after boot, so this is refreshed on every status read.
   $('#lock-now').hidden = status.mode !== 'passphrase';
+  $('#trust-said').textContent = status.mode === 'passphrase' ? 'Locked with a passphrase' : 'Encrypted, no passphrase';
   return status;
 }
 
@@ -51,7 +52,7 @@ export function startView() {
 }
 
 export function showSetup() {
-  gate.show('Keep your money private', 'Your bank and card activity is kept here, on this computer, and nowhere else. Choose how it is locked. You can change this later.');
+  gate.show('Keep your money private', 'Your bank and card activity is encrypted and kept on this computer. Choose how it opens. You can add a passphrase later.');
   $('#gate-choices').hidden = false;
   $('#gate-form').hidden = true;
   $('#gate-recovery').hidden = true;
@@ -61,7 +62,7 @@ export function showSetup() {
       await api('/api/auth/setup', { mode: 'local' });
       gate.hide();
       await openApp();
-      toast('info', 'All set', 'Your data is locked to this computer. Add a passphrase any time in Accounts & data.');
+      toast('info', 'All set', 'Your data is encrypted on this computer. Add a passphrase any time in Accounts & data.');
     } catch (err) { gate.error(err.message); }
   };
 
@@ -124,4 +125,40 @@ $('#lock-now').onclick = async () => {
   setData(null);
   dockBadge(0);
   showUnlock('Locked. Enter your passphrase to continue.');
+};
+
+// ------------------------------------------------------------ protection
+const line = (paths) => `<svg class="line-ico" viewBox="0 0 20 20" aria-hidden="true">${paths}</svg>`;
+
+/**
+ * How the data here is protected, as it stands for these books: never "locked"
+ * when it opens without a passphrase, or "not connected" once a bank is.
+ */
+$('#open-protection').onclick = async () => {
+  const { mode, lockMinutes } = await authStatus();
+  const locked = mode === 'passphrase';
+  const synced = data?.simplefin?.connected;
+  const rows = [
+    ['', '<path d="M10 2.8 4.2 4.9v4.7c0 3.7 2.4 6.2 5.8 7.6 3.4-1.4 5.8-3.9 5.8-7.6V4.9z"/><path d="m7.4 9.9 1.9 1.9 3.4-3.6"/>', 'Encrypted, on this computer',
+      'Your accounts and spending are scrambled before they are saved here. There is no account to make, and nobody who made this app can see them.'],
+    [locked ? '' : 'open', '<rect x="4" y="8.8" width="12" height="8" rx="2"/><path d="M6.8 8.8V6.4a3.2 3.2 0 0 1 6.4 0v2.4"/>', locked ? 'Locked with your passphrase' : 'Opens without a passphrase',
+      locked ? `Nobody opens it without a passphrase or the recovery key, not even with a copy of the files.${lockMinutes ? ` It locks itself after ${lockMinutes} minutes without use.` : ''}`
+        : 'Anyone signed in to this computer as you can open it, and so can someone with a copy of its whole folder, such as a backup of this computer. A passphrase stops both.'],
+    ['', '<path d="M4 7.4h11.5M12.7 4.6l2.8 2.8-2.8 2.8M16 12.6H4.5M7.3 9.8l-2.8 2.8 2.8 2.8"/>', synced ? 'Connected to SimpleFIN, to read only' : 'Not connected to any bank',
+      synced ? 'It fetches new activity for you. Your bank password is never asked for here, and this app can\'t move money.'
+        : `It reads only the files you add${data?.settings?.watchDownloads ? ', and looks for bank files in Downloads' : ''}. Your bank password is never asked for here, and this app can't move money.`],
+    ['', '<path d="M5 3h6.8L15 6.2V17H5z"/><path d="M8 10.5h4.5M8 13.5h4.5"/>', 'What you save out is yours to look after',
+      'A spreadsheet or a full backup is an ordinary file that anyone who has it can read.'],
+  ];
+  $('#protection-body').innerHTML = rows.map(([kind, art, title, text], i) => `<div class="safe-row ${kind}">${line(art)}<div><h3>${title}</h3><p>${text}</p>${
+    i === 1 && !locked ? '<button class="btn primary" id="add-passphrase">Add a passphrase</button>' : ''}</div></div>`).join('');
+  if (!locked) {
+    $('#add-passphrase').onclick = () => {
+      $('#protection-dialog').close();
+      $('#open-data').click();
+      $('#sect-passphrase').open = true;
+      $('#sect-passphrase').scrollIntoView({ block: 'nearest' });
+    };
+  }
+  $('#protection-dialog').showModal();
 };

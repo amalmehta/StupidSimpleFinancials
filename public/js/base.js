@@ -44,7 +44,7 @@ export function moneyFormatter(cents) {
 }
 
 export const money = (n, opts = {}) =>
-  `${n < 0 && !opts.noSign ? '-' : ''}${moneyFormatter(!!opts.cents).format(Math.abs(Number(n) || 0))}`;
+  `${n < 0 && !opts.noSign ? '\u2212' : ''}${moneyFormatter(!!opts.cents).format(Math.abs(Number(n) || 0))}`;
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

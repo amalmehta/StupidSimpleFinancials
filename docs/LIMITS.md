@@ -156,7 +156,8 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   nothing is delivered until you unlock it. That is the encryption working.
 - **Forget the passphrase and the recovery key, and the data is gone.** That is
   what encryption at rest means. Write the recovery key down.
-- **Local mode is convenience, not protection from your own machine.** It stops
-  a backup or a stolen disk from being readable; it does not stop a process
-  running as you.
+- **Without a passphrase, the key is kept beside the data.** Anyone signed in as
+  you can open it, and so can anyone with a copy of the whole folder: a backup
+  of the computer, or a stolen disk that isn't encrypted. Set a passphrase if
+  that matters to you.
 

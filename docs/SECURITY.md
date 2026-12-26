@@ -22,10 +22,17 @@ yourself also clears the data from memory, and nothing is written while locked. 
 in; it is not stored anywhere readable, so write it down. It also sets a new
 passphrase, under **Accounts & data → Passphrase and sharing**.
 
-**Just keep it on this computer** (called "This machine only" before). The same encryption, but the key sits in a `0600` file
-beside the data. No passphrase to type, and your history is still unreadable
-in a backup, a Time Machine snapshot or a synced folder — but anything running
-as you can open it. A real trade, stated plainly rather than hidden.
+**Just keep it on this computer** (called "This machine only" before). The same
+encryption, but the key sits in a `0600` file (`local.key`) in the same folder
+as the data. There is no passphrase to type, and the data file is unreadable on
+its own. It is not protection from anyone who has the whole folder: another
+program or person signed in as you, a Time Machine or other backup that includes
+it, a synced copy, or a stolen disk that FileVault doesn't encrypt. A passphrase
+closes all of those. (These pages said until 1.3.0 that a backup or a stolen
+disk couldn't be read this way. That was wrong.)
+
+The shield at the foot of the sidebar says which of the two you have, and opens
+to what it means.
 
 The first answer is not the last one: **Accounts & data → Passphrase and sharing** puts a
 passphrase on a vault that has none, and the store is not rewritten to do it.

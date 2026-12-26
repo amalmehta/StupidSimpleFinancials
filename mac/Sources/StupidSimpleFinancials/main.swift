@@ -212,8 +212,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         // The sidebar's colour, so the title bar and the sidebar are one frame.
         window.backgroundColor = NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                ? NSColor(srgbRed: 0x1a / 255.0, green: 0x1a / 255.0, blue: 0x1a / 255.0, alpha: 1)
-                : NSColor(srgbRed: 0xf0 / 255.0, green: 0xef / 255.0, blue: 0xec / 255.0, alpha: 1)
+                ? NSColor(srgbRed: 0x12 / 255.0, green: 0x18 / 255.0, blue: 0x1e / 255.0, alpha: 1)
+                : NSColor(srgbRed: 0xef / 255.0, green: 0xf2 / 255.0, blue: 0xf6 / 255.0, alpha: 1)
         }
         window.minSize = NSSize(width: 380, height: 520)
         window.contentView = webView
@@ -272,8 +272,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let action = button.map { "<a href=\"\($0.href)\">\(esc($0.label))</a>" } ?? ""
         let html = """
         <!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark">
-        <style>body{font:15px/1.55 -apple-system;display:grid;place-items:center;height:100vh;margin:0;color:#4a4f55;background:#f7f7f5}
-        @media (prefers-color-scheme:dark){body{background:#161616;color:#bfbcb7}h1{color:#e8e6e3}}
+        <style>body{font:15px/1.55 -apple-system;display:grid;place-items:center;height:100vh;margin:0;color:#465260;background:#f6f8fa}
+        @media (prefers-color-scheme:dark){body{background:#0f1419;color:#b7c0ca}h1{color:#e7ebef}}
         div{text-align:center;max-width:460px;padding:24px}h1{font:500 28px/1.2 "New York",Georgia,serif;color:#1c1e21;margin:0 0 10px}
         p{margin:0 0 6px}code{font-size:12.5px}a{display:inline-block;margin-top:16px;padding:8px 18px;border-radius:999px;background:#2f5d8a;color:#fff;
         text-decoration:none;font-weight:600}@media (prefers-color-scheme:dark){a{background:#8db6dd;color:#10161c}}</style>

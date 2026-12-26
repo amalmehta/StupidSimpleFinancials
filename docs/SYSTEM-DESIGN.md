@@ -147,7 +147,8 @@ These are pure functions over the effective transaction array.
 All of it is in `styles.css`:
 
 - **Layout.** From 920px up, a 232px sidebar holds the name, Search, the
-  sections and, quieter, Accounts & data, Settings and the theme. Between a
+  sections, each with its drawing, Accounts & data and Settings, and at the
+  foot the shield that says how the data is protected. Between a
   phone and that it is a top bar with the rest behind ⋯; on a phone
   four sections and More go along the bottom, and More opens that same menu
   with the other sections at its top. The highlight under the open section is one
@@ -155,8 +156,8 @@ All of it is in `styles.css`:
   so it slides in all three.
 - **A screen** opens with its name (`.page-head`, the only `h1` in view) and
   one plain line under it, then cards.
-- **Surfaces.** A neutral page (`#f7f7f5`, or `#161616` at night) with white
-  cards on a hairline and a slight shadow. A list is rows in one card with a
+- **Surfaces.** A cool, near-white page (`#f6f8fa`, or `#0f1419` at night)
+  with white cards on a hairline and barely a shadow. A list is rows in one card with a
   hairline between them, never boxes in a box and never a table.
 - **A row** is a small grey tile with a line drawing of its category
   (`icons.js`), the name, one plain line, and the money. What a row compares
@@ -168,18 +169,26 @@ All of it is in `styles.css`:
   one big figure and four cards; what has a screen of its own waits under
   `#overview-more`, whose state is kept in `localStorage`. Each is a `<details data-key>`, which `load.js` keeps open across a
   redraw.
-- **Colour means something, and comes as a thin edge**, not a filled box: red
+- **Colour means something**, and is rare: red
   for money overspent or what to see to first, amber for something to check, green for money
-  kept. The one accent is blue (`#2f5d8a`): a warm one beside the red of an
+  kept. It is a dot, a figure or a pale panel, never a stripe down one side. The one accent is navy (`#1d4f80`): a warm one beside the red of an
   overspend would blur the one colour that has to be plain.
-- **Type.** Newsreader for a screen's name and a card's heading; Inter for
+- **Few parts, used everywhere.** Two corners (`--r` for what you press,
+  `--radius` for what holds things), type in whole pixels, one solid button for
+  the next step, and one arrow for everything that opens, drawn once on
+  `summary`. Checkboxes and switches are drawn in CSS on the real inputs, so
+  the keyboard and screen readers get the ordinary control.
+- **Security is said as it stands.** The shield's line comes from
+  `/api/auth/status`: with a passphrase or not yet. Its panel never says
+  "locked" when the app opens without one, or "not connected" once SimpleFIN is.
+- **Type.** Newsreader for a screen's name and nothing else; Inter for
   everything else, figures included. Labels are in sentence case, never
   capitals. Both fonts are served from `public/fonts/` with their SIL OFL
   licences, so the CSP's `font-src 'self'` holds and nothing is fetched from a
   font host.
 - **Three sets of values, not three stylesheets.** Every colour, the charts
   included, comes from the custom properties at the top: day, night from the
-  system, and night from the theme button (`data-theme` on `<html>`). A test
+  system, and night chosen in Settings (`data-theme` on `<html>`). A test
   works out the contrast of each ink on each surface in all three and fails
   under 4.5:1.
 
@@ -428,7 +437,7 @@ User settings live in the state document (defaults in `analysis/report.js`).
 - Losing both the passphrase and the recovery key loses the data.
 
 ## 1.7 Build, test, deploy
-- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 525 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
+- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 526 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
 - Setting it up and using it: [INSTRUCTIONS.md](INSTRUCTIONS.md). What's in which file: [FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 - **Docker:** `node:24-alpine`, non-root `ssf` user, `/data` volume, `SSF_HOST=0.0.0.0`, healthcheck on `/api/health`. Recommended run: `-p 127.0.0.1:4173:4173`. No TLS or reverse-proxy setup.
 - **CI** (GitHub Actions, push and PR) has four jobs:

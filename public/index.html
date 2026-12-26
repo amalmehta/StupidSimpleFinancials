@@ -6,8 +6,8 @@
   <title>Stupid Simple Financials</title>
   <link rel="stylesheet" href="/styles.css">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f8fa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1419" media="(prefers-color-scheme: dark)">
   <link rel="apple-touch-icon" href="/icon.svg">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -46,17 +46,15 @@
           <button class="btn" data-go-view="investments" id="menu-investments" hidden>Investments</button>
           <button class="btn" data-go-view="reports">Reports</button>
         </div>
-        <button class="btn" id="open-data">Accounts &amp; data</button>
-        <button class="btn" id="open-settings">Settings</button>
-        <button class="btn" id="lock-now" hidden title="Lock and require the passphrase again">Lock</button>
+        <button class="btn" id="open-data"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="5.4" rx="6.2" ry="2.4"/><path d="M3.8 5.4v9.2c0 1.3 2.8 2.4 6.2 2.4s6.2-1.1 6.2-2.4V5.4M3.8 10c0 1.3 2.8 2.4 6.2 2.4s6.2-1.1 6.2-2.4"/></svg>Accounts &amp; data</button>
+        <button class="btn" id="open-settings"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h7.2M14.4 6H17M3 14h2.6M9.8 14H17"/><circle cx="12.3" cy="6" r="2.1"/><circle cx="7.7" cy="14" r="2.1"/></svg>Settings</button>
+        <button class="btn" id="lock-now" hidden title="Lock and require the passphrase again"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="8.8" width="12" height="8" rx="2"/><path d="M6.8 8.8V6.4a3.2 3.2 0 0 1 6.4 0v2.4"/></svg>Lock</button>
         <div class="side-foot">
           <select id="profile-switch" class="btn" aria-label="Which set of books" hidden></select>
-          <button class="btn" id="notify-toggle" title="Pop up a notification when something is worth a look. It shows in the app either way.">Notify me</button>
-          <button class="btn icon" id="theme-toggle" title="Light, dark or match the system" aria-label="Change theme">◐</button>
-          <p class="side-note">Kept on this computer</p>
+          <button class="trust" id="open-protection" aria-haspopup="dialog"><svg class="line-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8 4.2 4.9v4.7c0 3.7 2.4 6.2 5.8 7.6 3.4-1.4 5.8-3.9 5.8-7.6V4.9z"/><path d="m7.4 9.9 1.9 1.9 3.4-3.6"/></svg><span><strong>Kept on this computer</strong><span id="trust-said">Encrypted</span></span></button>
         </div>
       </div>
-      <button class="btn icon" id="more-actions" aria-label="More: accounts, settings, theme" aria-expanded="false" aria-controls="topbar-more">⋯</button>
+      <button class="btn icon" id="more-actions" aria-label="More: accounts, settings, privacy" aria-expanded="false" aria-controls="topbar-more">⋯</button>
     </div>
   </header>
 
@@ -65,7 +63,7 @@
     <section class="card" id="sample-banner" hidden></section>
 
     <!-- First run with no data at all: a path forward, not an empty grid. -->
-    <section class="card" id="onboarding" hidden></section>
+    <section id="onboarding" hidden></section>
 
     <div class="view" id="view-dashboard">
     <header class="page-head"><h1 id="hello">Overview</h1><p class="page-sub" id="hello-note"></p></header>
@@ -230,39 +228,45 @@
   <dialog id="settings-dialog">
     <form method="dialog" class="dialog-head">
       <h2 tabindex="-1" autofocus>Settings</h2>
-      <button class="btn tiny" value="close">Close</button>
+      <button class="x" value="close" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
     </form>
     <div class="dialog-body">
-      <div class="field">
-        <label for="monthlyIncome">Monthly income</label>
-        <div class="hint">Leave it empty to go by what your deposits show.</div>
+      <h3 class="set-head">Your money</h3>
+      <div class="field set-row">
+        <div><label for="monthlyIncome">Monthly income</label><div class="hint">Leave it empty to go by your deposits.</div></div>
         <span class="cur-field"><input type="number" id="monthlyIncome" min="0" step="50"></span>
       </div>
-      <div class="field">
-        <label for="fixedExpensesOverride">Fixed living expenses</label>
-        <div class="hint">Rent, utilities, groceries, insurance. Leave it empty to use your own 3-month average.</div>
+      <div class="field set-row">
+        <div><label for="fixedExpensesOverride">Fixed living expenses</label><div class="hint">Rent, utilities, groceries, insurance. Leave it empty to use your 3-month average.</div></div>
         <span class="cur-field"><input type="number" id="fixedExpensesOverride" min="0" step="50"></span>
       </div>
-      <div class="field">
-        <label for="savingsTarget">Monthly savings target</label>
-        <div class="hint">Put aside first, before your spending money is worked out.</div>
+      <div class="field set-row">
+        <div><label for="savingsTarget">Monthly savings target</label><div class="hint">Put aside first. Leave it empty to use what you already save.</div></div>
         <span class="cur-field"><input type="number" id="savingsTarget" min="0" step="50"></span>
-        <div class="hint" id="savings-seen" hidden></div>
       </div>
-      <div class="field">
-        <label for="largePurchaseThreshold">Point out any one purchase over</label>
-        <div class="hint" id="large-hint">Leave it empty for 5% of monthly income, at least $150.</div>
+      <div class="field set-row set-last">
+        <div><label for="largePurchaseThreshold">Point out any one purchase over</label><div class="hint" id="large-hint">Leave it empty for 5% of monthly income, at least $150.</div></div>
         <span class="cur-field"><input type="number" id="largePurchaseThreshold" min="0" step="25"></span>
       </div>
-      <div class="field">
+      <h3 class="set-head">Telling you</h3>
+      <div class="field set-field">
         <label class="switch"><input type="checkbox" id="alertsEnabled"> Tell me when something is worth a look</label>
-        <div class="hint" id="alerts-said" style="margin-top:5px"></div>
+        <div class="hint" id="alerts-said"></div>
       </div>
-      <div class="field">
-        <label class="switch"><input type="checkbox" id="notifyDesktop"> Also when the app is in the background</label>
-        <div class="hint" style="margin:5px 0 8px">A notification from this computer, checked every hour while the app is running. Nothing is sent anywhere, and nothing comes between 10 pm and 7 am.</div>
+      <div class="field set-row" id="notify-row">
+        <div><strong class="set-name">As a notification, too</strong><div class="hint">While the app is open, even behind other windows.</div></div>
+        <button type="button" class="btn" id="notify-toggle">Turn on</button>
+      </div>
+      <div class="field set-field set-last">
+        <label class="switch"><input type="checkbox" id="notifyDesktop"> Check every hour in the background</label>
+        <div class="hint">A notification from this computer while the app is running. Nothing is sent anywhere, and nothing comes between 10 pm and 7 am.</div>
         <button type="button" class="btn tiny" id="notify-test">Send a test</button>
-        <span class="hint" id="notify-test-note" style="margin-left:8px"></span>
+        <span class="hint" id="notify-test-note"></span>
+      </div>
+      <h3 class="set-head">Appearance</h3>
+      <div class="field set-row set-last">
+        <div><label for="theme-pick">Light or dark</label></div>
+        <select id="theme-pick"><option value="system">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select>
       </div>
     </div>
     <div class="dialog-foot">
@@ -274,20 +278,20 @@
   <dialog id="data-dialog">
     <form method="dialog" class="dialog-head">
       <h2 tabindex="-1" autofocus>Accounts &amp; data</h2>
-      <button class="btn tiny" value="close">Close</button>
+      <button class="x" value="close" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
     </form>
     <div class="dialog-body">
       <div id="accounts-list"></div>
-      <h3 style="margin:18px 0 8px;font-size:14px">Add a download from your bank</h3>
+      <h3 class="part">Add a download from your bank</h3>
       <button type="button" class="dropzone" id="dropzone">
-        <strong>Drop the file you downloaded here</strong><br>
-        or click to choose it. It stays on this computer.<br>
-        <span style="font-size:12px">Most banks and cards (.csv, .ofx or .qfx), Fidelity, exports from Mint, YNAB, Monarch or Copilot, or a backup from this app.</span>
+        <strong>Drop the file you downloaded here</strong>
+        <span>or click to choose it. It stays on this computer.</span>
+        <small>Most banks and cards (.csv, .ofx or .qfx), Fidelity, exports from Mint, YNAB, Monarch or Copilot, or a backup from this app.</small>
       </button>
       <input type="file" id="file-input" accept=".csv,.txt,.ofx,.qfx,.tsv,.json" hidden multiple>
-      <div class="field" style="margin-top:14px">
+      <div class="field set-field set-last">
         <label class="switch"><input type="checkbox" id="watchDownloads"> Look in my Downloads folder for new bank files</label>
-        <div class="hint" id="downloads-said" data-usual="It looks when you open the app, and offers what it finds on the Overview. Nothing is added until you say so. Your Mac may ask you to allow it." style="margin-top:5px"></div>
+        <div class="hint" id="downloads-said" data-usual="It looks when you open the app, and offers what it finds on the Overview. Nothing is added until you say so. Your Mac may ask you to allow it."></div>
       </div>
       <details class="sect small" id="sect-sign" data-key="sect-sign">
         <summary>Money in and out look swapped?</summary>
@@ -333,9 +337,18 @@
     <div class="dialog-foot">
       <button class="btn" id="export-csv" title="Every transaction, as a file any spreadsheet opens">Save as a spreadsheet</button>
       <button class="btn" id="export-json" title="Everything, including settings and rules, as one file">Save a full backup</button>
-      <button class="btn" id="reset-data">Start over</button>
       <span class="hint" id="data-note"></span>
+      <button class="btn bare risky" id="reset-data">Start over</button>
     </div>
+  </dialog>
+
+  <!-- What protects the data in here, said as it stands. -->
+  <dialog id="protection-dialog" aria-labelledby="protection-title">
+    <form method="dialog" class="dialog-head">
+      <h2 id="protection-title" tabindex="-1" autofocus>How your data is protected</h2>
+      <button class="x" value="close" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+    </form>
+    <div class="dialog-body" id="protection-body"></div>
   </dialog>
 
   <!-- Shown before anything else when the app is locked or not yet set up. -->
@@ -346,10 +359,8 @@
       <p id="gate-text" class="gate-text"></p>
       <div id="gate-choices" hidden>
         <!-- Each choice says what it means for you, not how it works. -->
-        <button class="btn primary" id="choose-passphrase">Lock it with a passphrase</button>
-        <p class="gate-hint">You type it each time you open the app. Best if anyone else uses this computer.</p>
-        <button class="btn" id="choose-local">Just keep it on this computer</button>
-        <p class="gate-hint">Opens straight away. Anyone signed in to this computer as you could see it.</p>
+        <button class="choice" id="choose-passphrase"><svg class="line-ico" viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="8.8" width="12" height="8" rx="2"/><path d="M6.8 8.8V6.4a3.2 3.2 0 0 1 6.4 0v2.4"/></svg><span><strong>Lock it with a passphrase</strong><span>You type it each time you open the app. Best if anyone else uses this computer.</span></span></button>
+        <button class="choice" id="choose-local"><svg class="line-ico" viewBox="0 0 20 20" aria-hidden="true"><rect x="3.4" y="4" width="13.2" height="9" rx="1.6"/><path d="M2 16h16"/></svg><span><strong>Just keep it on this computer</strong><span>Opens straight away. Anyone signed in to this computer as you could see it.</span></span></button>
       </div>
       <form id="gate-form" hidden>
         <input type="password" id="gate-pass" placeholder="Passphrase" autocomplete="current-password" spellcheck="false">
@@ -358,6 +369,7 @@
       </form>
       <div id="gate-recovery" hidden></div>
       <p id="gate-error" class="gate-error" role="alert" aria-live="assertive"></p>
+      <p class="gate-foot"><svg class="line-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.8 4.2 4.9v4.7c0 3.7 2.4 6.2 5.8 7.6 3.4-1.4 5.8-3.9 5.8-7.6V4.9z"/><path d="m7.4 9.9 1.9 1.9 3.4-3.6"/></svg>Encrypted here. No account, no sign-up.</p>
     </div>
   </div>
 

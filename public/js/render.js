@@ -145,7 +145,7 @@ export function renderSampleBanner() {
   el.hidden = false;
   el.innerHTML = `
     <p><strong>You're looking at sample data.</strong> Your own books are untouched.</p>
-    <button class="btn primary" id="sample-close">Back to my own</button>`;
+    <button class="btn" id="sample-close">Back to my own</button>`;
   $('#sample-close').onclick = async () => {
     try { apply(await api('/api/sample/close', {})); } catch (err) { toast('warn', 'Could not switch back', err.message); }
   };

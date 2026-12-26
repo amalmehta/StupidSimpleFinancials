@@ -22,11 +22,12 @@ export function fillSettings() {
   }
   {
     const a = data.report.affordability;
-    const plain = (n) => Math.round(n || 0).toLocaleString('en-US');
-    $('#monthlyIncome').placeholder = a.income > 0 ? `${plain(a.income)}, from your deposits` : 'from your deposits';
-    $('#fixedExpensesOverride').placeholder = a.fixedExpenses > 0 && !(data.settings.fixedExpensesOverride > 0) ? `${plain(a.fixedExpenses)}, your 3-month average` : 'your 3-month average';
-    $('#savingsTarget').placeholder = a.savingsTargetInferred ? `${plain(a.savingsTarget)}, what you already save` : 'what you already save';
-    $('#largePurchaseThreshold').placeholder = `${plain(data.report.largePurchaseThreshold)}, worked out for you`;
+    const plain = (n) => (n > 0 ? Math.round(n).toLocaleString('en-US') : '');
+    // The figure in use sits in the empty box, in grey; the line beside it says where it comes from.
+    $('#monthlyIncome').placeholder = plain(a.income);
+    $('#fixedExpensesOverride').placeholder = data.settings.fixedExpensesOverride > 0 ? '' : plain(a.fixedExpenses);
+    $('#savingsTarget').placeholder = a.savingsTargetInferred ? plain(a.savingsTarget) : '';
+    $('#largePurchaseThreshold').placeholder = plain(data.report.largePurchaseThreshold);
   }
   $('#alertsEnabled').checked = !!data.settings.alertsEnabled;
   sayAlerts();
@@ -34,17 +35,9 @@ export function fillSettings() {
   $('#notifyDesktop').checked = data.settings.notifyChannel === 'desktop';
   $('#notify-test-note').textContent = '';
   const a = data.report.affordability;
-  // With no target set, what already goes to savings is held back; say how
-  // much, and that 0 means this rather than nothing.
-  const seenEl = $('#savings-seen');
-  seenEl.hidden = false;
-  seenEl.textContent = a.savingsTargetInferred
-    ? `Left empty, ${money(a.savingsTarget)} is held back: what you've moved into savings in a typical recent month.`
-    : data.settings.savingsTarget > 0 ? 'Set by you. Empty it to go back to what you already move into savings.'
-    : 'Left empty, it holds back what you already move into savings each month: none so far.';
   $('#large-hint').textContent = data.settings.largePurchaseThreshold > 0
-    ? `Set by you. Empty it to go back to 5% of monthly income, at least $150.`
-    : `Left empty, it's ${money(data.report.largePurchaseThreshold)} now: 5% of monthly income, at least $150.`;
+    ? 'Set by you. Empty it to go back to 5% of monthly income, at least $150.'
+    : 'Leave it empty for 5% of monthly income, at least $150.';
   // Follows the savings box as it is typed in: after "Hold back $500" the
   // note still read "$3,392, with the $500 you usually save counted as
   // spendable" until Save, saying the opposite of what was just chosen.

@@ -42,7 +42,7 @@ export function renderImportHistory() {
     return day === data.asOf ? `today, ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : day;
   };
   el.innerHTML = `
-    <h3 style="margin:18px 0 8px;font-size:14px">Recent imports</h3>
+    <h3 class="part">Recent imports</h3>
     <div class="rows">${recent.map((i) => `
       <div class="row">
         <div style="min-width:0"><div class="name">${esc(i.filename || 'Import')}</div>
@@ -75,39 +75,31 @@ export function renderAccounts() {
             ${a.balance != null
               ? `<span class="amt" title="Account balance">${money(a.balance)}</span>`
               : `<span class="meta" title="The file carried no balance. Add one under Net worth${/^fidelity-/.test(a.id) ? ', or drop Fidelity\'s Positions download' : ''}.">balance not known</span>`}
-            ${a.count && !a.holdings?.length && !/invest|brokerage|retire/i.test(`${a.kind || ''} ${a.type || ''}`) ? `<button class="btn tiny" data-check-account="${esc(a.id)}" aria-label="Check ${esc(a.name)} against a statement">Check</button>` : ''}
-            <button class="btn tiny" data-edit-account="${esc(a.id)}" aria-label="Rename or change the type of ${esc(a.name)}">Edit</button>
-            <button class="btn tiny" data-remove="${esc(a.id)}">Remove</button>
+            <button class="btn tiny" data-edit-account="${esc(a.id)}" aria-label="Rename, check or remove ${esc(a.name)}">Edit</button>
           </div>
         </div>`).join('')}</div>`
     : `<div class="empty">No accounts yet — import a statement below.</div>`;
 
-  for (const btn of document.querySelectorAll('[data-remove]')) {
-    btn.onclick = async () => {
-      const id = btn.dataset.remove;
-      const acct = list.find((a) => a.id === id);
-      const name = acct?.name || id;
-      // A card's payments stay behind in checking as transfers, so the
-      // spending they paid for would vanish from every total.
-      const paid = acct?.paidFrom;
-      const warn = paid && paid.total > 0
-        ? `\n\nThe ${money(paid.total)} paid into it from ${paid.from.join(' and ')} stays there, counted as transfers, not spending. Once this account is gone, what that money paid for won't be counted anywhere.`
-        : '';
-      if (!await ask({ title: `Remove ${name}?`, text: `It goes, with all of its transactions. This can't be undone.${warn}`, choices: [{ label: `Remove ${name}`, danger: true }] })) return;
-      const res = await api('/api/accounts/remove', { accountId: id });
-      apply(res);
-      toast('info', 'Account removed', `${res.removed} transactions deleted.`);
-    };
-  }
   for (const btn of document.querySelectorAll('[data-account-rows]')) {
     btn.onclick = () => { $('#data-dialog').close(); openTransactions({ account: btn.dataset.accountRows }); };
-  }
-  for (const btn of document.querySelectorAll('[data-check-account]')) {
-    btn.onclick = () => checkAccount(list.find((a) => a.id === btn.dataset.checkAccount));
   }
   for (const btn of document.querySelectorAll('[data-edit-account]')) {
     btn.onclick = () => editAccount(list.find((a) => a.id === btn.dataset.editAccount));
   }
+}
+
+async function removeAccount(a) {
+  // A card's payments stay behind in checking as transfers, so the
+  // spending they paid for would vanish from every total.
+  const paid = a.paidFrom;
+  const warn = paid && paid.total > 0
+    ? `\n\nThe ${money(paid.total)} paid into it from ${paid.from.join(' and ')} stays there, counted as transfers, not spending. Once this account is gone, what that money paid for won't be counted anywhere.`
+    : '';
+  if (!await ask({ title: `Remove ${a.name}?`, text: `It goes, with all of its transactions. This can't be undone.${warn}`, choices: [{ label: `Remove ${a.name}`, danger: true }] })) return;
+  const res = await api('/api/accounts/remove', { accountId: a.id });
+  $('#accounts-list .account-edit')?.classList.remove('account-edit');
+  apply(res);
+  toast('info', 'Account removed', `${res.removed} transactions deleted.`);
 }
 
 /**
@@ -120,21 +112,30 @@ export function editAccount(a) {
   if (!a) return;
   const row = document.querySelector(`[data-account-row="${CSS.escape(a.id)}"]`);
   if (!row) return;
-  const guessed = a.kind ? '' : ` (now: ${esc(a.type || 'not known')})`;
+  // An investment account's rows aren't a statement's money out, so there is nothing to compare.
+  const canCheck = a.count && !a.holdings?.length && !/invest|brokerage|retire/i.test(`${a.kind || ''} ${a.type || ''}`);
+  const guessed = a.kind ? '' : ` (${esc(a.type || 'not known')})`;
   row.innerHTML = `
-    <form class="account-edit" style="grid-column:1/-1">
-      <input type="text" name="name" value="${esc(a.name)}" maxlength="80" aria-label="Account name" placeholder="${esc(a.originalName || a.name)}">
-      <select name="kind" aria-label="Account type">
-        <option value="">Work it out from the bank${guessed}</option>
+    <form class="account-edit labelled-form">
+      <label class="field"><span>Name</span><input type="text" name="name" value="${esc(a.name)}" maxlength="80" placeholder="${esc(a.originalName || a.name)}"></label>
+      <label class="field"><span>What it is</span><select name="kind">
+        <option value="">As the bank says${guessed}</option>
         ${ACCOUNT_KINDS.map((k) => `<option value="${esc(k.id)}"${k.id === a.kind ? ' selected' : ''}>${esc(k.label)}</option>`).join('')}
-      </select>
-      <button class="btn tiny primary" type="submit">Save</button>
-      <button class="btn tiny" type="button" data-cancel>Cancel</button>
+      </select></label>
       ${a.originalName ? `<span class="meta">Clear the name to go back to "${esc(a.originalName)}".</span>` : ''}
+      <div class="form-actions">
+        ${canCheck ? `<button class="btn" type="button" data-check-account="${esc(a.id)}">Check against a statement</button>` : ''}
+        <button class="btn bare risky" type="button" data-remove="${esc(a.id)}">Remove</button>
+        <span class="gap"></span>
+        <button class="btn" type="button" data-cancel>Cancel</button>
+        <button class="btn primary" type="submit">Save</button>
+      </div>
     </form>`;
   const form = row.querySelector('form');
   form.elements.name.focus();
-  form.querySelector('[data-cancel]').onclick = () => renderAccounts();
+  form.querySelector('[data-cancel]').onclick = () => { form.classList.remove('account-edit'); renderAccounts(); };
+  if (canCheck) form.querySelector('[data-check-account]').onclick = () => checkAccount(a);
+  form.querySelector('[data-remove]').onclick = () => removeAccount(a);
   form.onsubmit = async (e) => {
     e.preventDefault();
     try {
@@ -193,7 +194,7 @@ export function checkAccount(a) {
     if (iso(new Date(cy, cm, cd)) <= data.asOf) { from = iso(new Date(cy, cm - 1, cd + 1)); to = iso(new Date(cy, cm, cd)); }
   }
   row.innerHTML = `
-    <form class="account-edit labelled-form check-form" style="grid-column:1/-1">
+    <form class="account-edit labelled-form check-form">
       <div class="check-head"><strong>Check ${esc(a.name)} against a statement</strong>
         <span class="meta">${card ? 'Its first page has the dates and the totals. Add up purchases, fees and interest, and leave payments out.' : 'Its first page has the dates and the total of withdrawals, or money out.'}</span></div>
       <label class="field"><span>Statement starts</span><input type="date" name="from" value="${from}" required></label>

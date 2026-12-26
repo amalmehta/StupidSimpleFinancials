@@ -14,21 +14,16 @@ try { theme = localStorage.getItem('ssf-theme') || 'system'; } catch { /* fine *
 export function applyTheme() {
   if (theme === 'system') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', theme);
-  const btn = $('#theme-toggle');
-  if (btn) {
-    const [pic, word] = theme === 'light' ? ['☀', 'Day'] : theme === 'dark' ? ['☾', 'Night'] : ['◐', 'Auto'];
-    btn.innerHTML = `<span aria-hidden="true">${pic}</span><span class="theme-word"> ${word}</span>`;
-    btn.setAttribute('aria-label', `Change theme: now ${word.toLowerCase()}`);
-    btn.title = `Theme: ${theme}. Click to change.`;
-  }
+  $('#theme-pick').value = theme;
   try { localStorage.setItem('ssf-theme', theme); } catch { /* fine */ }
 }
 
-$('#theme-toggle').onclick = () => {
-  theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+export function setTheme(to) {
+  theme = THEMES.includes(to) ? to : 'system';
   applyTheme();
   announce(`Theme set to ${theme}`);
-};
+}
+$('#theme-pick').onchange = () => setTheme($('#theme-pick').value);
 applyTheme();
 
 // -------------------------------------------------------- command palette
@@ -74,8 +69,9 @@ export const PALETTE_ACTIONS = [
   { label: 'Add a transaction', kind: 'Do', words: ['cash', 'new', 'manual', 'record', 'enter'], run: () => { openTransactions({}); setTimeout(() => $('#badd')?.click(), 60); } },
   { label: 'Keyboard shortcuts', kind: 'Show', run: () => showShortcuts(), words: ['help', 'keys', 'hotkeys'] },
   // Only where there is a passphrase to lock with; the button is hidden otherwise.
+  { label: 'How your data is protected', kind: 'Open', run: () => $('#open-protection').click(), words: ['privacy', 'private', 'security', 'secure', 'safe', 'encrypted', 'encryption'] },
   { label: 'Lock', kind: 'Do', run: () => $('#lock-now').click(), when: () => !$('#lock-now').hidden },
-  { label: 'Switch theme', kind: 'Do', run: () => $('#theme-toggle').click(), words: ['dark', 'light', 'night', 'colours', 'colors', 'appearance'] },
+  { label: 'Switch theme', kind: 'Do', run: () => setTheme(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() === '#0f1419' ? 'light' : 'dark'), words: ['dark', 'light', 'night', 'colours', 'colors', 'appearance'] },
 ];
 
 export let paletteItems = [];

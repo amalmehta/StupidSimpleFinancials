@@ -95,7 +95,7 @@ export function ask({ title, text, choices, cancel = 'Cancel', field = null }) {
 }
 
 /** "$1,200", "1200.50" or "-40" as a number; NaN for anything else. */
-export const typedAmount = (s) => (String(s).trim() === '' ? NaN : Number(String(s).replace(/[$£€,\s]/g, '')));
+export const typedAmount = (s) => (String(s).trim() === '' ? NaN : Number(String(s).replace(/[$£€,\s]/g, '').replace('\u2212', '-')));
 
 export function toast(severity, title, body, open, { undo } = {}) {
   announce(`${title}. ${body}`, severity === 'critical');
@@ -106,7 +106,7 @@ export function toast(severity, title, body, open, { undo } = {}) {
   // One about something worth a look also takes you to it.
   // A change also carries Undo: a category changed, rows hidden, a flag
   // dismissed or a budget line removed used to be a toast and no way back.
-  el.innerHTML = `<button class="toast-x" aria-label="Close">×</button><strong>${esc(title)}</strong><p>${esc(body)}</p>${open ? '<button class="linkish toast-go">See it</button>' : ''}${undo ? '<button class="linkish toast-undo">Undo</button>' : ''}`;
+  el.innerHTML = `<button class="toast-x" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button><strong>${esc(title)}</strong><p>${esc(body)}</p>${open ? '<button class="linkish toast-go">See it</button>' : ''}${undo ? '<button class="linkish toast-undo">Undo</button>' : ''}`;
   el.onclick = (e) => {
     el.remove();
     if (undo && e.target.closest('.toast-undo')) { undoChange(undo); return; }
@@ -134,19 +134,13 @@ export function updateNotifyButton() {
   const enabled = granted && localStorage.getItem('ssf-notify') !== 'off';
   // "Alerts off" read as if nothing would be flagged, while Worth a look went
   // on flagging. The button is only about pop-ups, so it says that.
-  btn.textContent = enabled ? 'Notifications on' : 'Notify me';
-  btn.title = enabled
-    ? 'Things worth a look pop up as notifications. Press to stop them; they still show in the app.'
-    : 'Pop up a notification when something is worth a look. It shows in the app either way.';
-  btn.classList.toggle('on', enabled);
+  btn.textContent = enabled ? 'Turn off' : 'Turn on';
+  btn.setAttribute('aria-label', `${btn.textContent} notifications while the app is open`);
+  $('#notify-row').hidden = !('Notification' in window);
   return enabled;
 }
 
 $('#notify-toggle').onclick = async () => {
-  if (!('Notification' in window)) {
-    toast('warn', 'Not supported', "This browser can't pop up alerts. They still show in the app, under Worth a look.");
-    return;
-  }
   if (localStorage.getItem('ssf-notify') !== 'off' && Notification.permission === 'granted') {
     localStorage.setItem('ssf-notify', 'off');
   } else {

@@ -244,16 +244,16 @@ test('a search that finds nothing has a way back to everything', { skip }, async
 });
 
 // ---------------------------------------------------------------- settings
-test('Settings is six things, says what it worked out for you, and says what a save changed', { skip }, async () => {
+test('Settings is a few things, says what it worked out for you, and says what a save changed', { skip }, async () => {
   await click('#open-settings');
   await until(`$('#settings-dialog').open`, 'Settings');
   const seen = await run(`return { controls: $$('#settings-dialog .dialog-body input, #settings-dialog .dialog-body select').length,
     focus: document.activeElement.textContent, income: $('#monthlyIncome').value, hint: $('#monthlyIncome').placeholder,
     signs: $$('#settings-dialog .cur-field').map((e) => getComputedStyle(e, '::before').content), note: $('#settings-note').textContent };`);
-  assert.equal(seen.controls, 6);
+  assert.equal(seen.controls, 7);
   assert.equal(seen.focus, 'Settings', 'it opens on its title, not a ringed Close');
   assert.equal(seen.income, '', 'an automatic figure is an empty box');
-  assert.match(seen.hint, /^6,400, from your deposits$/);
+  assert.match(seen.hint, /^6,400$/);
   assert.deepEqual(seen.signs, ['"$"', '"$"', '"$"', '"$"'], 'every money box carries the sign');
   await fill('#savingsTarget', '500');
   await click('#save-settings');
@@ -263,11 +263,28 @@ test('Settings is six things, says what it worked out for you, and says what a s
   assert.equal((await dashboard()).settings.monthlyIncome, 0, 'the empty box is still automatic');
 });
 
-test('the theme button changes the page', { skip }, async () => {
+test('light and dark can be chosen, and Automatic goes back to the system', { skip }, async () => {
   const colour = () => run(`return getComputedStyle(document.body).backgroundColor;`);
-  const seen = new Set();
-  for (let i = 0; i < 3; i++) { seen.add(await colour()); await click('#theme-toggle'); await run('await wait(300);'); }
-  assert.ok(seen.size >= 2, [...seen].join(' '));
+  const pick = async (to) => { await run(`const p = $('#theme-pick'); p.value = '${to}'; p.dispatchEvent(new Event('change')); await wait(300);`); return colour(); };
+  const [light, dark] = [await pick('light'), await pick('dark')];
+  assert.notEqual(light, dark);
+  assert.ok([light, dark].includes(await pick('system')));
+  assert.equal(await run(`return document.documentElement.hasAttribute('data-theme');`), false);
+});
+
+test('the protection panel says what is true here, and leads to a passphrase', { skip }, async () => {
+  await click('#open-protection');
+  await until(`$('#protection-dialog').open`, 'the panel');
+  const says = await text('#protection-body');
+  assert.match(says, /Encrypted, on this computer/);
+  assert.match(says, /Opens without a passphrase/, 'never called locked when it is not');
+  assert.match(says, /Anyone signed in to this computer as you can open/);
+  assert.match(says, /Not connected to any bank/);
+  assert.match(says, /copy of its whole folder/, 'the key is beside the data until there is a passphrase');
+  assert.equal(await text('#trust-said'), 'Encrypted, no passphrase');
+  await click('#add-passphrase');
+  await until(`$('#data-dialog').open && $('#sect-passphrase').open && !$('#protection-dialog').open`, 'where a passphrase is set');
+  await run(`$('#sect-passphrase').open = false; $('#data-dialog').close();`);
 });
 
 // ------------------------------------------------------ checks and backups
@@ -277,6 +294,7 @@ test('a statement typed in: a match says so, and a difference says where to look
   const total = await run(`const { transactions } = await fetch('/api/transactions?limit=2000&account=${id}').then((r) => r.json());
     return transactions.filter((t) => t.amount < 0 && t.date >= '${from}' && t.date <= '${to}').reduce((n, t) => n - t.amount, 0);`);
   await click('#open-data');
+  await click(`[data-edit-account="${id}"]`);
   await click(`[data-check-account="${id}"]`);
   await until(`$('.check-form')`, 'the form');
   await run(`const f = $('.check-form').elements; f.from.value = '${from}'; f.to.value = '${to}';`);
@@ -310,6 +328,7 @@ test('Accounts & data shows accounts and adding a file; the rest is a line each,
 test('what can\'t be undone asks first, and Return backs out', { skip }, async () => {
   const n = (await dashboard()).transactionCount;
   await click('#open-data');
+  await click('#accounts-list [data-edit-account]');
   for (const [sel, title] of [['#accounts-list [data-remove]', /^Remove .*\?$/], ['#reset-data', /^Start over\?$/]]) {
     await click(sel);
     await until(`$('#ask-dialog').open`, 'the question');
@@ -382,6 +401,12 @@ test('unlocking with the passphrase opens the section the address names', { skip
   await fill('#gate-pass', pass);
   await run(`$('#gate-form').requestSubmit();`);
   await until(`$('#gate').hidden && !$('#view-reports').hidden`, 'Reports, not the Overview', 30000);
+  assert.equal(await text('#trust-said'), 'Locked with a passphrase');
+  await click('#open-protection');
+  await until(`$('#protection-dialog').open`, 'the panel');
+  assert.match(await text('#protection-body'), /Locked with your passphrase.*locks itself after \d+ minutes/s);
+  assert.equal(await run(`return !!$('#add-passphrase');`), false, 'nothing left to set up');
+  await run(`$('#protection-dialog').close();`);
 });
 
 test('the passphrase can be changed, and the new one is what opens it', { skip }, async () => {

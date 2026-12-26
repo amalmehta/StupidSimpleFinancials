@@ -61,7 +61,7 @@ export const PALETTE_ACTIONS = [
   { label: 'Ways to save', kind: 'Go to', run: () => setView('save'), words: ['cancel', 'subscriptions', 'waste', 'save money', 'unused', 'trials', 'fees', 'cleanup', 'habits', 'coffee', 'cut back', 'leaks'] },
   { label: 'Accounts & data', kind: 'Open', run: () => $('#open-data').click(), words: ['import', 'upload', 'add a file', 'statement', 'csv file', 'bank', 'connect', 'link', 'sync', 'undo import'] },
   { label: 'Settings', kind: 'Open', run: () => $('#open-settings').click(), words: ['income', 'salary', 'preferences', 'options', 'alerts', 'notifications', 'quiet hours'] },
-  { label: 'Passphrase, sharing and separate books', kind: 'Open', run: () => $('#open-data').click(), words: ['password', 'lock', 'security', 'privacy', 'share', 'partner', 'spouse', 'family', 'profile'] },
+  { label: 'Passphrase, sharing and separate books', kind: 'Open', run: () => { $('#open-data').click(); for (const id of ['#sect-books', '#sect-passphrase']) $(id).open = true; $('#sect-books').scrollIntoView({ block: 'nearest' }); }, words: ['password', 'lock', 'security', 'privacy', 'share', 'partner', 'spouse', 'family', 'profile'] },
   { label: 'Save as a spreadsheet (CSV)', kind: 'Do', run: () => exportData('csv'), words: ['export', 'download', 'excel', 'numbers', 'sheets'] },
   { label: 'Save a full backup (JSON)', kind: 'Do', run: () => exportData('json'), words: ['export', 'download', 'copy', 'keep safe'] },
   // click() returns nothing, so "click() || toast()" always toasted "Not

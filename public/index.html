@@ -35,9 +35,17 @@
       <button class="btn nav" data-view="networth"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m3 14.5 4.5-4.5 3 3L17 6.5"/><path d="M12.8 6.5H17v4.2"/></svg><span class="nav-long">Net worth</span><span class="nav-short">Worth</span></button>
       <button class="btn nav" data-view="investments" id="nav-investments" hidden><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16.5v-4.5M8.5 16.5V8M13 16.5v-6M17 16.5V4.5"/></svg><span class="nav-long">Investments</span><span class="nav-short">Invest</span></button>
       <button class="btn nav" data-view="reports"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h6.8L15 6.2V17H5z"/><path d="M8 10.5h4.5M8 13.5h4.5"/></svg><span>Reports</span></button>
+      <button class="btn nav" id="more-tab" aria-expanded="false" aria-controls="topbar-more"><svg class="nav-ico" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h.01M10 10h.01M15 10h.01" stroke-width="2.6"/></svg><span>More</span></button>
     </nav>
     <div class="topbar-actions">
       <div class="topbar-more" id="topbar-more">
+        <!-- On a phone, the sections that aren't tabs. -->
+        <div class="menu-sections">
+          <button class="btn" data-go-view="save">Ways to save</button>
+          <button class="btn" data-go-view="networth">Net worth</button>
+          <button class="btn" data-go-view="investments" id="menu-investments" hidden>Investments</button>
+          <button class="btn" data-go-view="reports">Reports</button>
+        </div>
         <button class="btn" id="open-data">Accounts &amp; data</button>
         <button class="btn" id="open-settings">Settings</button>
         <button class="btn" id="lock-now" hidden title="Lock and require the passphrase again">Lock</button>
@@ -164,7 +172,7 @@
     </div>
 
     <div class="view" id="view-reports" hidden>
-      <header class="page-head"><h1>Reports</h1><p class="page-sub">Where the money came from, where it went, and what you kept.</p></header>
+      <header class="page-head"><h1>Reports</h1><p class="page-sub" id="rep-note">Where the money came from, where it went, and what you kept.</p></header>
       <section class="card">
         <div class="card-head"><h2>Cash flow</h2><p id="cf-note"></p></div>
         <div id="cf-body"></div>
@@ -274,24 +282,29 @@
       <button type="button" class="dropzone" id="dropzone">
         <strong>Drop the file you downloaded here</strong><br>
         or click to choose it. It stays on this computer.<br>
-        <span style="font-size:12px">Works with activity downloads from most banks and cards (files ending .csv, .ofx or .qfx), Fidelity's activity and positions, and exports from Mint, YNAB, Monarch or Copilot, which keep their categories and notes. A full backup saved from this app goes here too.</span>
+        <span style="font-size:12px">Most banks and cards (.csv, .ofx or .qfx), Fidelity, exports from Mint, YNAB, Monarch or Copilot, or a backup from this app.</span>
       </button>
       <input type="file" id="file-input" accept=".csv,.txt,.ofx,.qfx,.tsv,.json" hidden multiple>
       <div class="field" style="margin-top:14px">
         <label class="switch"><input type="checkbox" id="watchDownloads"> Look in my Downloads folder for new bank files</label>
         <div class="hint" id="downloads-said" data-usual="It looks when you open the app, and offers what it finds on the Overview. Nothing is added until you say so. Your Mac may ask you to allow it." style="margin-top:5px"></div>
       </div>
-      <div class="field">
+      <details class="sect small" id="sect-sign" data-key="sect-sign">
+        <summary>Money in and out look swapped?</summary>
+        <div class="field">
         <label for="signHint">In the file, does spending have a minus sign?</label>
         <select id="signHint">
           <option value="auto">Work it out for me</option>
           <option value="spend_negative">Yes: spending is -25.00 (most banks)</option>
           <option value="spend_positive">No: spending is 25.00 (many cards)</option>
         </select>
-      </div>
+        <div class="hint" style="margin:6px 0 0">Undo that import, choose here, then add the file again.</div>
+        </div>
+      </details>
       <div id="import-note"></div>
       <div id="import-history"></div>
-      <h3 style="margin:20px 0 8px;font-size:14px">Update automatically</h3>
+      <details class="sect" id="sect-sync" data-key="sect-sync">
+      <summary>Update automatically<span id="sync-said"></span></summary>
       <div id="simplefin-panel"></div>
       <div class="note" id="sync-help">
         This app never asks for your bank password. SimpleFIN, a paid service
@@ -300,15 +313,22 @@
         <a href="https://beta-bridge.simplefin.org/" target="_blank" rel="noopener noreferrer">Get a setup code from SimpleFIN</a>,
         then paste it above.
       </div>
+      </details>
 
-      <h3 style="margin:22px 0 8px;font-size:14px">Separate books</h3>
-      <div id="profiles-panel"></div>
+      <details class="sect" id="sect-books" data-key="sect-books">
+        <summary>Separate books</summary>
+        <div id="profiles-panel"></div>
+      </details>
 
-      <h3 style="margin:22px 0 8px;font-size:14px">Passphrase and sharing</h3>
-      <div id="household-panel"></div>
+      <details class="sect" id="sect-passphrase" data-key="sect-passphrase">
+        <summary>Passphrase and sharing</summary>
+        <div id="household-panel"></div>
+      </details>
 
-      <h3 style="margin:22px 0 8px;font-size:14px" id="currency-head">Other currencies</h3>
-      <div id="currency-panel"></div>
+      <details class="sect" id="currency-head" data-key="sect-currency">
+        <summary>Other currencies<span id="currency-said"></span></summary>
+        <div id="currency-panel"></div>
+      </details>
     </div>
     <div class="dialog-foot">
       <button class="btn" id="export-csv" title="Every transaction, as a file any spreadsheet opens">Save as a spreadsheet</button>

@@ -411,6 +411,10 @@ export function renderSync() {
   const sf = data.simplefin || { connected: false };
   const panel = $('#simplefin-panel');
   const help = $('#sync-help');
+  // Said on the closed line, so a bank that stopped updating isn't hidden in it.
+  const broken = sf.errors?.length || sf.connections?.some((c) => c.healthy === false);
+  $('#sync-said').textContent = !sf.connected ? 'optional' : broken ? 'needs a look' : 'on';
+  if (broken) $('#sect-sync').open = true;
 
   if (!sf.connected) {
     help.hidden = false;

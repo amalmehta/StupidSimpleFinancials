@@ -148,8 +148,9 @@ All of it is in `styles.css`:
 
 - **Layout.** From 920px up, a 232px sidebar holds the name, Search, the
   sections and, quieter, Accounts & data, Settings and the theme. Between a
-  phone and that it is a top bar with the rest behind ⋯; on a phone the
-  sections go along the bottom. The highlight under the open section is one
+  phone and that it is a top bar with the rest behind ⋯; on a phone
+  four sections and More go along the bottom, and More opens that same menu
+  with the other sections at its top. The highlight under the open section is one
   element (`.navpill`) that `app.js` measures from the button it sits under,
   so it slides in all three.
 - **A screen** opens with its name (`.page-head`, the only `h1` in view) and
@@ -427,7 +428,7 @@ User settings live in the state document (defaults in `analysis/report.js`).
 - Losing both the passphrase and the recovery key loses the data.
 
 ## 1.7 Build, test, deploy
-- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 523 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
+- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 525 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
 - Setting it up and using it: [INSTRUCTIONS.md](INSTRUCTIONS.md). What's in which file: [FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 - **Docker:** `node:24-alpine`, non-root `ssf` user, `/data` volume, `SSF_HOST=0.0.0.0`, healthcheck on `/api/health`. Recommended run: `-p 127.0.0.1:4173:4173`. No TLS or reverse-proxy setup.
 - **CI** (GitHub Actions, push and PR) has four jobs:

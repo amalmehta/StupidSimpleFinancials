@@ -75,6 +75,7 @@ export function ask({ title, text, choices, cancel = 'Cancel', field = null }) {
           answer = input.value;
         } else answer = value;
         dlg.close();
+        resolve(answer);
       };
       box.append(b);
       return b;
@@ -83,7 +84,9 @@ export function ask({ title, text, choices, cancel = 'Cancel', field = null }) {
     let last = null;
     for (const c of choices) last = add(c.label, c.danger ? 'danger' : c.primary ? 'primary' : '', c.value ?? true);
     if (input && !field.long) input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); last.click(); } };
-    dlg.onclose = () => resolve(answer);
+    // For Escape. The event comes a frame after closing, so one from the last
+    // question can arrive while this one is open: that isn't an answer to it.
+    dlg.onclose = () => { if (!dlg.open) resolve(answer); };
     dlg.showModal();
     // Focus lands on backing out, so Return or Space never deletes anything;
     // when something is to be typed, on the box.
@@ -254,6 +257,7 @@ export function renderView() {
   if (currentView === 'reports') renderReports();
 }
 
-for (const b of document.querySelectorAll('.btn.nav')) {
+// More is a tab that names no section: it opens the menu and leaves the page be.
+for (const b of document.querySelectorAll('.btn.nav[data-view]')) {
   b.onclick = () => setView(b.dataset.view);
 }

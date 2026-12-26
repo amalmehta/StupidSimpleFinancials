@@ -219,13 +219,11 @@ Bank lines that drop an apostrophe read properly ("TRADER JOE S" is Trader
 Joe's, "LOWE S" is Lowe's), and PG&E's "PGANDE WEB ONLINE", Duke Energy,
 Southern California Edison and other large utilities are Utilities.
 
-On a phone the top is one line: the name, a magnifying glass for Search, and
-**⋯** for the rest (light or dark, notifications, Accounts & data, Settings).
-The sections run along the bottom, each with a small picture and a word
-(Transactions is "Activity" there), all in sight and always in reach of a
-thumb, as in the other apps on the phone. The month so far keeps the
-full width, with safe-to-spend and the month-end estimate side by side under
-it, so the first screen reaches the first flag. In Ways to save the yearly figure and buttons go under the text. On a window too narrow for
+On a phone the top is one line: the name and a magnifying glass for Search.
+Overview, Budget, Bills and Activity (Transactions) run along the bottom, each
+with a small picture and a word, always in reach of a thumb. **More**, beside
+them, has the rest: Ways to save, Net worth, Investments, Reports, Accounts &
+data, Settings, notifications, and light or dark. In Ways to save the yearly figure and buttons go under the text. On a window too narrow for
 the name, the sections and the buttons in one row, the sections take a row
 of their own under them. A popup closes with a tap. Bills and subscriptions are a row each, "every
 month · next Jan 8" under the name and what it costs a month beside it. A fixed monthly charge gives its price there
@@ -237,8 +235,7 @@ the account and category, which wrap rather than being cut short, so the
 category, which is the control for changing it, is never hidden behind "…". Holdings are a row each too: the name, the shares and what was paid under it,
 and what it is worth and how far up or down beside it. Charts are drawn at the width they are shown at, so their
 labels stay readable on a phone instead of shrinking with the drawing; a
-twelve-month chart labels every third month there. Net worth sits above
-assets and debts, side by side.
+twelve-month chart labels every third month there.
 
 **Overview** — one figure for the month, what to act on, where it went and
 what's coming up. The figure is what's safe to spend a day, or what you've
@@ -329,7 +326,8 @@ form with a label over each box; pick **Spent** or **Received** and type the
 amount, no minus sign. The goals form is labelled the same way.
 A search or filter that finds nothing offers **Show everything**.
 
-**Net worth** — assets minus debts, including things with no feed: property, a
+**Net worth** — one figure, then what makes it up in a sentence ("You own
+$101,853 and owe $1,863."), including things with no feed: property, a
 pension, a car, a loan. Grouped, charted from a daily snapshot, with debt
 payoff projected from repayment actually observed rather than a promise.
 Months before the first snapshot are estimated, so imported history draws a
@@ -349,8 +347,8 @@ day are carried onto it, so it moves with what you spend and pay. A return or
 an overpayment that takes it below zero leaves the card "in credit: the card
 owes you", counted with what you have rather than as debt. Until it is, the totals at the
 top say so, naming everything left out, owned or owed: "net worth, without
-Citi Custom Cash and Fidelity ····5678", "assets, without Fidelity ····5678",
-and debts read "not known" rather than "$0". A Fidelity account known only
+Citi Custom Cash and Fidelity ····5678", then "Counted so far: $20,874 owned.
+What you owe on Citi Custom Cash isn't known yet." rather than "$0". A Fidelity account known only
 from its activity download points to the Positions download, which fills in
 its value and holdings, rather than asking for a typed figure. Debt payoff uses balance
 snapshots where there are some. For an imported card it uses the card's own
@@ -374,16 +372,12 @@ Positions with no cost basis are counted in the value and left out of the
 return, with the amount excluded stated, until you enter what you paid. Percentages carry one decimal
 throughout, so "-4.0%" lines up with "+29.0%".
 
-**Reports** — up to twelve months of cash flow, each month's bars with what it kept over them ("+$3,173"), starting at the first month
-with data rather than drawing empty months before it, with the share of income
-kept (averaged, and "most kept", over whole months only, since the month in
-progress has its paychecks and only part of its spending; money saved is
-what left an everyday account for savings or investments; a fund bought or a
-dividend reinvested inside a brokerage isn't counted again; the line above
-the chart says how much of what was kept went that way: "$20,504 kept over 7
-months · 46% of income on average · $3,500 of it moved to savings or
-investments"; on a wide screen each month also carries what it kept over its
-bars, and the legend mentions that only where it is drawn), this month against
+**Reports** — opens with the answer: "You kept $6,811 over 12 months, 11% of
+what came in." (the share is averaged over whole months only, since the month
+in progress has its paychecks and only part of its spending). Under it, up to
+twelve months of cash flow, starting at the first month with data rather than
+drawing empty months before it; press a month and it is read out under the
+chart. Then this month against
 the same month last year (compared through the same day; until that month is
 imported it names the month it needs, "December 2025", with a link to add a
 download that reaches back that far), spending by weekday,
@@ -397,15 +391,15 @@ spending recorded in 2027" and hidden 2026). It covers any year in the
 history, picked from a list,
 and says which months it rests on: "2026 so far", "2026 so far, from June,
 when your history starts", "2025", or "2024, November and December only" when
-the history starts partway through. Next to the totals it shows spending a
+the history starts partway through. Beside the total it shows spending a
 month, the figure to compare between a part year and a whole one; in the year
-still running it averages the whole months only ("$3,466 spent a month, 6
-whole months"), as cash flow does. Its spending is counted as cash flow
+still running it averages the whole months only, as cash flow does. Its spending is counted as cash flow
 counts it, so the two agree over the same months: a refund comes off what it
 came back to, and a return counts in its purchase's month (it had added
 purchases only, $45.20 more than the chart for one Amazon refund). What was
-kept says how much of it went into savings or investments ("$21,449 kept,
-$3,500 of it into savings or investments"). Its "biggest one-off" leaves out bills, subscriptions and
+kept says how much of it went into savings or investments ("you kept $21,449,
+$3,500 of it in savings or investments"). The five largest categories show,
+and the rest open from one line. Its "biggest one-off" leaves out bills, subscriptions and
 anywhere charged in three or more months of the whole history, so it names the
 television rather than the rent, even in a year the history only has two
 months of. A year with no one-off says so rather than naming the rent.
@@ -674,8 +668,8 @@ a month) and worth at least $120 a year:
 | Small online orders | Amazon, Shein, Temu and similar, $40 or less |
 | Any one merchant | a discretionary merchant visited eight or more times |
 
-Each is sized to a year, marked rising, steady or easing (the last 30 days
-against the 60 before), and priced as **trimming a third**, because "stop" is
+Each is one line that opens for the arithmetic. It is sized to a year, marked
+when it is rising (the last 30 days against the 60 before), and priced as **trimming a third**, because "stop" is
 advice nobody follows and "a bit less" isn't a number. Essentials are never
 called habits.
 

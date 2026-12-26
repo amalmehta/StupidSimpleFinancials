@@ -194,6 +194,7 @@ export function findHabits(txns, exclude = new Set(), asOf = today(), claimed = 
     push({
       key: `merchant:${merchant}`,
       label: say(merchant),
+      category: list[0].category,
       lever: 'Going this often is a habit more than a choice; skipping every third visit is all it takes.',
     }, list);
   }

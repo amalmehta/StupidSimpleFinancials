@@ -48,7 +48,7 @@ export function renderOnboarding() {
       </div>
     </div>`;
   $('#ob-import').onclick = () => { $('#open-data').click(); setTimeout(() => $('#dropzone')?.click(), 150); };
-  $('#ob-connect').onclick = () => { $('#open-data').click(); setTimeout(() => $('#setup-token')?.focus(), 150); };
+  $('#ob-connect').onclick = () => { $('#open-data').click(); $('#sect-sync').open = true; setTimeout(() => $('#setup-token')?.focus(), 150); };
   $('#ob-demo').onclick = async () => {
     try { apply(await api('/api/sample/open', {})); } catch (err) { toast('warn', 'Could not open the sample', err.message); }
   };
@@ -88,14 +88,15 @@ window.addEventListener('beforeunload', () => clearInterval(pollTimer));
 // On a phone the buttons beside Search fold into a menu (⋯). Choosing one, a
 // tap elsewhere or Escape closes it.
 {
-  const more = document.getElementById('more-actions');
+  // The ⋯ beside Search on a small window, the More tab on a phone: one menu.
+  const openers = [document.getElementById('more-actions'), document.getElementById('more-tab')];
   const menu = document.getElementById('topbar-more');
-  const show = (open) => { menu.classList.toggle('open', open); more.setAttribute('aria-expanded', String(open)); };
-  more.addEventListener('click', (e) => { e.stopPropagation(); show(!menu.classList.contains('open')); });
+  const show = (open) => { menu.classList.toggle('open', open); for (const b of openers) b.setAttribute('aria-expanded', String(open)); };
+  for (const b of openers) b.addEventListener('click', (e) => { e.stopPropagation(); show(!menu.classList.contains('open')); });
   menu.addEventListener('click', (e) => { if (e.target.closest('button')) show(false); });
   document.addEventListener('click', (e) => { if (!menu.contains(e.target)) show(false); });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && menu.classList.contains('open')) { show(false); more.focus(); }
+    if (e.key === 'Escape' && menu.classList.contains('open')) { show(false); openers.find((b) => b.offsetWidth)?.focus(); }
   });
 }
 
@@ -106,7 +107,12 @@ window.addEventListener('beforeunload', () => clearInterval(pollTimer));
   const nav = document.getElementById('viewnav');
   const pill = nav.querySelector('.navpill');
   const place = (slide) => {
-    const on = nav.querySelector('.btn.nav[aria-current="page"]');
+    // A section that isn't one of a phone's tabs is under More.
+    const more = nav.querySelector('#more-tab');
+    const open = nav.querySelector('.btn.nav[aria-current="page"]');
+    const under = !!open && !open.offsetWidth && !!more.offsetWidth;
+    more.classList.toggle('on', under);
+    const on = under ? more : open;
     pill.classList.toggle('still', !slide);
     pill.style.opacity = on && on.offsetWidth ? '1' : '0';
     if (!on) return;

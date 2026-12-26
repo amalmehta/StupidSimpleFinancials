@@ -430,7 +430,7 @@ dialog::backdrop { background: rgba(22, 20, 18, .38); backdrop-filter: blur(3px)
 
 /* The tab icons and short words, and the menu button, are for a phone. */
 .nav-ico { display: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.nav-short, #more-actions { display: none; }
+.nav-short, #more-actions, #more-tab, .menu-sections { display: none; }
 .topbar-more { display: contents; }
 
 /* Between a phone and the sidebar: the name, Search and the same menu, with
@@ -444,7 +444,8 @@ dialog::backdrop { background: rgba(22, 20, 18, .38); backdrop-filter: blur(3px)
     box-shadow: var(--shadow);
   }
   .topbar-more.open { display: flex; }
-  .topbar-more .btn { text-align: left; }
+  .topbar-more .btn { text-align: left; border-color: transparent; background: transparent; box-shadow: none; }
+  .topbar-more .btn:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
   .topbar-more select.btn { max-width: none; width: 100%; }
   .topbar-more #theme-toggle { font-size: 13px; padding: 7px 15px; }
 }
@@ -473,6 +474,13 @@ dialog::backdrop { background: rgba(22, 20, 18, .38); backdrop-filter: blur(3px)
     padding: 6px 0 4px; font-size: 10.5px; font-weight: 500; min-width: 0;
   }
   .topbar .viewnav .btn.nav[aria-current="page"] { color: var(--accent); font-weight: 600; }
+  /* Four sections and More. All eight fitted, with their words touching. */
+  .topbar .viewnav .btn.nav:is([data-view="save"], [data-view="networth"], [data-view="investments"], [data-view="reports"]), .topbar #more-actions { display: none; }
+  .topbar .viewnav .btn.nav { font-size: 11.5px; }
+  .topbar .viewnav #more-tab { display: flex; }
+  .topbar .viewnav #more-tab.on { color: var(--accent); font-weight: 600; }
+  .topbar-more { position: fixed; top: auto; bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .menu-sections { display: flex; flex-direction: column; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
   .nav-ico { display: block; width: 22px; height: 22px; }
   .nav-long { display: none; }
   .nav-short { display: inline; }
@@ -716,7 +724,6 @@ dialog::backdrop { background: rgba(22, 20, 18, .38); backdrop-filter: blur(3px)
 .watch-chip[aria-pressed="true"] { background: var(--info-bg); color: var(--accent); border-color: transparent; }
 .watch-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .trend-up { color: var(--warn); }
-.trend-down { color: var(--ok); }
 /* A list's sum: set apart by a rule, not by a heavier card. */
 .row.total-row { border-top: 1px solid var(--text); font-weight: 600; }
 .row.total-row .meta { font-weight: 400; }
@@ -992,9 +999,6 @@ a.bill-row:hover { background: color-mix(in srgb, var(--text) 4%, transparent); 
 @media (max-width: 560px) { .pal-item .label { white-space: normal; } .pal-item:not(.pal-shop) .kind { white-space: normal; text-align: right; max-width: 50%; } }
 .pal-item .kind .part { white-space: nowrap; }
 /* Cash flow: what each month kept, over its bars; red when more went out. */
-.chart .fig.kept { font-size: 11px; font-weight: 600; }
-.chart .fig.kept.up { fill: var(--ok); }
-.chart .fig.kept.down { fill: var(--crit); }
 /* A list of bars with an amount beside each: the amount column is one width,
    so every bar ends at the same place. It ended wherever "$16,800" or "$948"
    left room, in Where it went, By day of the week and Year in review. */
@@ -1125,10 +1129,29 @@ a.bill-row:hover { background: color-mix(in srgb, var(--text) 4%, transparent); 
 .bloat-more .bloat-reason { margin-top: 0; font-size: 14px; }
 .bloat-more .bloat-actions { justify-content: flex-start; margin-top: 14px; }
 .bill-side .per { font-size: 12px; color: var(--muted); }
+.bloat-sub { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+/* Net worth: the one figure, then what makes it up. */
+.nw-head:has(> .nw-said) { display: block; }
+.nw-head:has(> .nw-said) .n { font-size: 32px; }
+.nw-said { margin: 8px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+/* Accounts & data: what is set once, a line each. */
+.sect { border-top: 1px solid var(--line); }
+.sect[hidden] { display: none; }
+.sect > summary { display: flex; align-items: center; gap: 10px; padding: 14px 0; cursor: pointer; list-style: none; font-size: 14px; font-weight: 600; border-radius: 8px; }
+.sect > summary::-webkit-details-marker { display: none; }
+.sect > summary > span { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--muted); }
+.sect > summary::after { content: ""; flex: none; width: 6px; height: 6px; margin: -3px 3px 0 auto; border-right: 1.6px solid var(--faint); border-bottom: 1.6px solid var(--faint); transform: rotate(45deg); transition: transform .2s var(--ease); }
+.sect > summary:has(> span)::after { margin-left: 0; }
+.sect[open] > summary::after { transform: rotate(225deg); margin-top: 3px; }
+.sect[open] { padding-bottom: 16px; }
+.sect.small { border-top: 0; }
+.sect.small > summary { padding: 4px 0 12px; font-size: 13px; font-weight: 500; color: var(--muted); }
+#import-history + .sect { margin-top: 18px; }
 @media (max-width: 560px) {
   .stat { padding: 18px 16px; }
   .stat .value { font-size: 34px; }
   .bloat-more { padding-left: 0; }
   /* Under the figure, so a name has the width. */
-  .bill-side .per, .bloat.fold > summary .bloat-amount span { display: block; text-align: right; }
+  .bill-side .per, .bloat.fold > summary .bloat-amount span { display: block; }
+  .bill-side, .bloat.fold > summary .bloat-amount { text-align: right; }
 }

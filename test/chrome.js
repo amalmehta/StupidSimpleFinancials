@@ -87,7 +87,8 @@ export async function run(body) {
 }
 
 /** Wait until the expression is truthy in the page. */
-export async function until(expr, what, ms = 15000) {
+// Long, for a busy computer: it returns the moment the thing is there.
+export async function until(expr, what, ms = 40000) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (await run(`return !!(${expr});`)) return;

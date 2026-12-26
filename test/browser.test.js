@@ -62,7 +62,7 @@ test('search: the button opens it, an account name finds the account, Return ope
   assert.ok(shown > 0, 'rows are listed');
 });
 
-test('on a desktop the bills line up, cash flow says what each month kept, and Year in review bars end together', { skip }, async () => {
+test('on a desktop the bills line up, Reports opens with what was kept, and Year in review bars end together', { skip }, async () => {
   await goto('bills');
   await until(`$$('#subs .bill-row').length`, 'the bills');
   const edges = await run(`return $$('#subs .bill-row').map((r) => [r.querySelector('.bill-main').getBoundingClientRect().left, r.querySelector('.bill-side .amt').getBoundingClientRect().right].map(Math.round).join(','));`);
@@ -75,9 +75,10 @@ test('on a desktop the bills line up, cash flow says what each month kept, and Y
   await run(`$('#bshowall').click();`);
   await until(`$('#bq').value === '' && !$('#bshowall') && $$('.txrow').length > 1`, 'the whole list again');
   await goto('reports');
-  await until(`$$('#cf-body .fig.kept').length && $$('.year-cats .bar-track').length`, 'the cash flow figures and the year bars');
-  assert.match(await run(`return $('#cf-body .fig.kept').textContent;`), /^[+−]\$[\d,]+$/);
-  const ends = await run(`return $$('.year-cats .bar-track').map((t) => Math.round(t.getBoundingClientRect().right));`);
+  await until(`$$('#cf-body .mark').length && $$('.year-cats .bar-track').length`, 'the cash flow months and the year bars');
+  assert.match(await run(`return $('#rep-note').textContent;`), /^You (kept \$[\d,]+ over \d+ months?(, \d+% of what came in)?|spent \$[\d,]+ more than came in over \d+ months?)\.$/);
+  assert.equal(await run(`return $$('#cf-body .fig').length;`), 0, 'no figure over every bar');
+  const ends = await run(`return $$('.year-cats .bar-track').filter((t) => t.checkVisibility()).map((t) => Math.round(t.getBoundingClientRect().right));`);
   assert.equal(new Set(ends).size, 1, `every year bar ends at the same place: ${ends.join(',')}`);
 });
 
@@ -236,6 +237,9 @@ test('the charts carry their figures, and a tap on a bar or point reads it out u
   assert.match(await run(`return $('#nw-chart .chart-read').textContent;`), /^[A-Z][a-z]+ \d{4}: -?\$[\d,]+/);
   const ends = await run(`return $$('#nw-chart .fig').map((t) => t.getAttribute('text-anchor'));`);
   assert.ok(ends.includes('start') && ends.includes('end'), 'the line is labelled where it starts and where it is now');
+  // One figure, then what makes it up, in words.
+  assert.equal(await run(`return $$('#nw-body .nw-stat').length;`), 1);
+  assert.match(await run(`return $('.nw-said').textContent;`), /^(You own \$[\d,]+ and owe (\$[\d,]+|nothing)\.|Counted so far: \$[\d,]+ owned( and \$[\d,]+ owed)?\.( What you owe on .+ isn't known yet\.)?)$/);
 });
 
 test('net worth says which way a missing balance would move it, and each one is typed in where it is listed', { skip }, async () => {
@@ -302,7 +306,7 @@ test('a wide window has the sections down the side, a narrower one across the to
     await until(`getComputedStyle($('header.topbar')).position === 'fixed'`, 'the sidebar');
     await run('await wait(500);');
     const side = await run(`const at = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
-      return { search: at($('#open-search')), tabs: $$('#viewnav .btn.nav:not([hidden])').map(at), settings: at($('#open-settings')), pill: at($('.navpill')), on: at($('.btn.nav[aria-current="page"]')), main: at($('main')) };`);
+      return { search: at($('#open-search')), tabs: $$('#viewnav .btn.nav').filter((b) => b.offsetWidth).map(at), settings: at($('#open-settings')), pill: at($('.navpill')), on: at($('.btn.nav[aria-current="page"]')), main: at($('main')) };`);
     assert.ok(side.tabs.every((t) => t.right <= side.main.left && t.left === side.tabs[0].left), 'the sections stand in one column, clear of the page');
     assert.ok(side.tabs.every((t, i) => !i || t.top >= side.tabs[i - 1].bottom), 'one under another');
     assert.ok(side.search.bottom < side.tabs[0].top && side.settings.top > side.tabs.at(-1).bottom, 'Search over them, Settings under them');
@@ -360,24 +364,33 @@ test('at phone width no screen is wider than the phone, and the sections are alo
       const over = await run(`return document.documentElement.scrollWidth - innerWidth;`);
       assert.ok(over <= 0, `${view} is ${over}px wider than the screen`);
     }
-    // One line at the top, every section along the bottom, the rest behind ⋯.
+    // One line at the top, four sections along the bottom, the rest behind More.
     const bar = await run(`return $('header.topbar').offsetHeight;`);
     assert.ok(bar <= 72, `the top bar is ${bar}px tall`);
-    const tabs = await run(`return $$('#viewnav .btn.nav:not([hidden])').map((b) => { const r = b.getBoundingClientRect(); return { word: b.innerText.trim(), left: r.left, right: r.right, bottom: r.bottom }; });`);
-    assert.ok(tabs.length >= 6);
+    const tabs = await run(`return $$('#viewnav .btn.nav').filter((b) => b.offsetWidth).map((b) => { const r = b.getBoundingClientRect(); return { word: b.innerText.trim(), left: r.left, right: r.right, bottom: r.bottom }; });`);
+    assert.deepEqual(tabs.map((t) => t.word), ['Overview', 'Budget', 'Bills', 'Activity', 'More']);
     for (const t of tabs) {
       assert.ok(t.left >= 0 && t.right <= 375 && t.bottom <= 812 && t.bottom > 760, `${t.word} is at ${t.left}–${t.right}, bottom ${t.bottom}`);
       assert.ok(t.word, 'every tab has a word');
     }
     assert.equal(await run(`return $('#open-settings').offsetParent === null;`), true, 'Settings is in the menu');
-    await run(`$('#more-actions').click();`);
+    // The last screen opened was Reports, which is under More.
+    assert.equal(await run(`return $('#more-tab').classList.contains('on') && getComputedStyle($('.navpill')).opacity === '1';`), true, 'More is lit for a section inside it');
+    await run(`$('#more-tab').click();`);
     await until(`$('#open-settings').offsetParent !== null`, 'the menu');
+    assert.equal(await run(`return $$('main .view').filter((v) => !v.hidden).map((v) => v.id).join();`), 'view-reports', 'the page stays where it was');
+    const menu = await run(`const r = $('#topbar-more').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, right: r.right, tabs: $('#viewnav').getBoundingClientRect().top };`);
+    assert.ok(menu.top > 0 && menu.right <= 375 && menu.bottom <= menu.tabs, `the menu is on screen, over the tabs: ${JSON.stringify(menu)}`);
+    await run(`$('.menu-sections [data-go-view="save"]').click();`);
+    await until(`!$('#view-save').hidden && $('#open-settings').offsetParent === null`, 'Ways to save, and the menu closed');
+    await run(`$('#more-tab').click();`);
+    await until(`$('#open-settings').offsetParent !== null`, 'the menu again');
     await run(`$('#open-settings').click();`);
     await until(`$$('dialog').some((d) => d.open)`, 'Settings');
     await run(`for (const d of $$('dialog')) if (d.open) d.close();`);
     assert.equal(await run(`return $('#open-settings').offsetParent === null;`), true, 'the menu closed');
     // Accounts & data: whole names, the balance and buttons under them.
-    await run(`$('#more-actions').click(); $('#open-data').click();`);
+    await run(`$('#more-tab').click(); $('#open-data').click();`);
     await until(`$('#data-dialog').open && $$('#accounts-list .row .name').length && $('#accounts-list .row .name').clientWidth > 0`, 'the accounts, on screen');
     const squeezed = await run(`return $$('#accounts-list .row .name').filter((n) => n.scrollWidth > n.clientWidth + 1 || n.clientWidth < n.closest('.row').clientWidth * 0.9).map((n) => n.textContent);`);
     assert.deepEqual(squeezed, [], 'each account name has the width of the row');
@@ -542,12 +555,6 @@ test('the sample data: three alerts, a line each that opens, ways to save on a s
     assert.equal(cramped, 0, 'every alert\'s text takes the width of its card on a phone');
     const overlap = await run(`return $$('#flags-body > .flag').filter((f) => { const b = f.querySelector('[data-dismiss]').getBoundingClientRect(); const t = f.querySelector('.flag-title'); const r = document.createRange(); r.selectNodeContents(t); return [...r.getClientRects()].some((l) => l.right > b.left && l.left < b.right && l.bottom > b.top && l.top < b.bottom); }).length;`);
     assert.equal(overlap, 0, 'no alert title runs under Dismiss');
-    // Cash flow: the legend speaks of the figure over each month only where
-    // one is drawn, and on a phone there is no room for them.
-    await goto('reports');
-    await until(`$('#cf-body .legend')`, 'the cash flow legend');
-    const cf = await run(`return { figs: $$('#cf-body .fig.kept').length, legend: $('#cf-body .legend').textContent };`);
-    assert.equal(cf.figs > 0, /what was kept/.test(cf.legend), `the legend matches the chart: ${JSON.stringify(cf)}`);
     // Net worth: the first figure sits on the side the line leaves from,
     // and no figure touches the month names.
     await goto('networth');

@@ -21,17 +21,20 @@ export async function renderReports() {
     $('#cf-note').textContent = 'nothing imported yet';
     $('#cf-body').innerHTML = '<div class="empty">Income and spending by month appear here once there is something imported.</div>';
   } else {
-  // Said over the months there are, and "kept", which is what income less
-  // spending is. How much of it went to savings is in Year in review.
-  $('#cf-note').textContent = `${money(cf.totals.net)} kept over ${cf.months} month${cf.months === 1 ? '' : 's'}${cf.totals.averageSavingsRate != null
-    ? ` · ${cf.totals.averageSavingsRate}% of what came in` : ''}`;
+  // The answer, at the top of the page: over the months there are, and "kept",
+  // which is what income less spending is.
+  const over = `over ${cf.months} month${cf.months === 1 ? '' : 's'}`;
+  $('#cf-note').textContent = '';
+  $('#rep-note').textContent = cf.totals.net >= 0
+    ? `You kept ${money(cf.totals.net)} ${over}${cf.totals.averageSavingsRate != null ? `, ${cf.totals.averageSavingsRate}% of what came in` : ''}.`
+    : `You spent ${money(-cf.totals.net)} more than came in ${over}.`;
   const peak = Math.max(...cf.series.flatMap((m) => [m.income, m.spend]), 1);
   const W = chartWidth($('#cf-body')), H = 180, pad = 26;
   const slot = (W - pad * 2) / cf.series.length;
   const every = labelEvery(cf.series.length, W - pad * 2);
   const last = cf.series.length - 1;
-  // The figure over each month needs room; on a phone there is none, and the
-  // legend no longer speaks of figures that aren't drawn.
+  // No figure over each month: twelve of them, in red and green, were most of
+  // what the page said. The month under the pointer is read out below.
   $('#cf-body').innerHTML = `
     <svg viewBox="0 0 ${W} ${H}" class="chart" style="height:180px" role="group" aria-label="Income and spending by month">
       ${cf.series.map((m, i) => {
@@ -46,7 +49,6 @@ export async function renderReports() {
           <rect x="${cx - bw - 1}" y="${H - pad - ih}" width="${bw}" height="${Math.max(0, ih)}" rx="2" fill="var(--ok)" opacity=".85"/>
           <rect x="${cx + 1}" y="${H - pad - sh}" width="${bw}" height="${Math.max(0, sh)}" rx="2" fill="var(--discretionary)" opacity=".85"/>
           ${(last - i) % every === 0 ? `<text x="${cx}" y="${H - 8}" font-size="11" fill="var(--muted)" text-anchor="middle">${esc(m.label)}</text>` : ''}
-          ${(last - i) % every === 0 && slot >= 48 ? `<text class="fig kept ${net >= 0 ? 'up' : 'down'}" x="${cx}" y="${H - pad - Math.max(ih, sh) - 6}" text-anchor="middle">${net >= 0 ? '+' : '−'}${money(Math.abs(net))}</text>` : ''}
         </g>`;
       }).join('')}
     </svg>
@@ -54,8 +56,6 @@ export async function renderReports() {
     <div class="legend">
       <span><i style="background:var(--ok)"></i>Income</span>
       <span><i style="background:var(--discretionary)"></i>Spending</span>
-      ${slot >= 48 ? '<span style="color:var(--faint)">over each month, what was kept</span>' : ''}
-      ${cf.totals.bestMonth && cf.months > 1 ? `<span style="color:var(--faint)">most kept: ${esc(cf.totals.bestMonth.label)}, ${money(cf.totals.bestMonth.net)}</span>` : ''}
     </div>`;
   wireReadout($('#cf-body'));
   }
@@ -72,7 +72,7 @@ export async function renderReports() {
     $('#cmp-body').innerHTML = `
       <div class="big-line"><span class="n">${money(Math.abs(cmp.now.spend - cmp.then.spend))}</span> ${cmp.now.spend >= cmp.then.spend ? 'more' : 'less'} than ${esc(cmp.then.label)}</div>
       <p class="lead">${money(cmp.now.spend)} spent, against ${money(cmp.then.spend)} then. What changed most:</p>
-      <div class="rows">${cmp.categories.slice(0, 6).map((c) => `
+      <div class="rows">${cmp.categories.slice(0, 4).map((c) => `
         <div class="row with-ico">
           ${catIcon(c.category)}
           <div class="name">${esc(c.category)}</div>
@@ -108,7 +108,7 @@ export async function renderReports() {
       <div style="min-width:0"><div class="name">${esc(nameOf(m.merchant))}</div><div class="meta">${m.count === 1 ? 'once' : `${m.count} times, about ${money(m.average)} each`}</div></div>
       <div class="amt">${money(m.total)}</div>
     </a>`;
-    const SHOWN = 6;
+    const SHOWN = 5;
     const later = merch.merchants.length > SHOWN + 1 ? merch.merchants.slice(SHOWN) : [];
     $('#merch-body').innerHTML = `<div class="rows">${merch.merchants.slice(0, merch.merchants.length - later.length).map(shop).join('')}</div>${later.length
       ? `<details class="flag-more quiet" data-key="more-places"><summary>${later.length} more places</summary><div class="rows">${later.map(shop).join('')}</div></details>` : ''}`;
@@ -133,6 +133,21 @@ export function yearCoverage(year) {
     : `${year.year}, ${name(c.from)} ${c.months === 2 ? 'and' : 'to'} ${name(c.to)} only`;
 }
 
+/** Where the year went: the five largest, and the rest behind a line. */
+function yearCats(list) {
+  const row = (c) => `
+        <div class="row with-ico">
+          ${catIcon(c.category)}
+          <div style="min-width:0"><div class="name">${esc(c.category)} <span class="share">${c.share}%</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${c.share}%"></div></div></div>
+          <div class="amt">${money(c.amount)}</div>
+        </div>`;
+  const later = list.length > 6 ? list.slice(5) : [];
+  const rows = (some) => `<div class="rows bar-rows year-cats">${some.map(row).join('')}</div>`;
+  return rows(list.slice(0, list.length - later.length)) + (later.length
+    ? `<details class="flag-more quiet" data-key="year-more"><summary>${later.length} more</summary>${rows(later)}</details>` : '');
+}
+
 export function paintYear(year) {
   const years = year.years || [];
   // A picker once there is more than one year to look back on.
@@ -146,24 +161,13 @@ export function paintYear(year) {
     const c = year.coverage || {};
     $('#year-note').innerHTML = `${esc(yearCoverage(year))} ${pick}`;
     $('#year-body').innerHTML = `
-      <div class="nw-head">
-        <div class="nw-stat"><div class="n">${money(year.total)}</div><div class="k">spent</div></div>
-        <div class="nw-stat"><div class="n">${money(year.income)}</div><div class="k">earned</div></div>
-        <div class="nw-stat ${year.saved >= 0 ? 'asset' : 'debt'}"><div class="n">${money(year.saved)}</div><div class="k">${year.saved >= 0 ? `kept${year.intoSavings > 0 ? `, ${money(Math.min(year.intoSavings, year.saved))} of it into savings or investments` : ''}` : 'short'}</div></div>
-        <div class="nw-stat"><div class="n">${money(year.perMonth)}</div><div class="k">spent a month${year.perMonthMonths < (c.months || 0) ? `, ${year.perMonthMonths} whole month${year.perMonthMonths === 1 ? '' : 's'}` : ''}</div></div>
-      </div>
+      <div class="big-line"><span class="n">${money(year.total)}</span> spent${year.perMonthMonths > 1 ? `, about ${money(year.perMonth)} a month` : ''}</div>
       <p class="lead">
-        ${year.transactions.toLocaleString()} purchases across ${c.months || 0} month${c.months === 1 ? '' : 's'}${c.whole || c.current ? '' : ', since the history doesn\'t cover the whole year; the monthly figure is the one to compare'}.
-        Busiest month was ${esc(year.busiestMonth?.label || '—')} at ${money(year.busiestMonth?.amount || 0)}.
-        ${year.biggestPurchase.oneOff ? `The biggest one-off, leaving out regular bills, was ${esc(nameOf(year.biggestPurchase.description))} at ${money(year.biggestPurchase.amount)} on ${esc(dt(year.biggestPurchase.date))}.` : 'Nothing stood out as a one-off: every purchase was from somewhere you go regularly.'}
+        ${year.income > 0 ? `${money(year.income)} came in, and ${year.saved >= 0
+          ? `you kept ${money(year.saved)}${year.intoSavings > 0 ? `, ${money(Math.min(year.intoSavings, year.saved))} of it in savings or investments` : ''}`
+          : `you spent ${money(-year.saved)} more than that`}. ` : ''}${c.whole || c.current ? '' : 'The history doesn\'t cover the whole year, so the monthly figure is the one to compare. '}${c.months > 1 && year.busiestMonth ? `The most in one month was ${money(year.busiestMonth.amount)}, in ${esc(year.busiestMonth.label.replace(` ${year.year}`, ''))}. ` : ''}${year.biggestPurchase.oneOff ? `The biggest one-off was ${esc(nameOf(year.biggestPurchase.description))}, ${money(year.biggestPurchase.amount)} on ${esc(dt(year.biggestPurchase.date))}.` : ''}
       </p>
-      <div class="rows bar-rows year-cats">${year.topCategories.map((c) => `
-        <div class="row with-ico">
-          ${catIcon(c.category)}
-          <div style="min-width:0"><div class="name">${esc(c.category)} <span class="share">${c.share}%</span></div>
-            <div class="bar-track"><div class="bar-fill" style="width:${c.share}%"></div></div></div>
-          <div class="amt">${money(c.amount)}</div>
-        </div>`).join('')}</div>`;
+      ${yearCats(year.topCategories)}`;
   }
   const yp = $('#year-pick');
   if (yp) yp.onchange = async () => {
@@ -183,7 +187,7 @@ export let portfolio = null;
 export function updateInvestNav() {
   const has = (data?.accounts || []).some((a) => a.holdings?.length);
   const btn = $('#nav-investments');
-  if (btn) btn.hidden = !has;
+  if (btn) btn.hidden = $('#menu-investments').hidden = !has;
   // Deliberately no redirect away from the view when `has` is false: a refresh
   // that lands before holdings are known would yank the page out from under
   // someone reading it. The view has an empty state for exactly this.
@@ -549,6 +553,8 @@ export async function renderCurrency() {
   // All in one currency, there is nothing here to do: the section said so
   // at length to everyone. It shows once something needs converting.
   $('#currency-head').hidden = panel.hidden = !c.coverage.length;
+  $('#currency-said').textContent = missing.length ? 'needs a rate' : '';
+  if (missing.length) $('#currency-head').open = true;
   panel.innerHTML = `
     ${c.coverage.length ? `
       <div class="rows">${c.coverage.map((x) => `

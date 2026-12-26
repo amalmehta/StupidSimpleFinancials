@@ -6,6 +6,14 @@ import { ADD_FIRST } from './render.js';
 import { ask, toast, typedAmount } from './notifications.js';
 
 // -------------------------------------------------------------- net worth
+/** The two sides of the figure, in a sentence: what is owned, and what is owed. */
+function ownOwe(nw, uncounted, partial) {
+  const owed = nw.debts ? money(nw.debts) : '';
+  if (!partial) return `You own ${money(nw.assets)} and owe ${owed || 'nothing'}.`;
+  const unknown = uncounted.length ? ` What you owe on ${esc(uncounted.length === 1 ? uncounted[0] : `${uncounted.length} accounts`)} isn't known yet.` : '';
+  return `Counted so far: ${money(nw.assets)} owned${owed ? ` and ${owed} owed` : ''}.${unknown}`;
+}
+
 export function renderNetWorth() {
   const nw = data.netWorth;
   $('#nw-note').textContent = nw.change
@@ -14,7 +22,6 @@ export function renderNetWorth() {
 
   // A card with no balance is not a card with nothing owed on it.
   const uncounted = nw.uncountedDebts || [];
-  const without = uncounted.length === 1 ? uncounted[0] : `${uncounted.length} accounts`;
   // The headline names everything it leaves out, owned or owed.
   const leftOut = [...uncounted, ...(nw.uncountedAssets || [])];
   const allWithout = leftOut.length <= 2 ? leftOut.join(' and ') : `${leftOut.length} accounts`;
@@ -44,15 +51,13 @@ export function renderNetWorth() {
           </form>` : '<span class="meta">unknown</span>'}
         </div>`).join('')}
     </div>` : '';
-  const assetsOut = nw.uncountedAssets || [];
   // With no account at all, "$0 net worth · $0 assets · $0 debts" read as a
   // verdict on a person the app knows nothing about.
   const none = !nw.groups.length && !nw.unknown.length;
   $('#nw-body').innerHTML = none ? `<div class="empty"><strong>Nothing to add up yet</strong>${ADD_FIRST} and its balance shows here, or add something by hand below: a house, a pension, a loan.</div>` : `
     <div class="nw-head">
       <div class="nw-stat"><div class="n">${bound ? `<span class="bound">${bound}</span>` : ''}${money(nw.net)}</div><div class="k">net worth${leftOut.length ? `, without ${esc(allWithout)}` : ''}</div></div>
-      <div class="nw-stat asset"><div class="n">${money(nw.assets)}</div><div class="k">assets${assetsOut.length ? `, without ${esc(assetsOut.length === 1 ? assetsOut[0] : `${assetsOut.length} accounts`)}` : ''}</div></div>
-      <div class="nw-stat debt">${uncounted.length && !nw.debts ? '<div class="n unknown">not known</div>' : `<div class="n">${money(nw.debts)}</div>`}<div class="k">${!uncounted.length ? 'debts' : nw.debts ? `debts, without ${esc(without)}` : `owed on ${esc(without)}`}</div></div>
+      <p class="nw-said">${ownOwe(nw, uncounted, leftOut.length)}</p>
     </div>
     ${checklist}
     <div id="nw-chart">${netWorthChart(nw.history, chartWidth($('#nw-body')))}</div>
@@ -66,7 +71,7 @@ export function renderNetWorth() {
                 <div class="meta">${esc(a.kindLabel || a.kind)}${a.manual ? ' · tracked by hand' : ''}${a.inCredit ? ' · in credit: the card owes you' : ''}${a.byHand
                   ? ` · <span class="${a.stale ? 'stale-figure' : ''}">${a.typed ? `${money(a.typed.amount)} you entered on ${esc(dt(a.typed.on))}, with ${a.typed.rows} transaction${a.typed.rows === 1 ? '' : 's'} since` : `you entered it ${esc(ageText(a.ageDays))}`}</span> · <button class="linkish" data-set-balance="${esc(a.id)}" data-liability="${a.liability ? 1 : ''}" data-name="${esc(a.name)}">change</button>`
                   : a.updatedAt ? ` · ${a.stale ? `<span class="stale-figure" title="A figure typed in by hand; update it below if it has moved">set ${esc(ageText(a.ageDays))}</span>` : esc(dt(a.updatedAt))}` : ''}</div></div>
-              <div class="amt" style="color:${a.signed < 0 ? 'var(--crit)' : 'inherit'}">${money(a.signed)}</div>
+              <div class="amt">${money(a.signed)}</div>
             </div>`).join('')}
         </div>
       </div>`).join('')}

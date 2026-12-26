@@ -144,7 +144,7 @@ export function renderSampleBanner() {
   if (!data.sample) { el.hidden = true; return; }
   el.hidden = false;
   el.innerHTML = `
-    <p><strong>You're looking at sample data.</strong> It's all made up, to show what the app does. Your own books are untouched.</p>
+    <p><strong>You're looking at sample data.</strong> Your own books are untouched.</p>
     <button class="btn primary" id="sample-close">Back to my own</button>`;
   $('#sample-close').onclick = async () => {
     try { apply(await api('/api/sample/close', {})); } catch (err) { toast('warn', 'Could not switch back', err.message); }

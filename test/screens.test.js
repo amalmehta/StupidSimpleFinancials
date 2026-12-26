@@ -295,6 +295,18 @@ test('a statement typed in: a match says so, and a difference says where to look
   await run(`$('#data-dialog').close();`);
 });
 
+test('Accounts & data shows accounts and adding a file; the rest is a line each, and Search opens the one asked for', { skip }, async () => {
+  await click('#open-data');
+  await until(`$('#profiles-panel').children.length && $('#household-panel').children.length`, 'the panels');
+  const lines = await run(`return $$('#data-dialog details.sect:not([hidden])').map((d) => ({ says: d.querySelector('summary').textContent.trim(), open: d.open }));`);
+  assert.deepEqual(lines.map((l) => l.says), ['Money in and out look swapped?', 'Update automaticallyoptional', 'Separate books', 'Passphrase and sharing']);
+  assert.ok(lines.every((l) => !l.open), 'closed until asked for');
+  await run(`$('#data-dialog').close();`);
+  await run(`const { PALETTE_ACTIONS } = await import('/js/palette.js'); PALETTE_ACTIONS.find((a) => /Passphrase/.test(a.label)).run();`);
+  await until(`$('#data-dialog').open && $('#sect-passphrase').open`, 'the passphrase section, open');
+  await run(`for (const d of $$('#data-dialog details.sect')) d.open = false; $('#data-dialog').close();`);
+});
+
 test('what can\'t be undone asks first, and Return backs out', { skip }, async () => {
   const n = (await dashboard()).transactionCount;
   await click('#open-data');
@@ -310,6 +322,19 @@ test('what can\'t be undone asks first, and Return backs out', { skip }, async (
   }
   assert.equal((await dashboard()).transactionCount, n);
   await run(`$('#data-dialog').close();`);
+});
+
+test('a question asked again straight after backing out gets its own answer', { skip }, async () => {
+  // The browser says a dialog closed a frame later. That word, from the first
+  // question, used to answer the second one with Cancel.
+  const got = await run(`const { ask } = await import('/js/notifications.js');
+    const q = () => ask({ title: 'Sure?', choices: [{ label: 'Yes', danger: true }] });
+    const first = q(); $('#ask-choices .btn').click();
+    const second = q(); await wait(400);
+    const open = $('#ask-dialog').open; $('#ask-choices .danger').click();
+    const late = (p) => Promise.race([p, wait(2000).then(() => 'no answer')]);
+    return { first: await late(first), open, second: await late(second) };`);
+  assert.deepEqual(got, { first: null, open: true, second: true });
 });
 
 test('a full backup dropped on the page asks before it replaces anything, and Undo puts things back', { skip }, async () => {

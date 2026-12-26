@@ -116,7 +116,7 @@ never rewritten and nothing is lost. There is no path back the other way.
 
 ### Get your money in
 
-Two ways, from **Accounts & data** in the sidebar (on a phone or a small window, behind the **⋯** button):
+Two ways, from **Accounts & data** in the sidebar (under **More** on a phone, behind the **⋯** button on a small window):
 
 ![Accounts & data: Chase, Citi and Fidelity with their transactions, the place to drop a bank download, and Save as a spreadsheet, Save a full backup and Start over](images/accounts-data.png)
 
@@ -125,8 +125,8 @@ export from your bank and drop it anywhere on the window (the whole window
 says *Drop it to add it to your accounts*), or click the drop zone to choose
 it. A file dropped while the app is locked is added once you unlock.
 The parser works out the format and the sign convention and tells you which it
-inferred, so you can correct it with the **In the file, does spending have a
-minus sign?** dropdown if it guessed wrong. Exports from Mint, YNAB, Monarch and Copilot keep
+inferred, so you can correct it if it guessed wrong: undo the import, open
+**Money in and out look swapped?**, answer the question there, and add the file again. Exports from Mint, YNAB, Monarch and Copilot keep
 their categories, notes and tags. Fidelity and Citi have their own notes in
 [connecting accounts](CONNECTING-ACCOUNTS.md#fidelity-and-citi).
 
@@ -153,7 +153,7 @@ protocol cannot move money. See **SimpleFIN syncing** in
 
 ### Tell it what you earn
 
-Press **Settings** in the sidebar, or behind **⋯** on a phone or a small window. Each box you leave empty shows, in grey,
+Press **Settings** in the sidebar, under **More** on a phone, or behind **⋯** on a small window. Each box you leave empty shows, in grey,
 the figure the app is using instead: *Monthly income* what your deposits show,
 *Fixed living expenses* your own 3-month average, *Monthly savings target* what
 you already move into savings, and the large-purchase line 5% of income (at
@@ -314,7 +314,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 523 tests, around 30s on an idle machine (26 of them drive
+npm test     # 525 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```

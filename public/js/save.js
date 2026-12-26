@@ -241,19 +241,22 @@ function splitTitle(l) {
 export function leakCard(l, { estimate = false, why = false } = {}) {
   const dir = l.trend?.direction || 'steady';
   const [name, often] = splitTitle(l);
+  // "about 9 times a month, $2,895 a year": how often is on the line, what it
+  // comes to is inside.
+  const [, times = often, cost = ''] = often.match(/^(.*?), (\$[\d,]+ a year)$/) || [];
   // The first sentence is the suggestion; what followed it was a pep talk.
   const suggestion = String(l.suggestion).match(/^.*?\.(?=\s|$)/)?.[0] || l.suggestion;
   return `
-    <div class="bloat open">
-      ${catIcon(habitIcon(l))}
-      <div class="bloat-main">
-        <div class="bloat-title">${esc(name)}${dir === 'steady' ? '' : ` <span class="tag trend-${esc(dir)}">${esc(TREND_WORD[dir])} lately</span>`}${estimate ? '<span class="tag">estimate</span>' : ''}</div>
-        <div class="bloat-reason" title="${esc(l.reason)}">${esc(often.replace(/^./, (c) => c.toUpperCase()))}. ${esc(why ? `${l.reason} ${suggestion}` : suggestion)}</div>
+    <details class="bloat fold" data-key="habit-${esc(l.key)}">
+      <summary>
+        ${catIcon(habitIcon(l))}
+        <span class="bloat-title">${esc(name)}${dir === 'up' ? ` <span class="tag trend-up">${esc(TREND_WORD.up)} lately</span>` : ''}${estimate ? ' <span class="tag">estimate</span>' : ''}<span class="bloat-sub">${esc(times)}</span></span>
+        <span class="bloat-amount">${money(l.saving)}<span> a year</span></span>
+      </summary>
+      <div class="bloat-more">
+        <div class="bloat-reason">${esc(cost ? `You spend ${cost} on this. ` : '')}${esc(why ? `${l.reason} ${suggestion}` : suggestion)}${dir === 'down' ? ' It has been easing lately.' : ''}</div>
       </div>
-      <div class="bloat-side">
-        <div class="bloat-amount">${money(l.saving)}<span> a year</span></div>
-      </div>
-    </div>`;
+    </details>`;
 }
 
 export function renderLeaks() {
@@ -261,10 +264,13 @@ export function renderLeaks() {
   const body = $('#leaks-body');
   body.className = '';
   if (!lk) { body.innerHTML = ''; return; }
-  $('#leaks-note').textContent = lk.habits.length || lk.delivery ? `Going by your last ${lk.window} days` : '';
+  $('#leaks-note').textContent = lk.habits.length || lk.delivery ? 'What cutting back a little would keep' : '';
 
-  const habits = lk.habits.length || lk.delivery
-    ? lk.habits.map((h) => leakCard(h)).join('') + (lk.delivery ? leakCard(lk.delivery, { estimate: !!lk.delivery.estimate, why: true }) : '')
+  const cards = [...lk.habits.map((h) => leakCard(h)), ...(lk.delivery ? [leakCard(lk.delivery, { estimate: !!lk.delivery.estimate, why: true })] : [])];
+  const later = cards.length > 5 ? cards.slice(4) : [];
+  const habits = cards.length
+    ? cards.slice(0, cards.length - later.length).join('') + (later.length
+      ? `<details class="flag-more" data-key="habits-more"><summary>${later.length} more</summary>${later.join('')}</details>` : '')
     : `<p class="quiet-line"><strong>No small habits adding up.</strong> Nothing bought often enough in the last ${lk.window} days to be worth a line.</p>`;
 
   const chosen = new Set(data.settings.avoidGroups || []);

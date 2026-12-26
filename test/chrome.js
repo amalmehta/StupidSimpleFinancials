@@ -134,7 +134,7 @@ export async function open() {
   process.once('exit', killChrome);
   const wsUrl = await new Promise((ok, no) => {
     let err = '';
-    const t = setTimeout(() => no(new Error(`Chrome did not start: ${err.slice(-400)}`)), 15000);
+    const t = setTimeout(() => no(new Error(`Chrome did not start: ${err.slice(-400)}`)), 60000); // a busy machine once took longer than 15
     chrome.stderr.on('data', (b) => { err += b; const m = err.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(t); ok(m[1]); } });
   });
   const port = new URL(wsUrl).port;

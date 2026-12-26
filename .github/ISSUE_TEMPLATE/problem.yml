@@ -21,4 +21,4 @@ body:
     id: version
     attributes:
       label: Version, and your Mac or computer
-      placeholder: 1.3.0 (Stupid Simple Financials → About), macOS 15.5
+      placeholder: 1.4.0 (Stupid Simple Financials → About), macOS 15.5

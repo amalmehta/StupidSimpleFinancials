@@ -48,7 +48,7 @@ System Settings the first time ([Install](INSTALL.md)). With it, it just opens.
    ```
 6. Publish both files as a draft, read it over on GitHub, then press Publish:
    ```bash
-   gh release create v1.3.0 --draft --generate-notes mac/build/Stupid-Simple-Financials-1.3.0.dmg mac/build/Stupid-Simple-Financials-1.3.0.dmg.sha256
+   gh release create v1.4.0 --draft --generate-notes mac/build/Stupid-Simple-Financials-1.4.0.dmg mac/build/Stupid-Simple-Financials-1.4.0.dmg.sha256
    ```
 
 The certificate and the Apple password stay in your keychain. Nothing here

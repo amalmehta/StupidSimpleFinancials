@@ -40,10 +40,18 @@ connection off at SimpleFIN and make a new one.
 
 **If you added yours before 1.4.0,** the key stayed the same, so a copy from
 before it opens today's data too. The shield says so when this is you. To get a
-new key: save a full backup, quit the app, move its data folder to the Trash,
-open the app again choosing a passphrase, load the backup, and connect your bank
-again. Each set of books needs its own backup. Older backups of the folder still
-open what was in them.
+new key:
+
+1. In **Accounts & data**, press **Save a full backup**. If you keep separate
+   books, save one for each.
+2. Quit the app and rename its data folder, for example by adding "old" to the
+   end. On a Mac it is `~/Library/Application Support/Stupid Simple Financials`.
+3. Open the app and choose a passphrase. Write down the new recovery key.
+4. Load the backup in **Accounts & data**, and connect your bank again if it was.
+5. Once everything is there, delete the renamed folder and the backup you saved,
+   and empty the Trash. That backup is an ordinary file anyone can read.
+
+Older backups of the computer still open what was in them.
 
 The shield at the foot of the sidebar says which of the two you have, and opens
 to what it means.

@@ -342,6 +342,9 @@ A search or filter that finds nothing offers **Show everything**.
 $101,853 and owe $1,863."), including things with no feed: property, a
 pension, a car, a loan. Grouped, charted from a daily snapshot, with debt
 payoff projected from repayment actually observed rather than a promise.
+With no pay in any account here, the past isn't estimated: only spending would
+show, and net worth would seem to fall every month.
+
 Months before the first snapshot are estimated, so imported history draws a
 line from day one: today's net worth less everything earned and spent since
 each month ended. Transfers between your accounts and money moved into savings
@@ -775,6 +778,9 @@ one you said yes to.
 Some things a bank file can't say, so the app asks or lets you tell it. Each is
 one answer, kept, with Undo.
 
+- **Is your $1,850 check each month rent or a mortgage?** The bank gives a
+  check a number, not a name. One for the same amount month after month is
+  counted as a bill, and as Housing from $400 up, until you say otherwise.
 - **Was money you sent to people spending?** Venmo, Zelle and Cash App payments
   could be dinner with a friend or your own money moving. The Overview lists
   each person with what you've sent them, and one press says which category it

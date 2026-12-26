@@ -65,7 +65,8 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   credited under a different name than the purchase, counts in the month it
   arrives, and can make that month look cheaper than it was.
 - **A check has no payee.** Chase's file says "CHECK 1043" and nothing more,
-  so it lands in Other until you recategorise it.
+  so it lands in Other until you recategorise it. One for the same amount
+  each month is taken for a bill, and as rent from $400 up, and asked about.
 - **Zelle, Venmo and Cash App payments wait for your answer.** A bank file
   can't tell a payment to a friend from one to your own account elsewhere, so
   they stay out of spending until you say, once per person, on the Overview.

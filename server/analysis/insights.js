@@ -11,8 +11,27 @@ import { nextOnCadence } from './recurring.js';
 import { addMoney, sumMoney } from '../money.js';
 import {
   addDays, dayNumber, diffDays, lastMonths, median, monthKey,
-  monthLabel, monthLabelShort, round2, today,
+  monthLabel, monthLabelShort, round2, today, monthStart,
 } from '../util.js';
+
+/**
+ * The first month pay could be seen in, when spending starts before it: a
+ * card's file from September and the bank's from October made a month of
+ * spending with no pay, and "you spent $98 more than came in". Null when
+ * every month can be compared.
+ */
+function comparableFrom(txns) {
+  const paid = new Set(txns.filter(isEarning).map((t) => t.accountId || ''));
+  if (!paid.size) return null;
+  let first = null, pay = null;
+  for (const t of txns) {
+    if (!first || t.date < first) first = t.date;
+    if (paid.has(t.accountId || '') && (!pay || t.date < pay)) pay = t.date;
+  }
+  if (monthKey(pay) === monthKey(first)) return null;
+  // From partway through a month, the next is the first whole one.
+  return Number(pay.slice(8, 10)) <= 7 ? monthKey(pay) : monthKey(addDays(monthStart(monthKey(pay)), 32));
+}
 
 /**
  * Cash flow: income against spending, month by month, with the net. This is
@@ -47,7 +66,9 @@ export function buildCashFlow(txns, months = 12, asOf = today()) {
   const current = monthKey(asOf);
   const whole = series.filter((s) => s.month !== current);
   const judged = whole.length ? whole : series;
-  const withIncome = judged.filter((s) => s.income > 0);
+  const from = comparableFrom(txns);
+  const both = from ? series.filter((s) => s.month >= from) : series;
+  const cut = both.length > 0 && both.length < series.length;
   return {
     series,
     months: series.length,
@@ -55,13 +76,15 @@ export function buildCashFlow(txns, months = 12, asOf = today()) {
     totals: {
       income: sumMoney(series, (s) => s.income),
       spend: sumMoney(series, (s) => s.spend),
-      net: sumMoney(series, (s) => s.net),
+      net: sumMoney(cut ? both : series, (s) => s.net),
+      // Of the pay in those same months. An average of each month's rate said
+      // "kept $1,718, -7%" when one paycheck fell a day into the next month.
+      netRate: (() => { const pay = sumMoney(cut ? both : series, (s) => s.income); return pay > 0 ? Math.round((sumMoney(cut ? both : series, (s) => s.net) / pay) * 100) : null; })(),
+      // Set when earlier months had spending and no way to see the pay.
+      netFrom: cut ? monthLabel(from) : null,
       // How much of what was kept went on to savings or a brokerage: the
       // $500 a month to Fidelity, counted once from the bank's side.
       saved: sumMoney(series, (s) => s.saved),
-      averageSavingsRate: withIncome.length
-        ? Math.round(withIncome.reduce((t, s) => t + (s.savingsRate ?? 0), 0) / withIncome.length)
-        : null,
       bestMonth: judged.reduce((a, b) => (b.net > (a?.net ?? -Infinity) ? b : a), null),
       worstMonth: judged.reduce((a, b) => (b.net < (a?.net ?? Infinity) ? b : a), null),
     },
@@ -389,6 +412,9 @@ export function buildYearReview(txns, year, asOf = today()) {
   const intoSavings = sumMoney(rows.filter(isMovedToSavings), (t) => -t.amount);
   const income = sumMoney(rows.filter(isEarning), (t) => t.amount);
   const months = [...byMonth.entries()].sort((a, b) => b[1] - a[1]);
+  const from = comparableFrom(txns);
+  const cut = !!from && inYear(from) && [...byMonth.keys()].some((k) => k < from);
+  const since = (k) => !cut || k >= from;
   // Rent is the biggest single charge in most people's year, every month, and
   // naming it says nothing. The purchase worth recalling is the biggest
   // one-off: from a merchant charged in fewer than three months of the year.
@@ -434,7 +460,11 @@ export function buildYearReview(txns, year, asOf = today()) {
     coverage,
     total,
     income,
-    saved: round2(income - total),
+    saved: cut
+      ? round2(sumMoney(rows.filter((t) => isEarning(t) && since(monthKey(t.date))), (t) => t.amount)
+        - sumMoney(counted.filter((t) => since(monthKey(spendDate(t)))), spendOf))
+      : round2(income - total),
+    savedFrom: cut ? monthLabel(from) : null,
     intoSavings,
     perMonth: round2(wholeTotal / Math.max(1, whole.length)),
     perMonthMonths: whole.length,

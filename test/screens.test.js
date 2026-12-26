@@ -226,6 +226,25 @@ test('a bank file in Downloads is offered on the Overview, and added with one pr
 });
 
 // --------------------------------------------------------------- questions
+test('the same check each month is asked about, and counts as what you say', { skip }, async () => {
+  const first = (back) => { const d = new Date(); d.setMonth(d.getMonth() - back, 1); return us(d); };
+  await goto('dashboard');
+  await click('#open-data');
+  await choose({ 'Chase7777_Activity_checks.CSV': `Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #,\n${[2, 1, 0].map((b, i) => `CHECK,${first(b)},CHECK ${1040 + i},-1850.00,CHECK_PAID,,${1040 + i},`).join('\n')}\n` });
+  await until(`/3 added/.test($('#import-note').innerText)`, 'the checks');
+  await run(`$('#data-dialog').close();`);
+  await until(`!$('#checks-card').hidden && /Is your \\$1,850 check each month rent/.test($('#checks-card').textContent)`, 'the question');
+  await run(`$('#checks-card').open = true; const s = $('[data-check]'); s.value = 'Childcare'; s.dispatchEvent(new Event('change'));`);
+  await until(`$('#checks-card').hidden`, 'answered, so gone');
+  const row = (await dashboard()).recentTransactions.find((t) => t.name === 'Check for $1,850');
+  assert.equal(row?.category, 'Childcare');
+  await undoFromToast();
+  await until(`!$('#checks-card').hidden`, 'asked again after Undo');
+  const { id } = (await dashboard()).accounts.find((a) => /7777/.test(a.name));
+  await run(`const { api, apply } = await import('/js/load.js'); apply(await api('/api/accounts/remove', { accountId: '${id}' }));`);
+  await clearToasts();
+});
+
 test('money sent to someone is asked about once, and counts as what you say', { skip }, async () => {
   await goto('dashboard');
   await until(`!$('#people-card').hidden`, 'the question');

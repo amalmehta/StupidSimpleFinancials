@@ -136,7 +136,11 @@ export function buildNetWorth(accounts, snapshots = [], asOf = today(), months =
   }
   for (const g of Object.values(groups)) g.accounts.sort((x, y) => Math.abs(y.signed) - Math.abs(x.signed));
 
-  const estimates = estimatePast(transactions, net, asOf, months, cardsAway);
+  // The past is worked back from what came in and went out. With a card here
+  // and not the account pay lands in, only the going out shows, and net worth
+  // fell every month by whatever the card bought.
+  const noPay = transactions.length > 0 && !transactions.some((t) => t.amount > 0 && t.category === 'Income');
+  const estimates = noPay ? new Map() : estimatePast(transactions, net, asOf, months, cardsAway);
   const history = buildHistory(snapshots, net, asOf, months, estimates);
   const previous = history.length > 1 ? history[history.length - 2].net : null;
 
@@ -174,6 +178,8 @@ export function buildNetWorth(accounts, snapshots = [], asOf = today(), months =
       since: history[history.length - 2].label,
       estimated: !!history[history.length - 2].estimated,
     },
+    // Why there is no line yet, when that is the reason.
+    noPay,
     estimatedThrough: history.filter((h) => h.estimated).at(-1)?.month || null,
     debtFree: debts === 0,
   };

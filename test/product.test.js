@@ -383,7 +383,7 @@ test('cash flow reports income, spending and the savings rate', () => {
   assert.equal(oct.spend, 2700);
   assert.equal(oct.net, 3300);
   assert.equal(oct.savingsRate, 55);
-  assert.equal(cf.totals.averageSavingsRate, 55);
+  assert.equal(cf.totals.netRate, 55);
 });
 
 test('cash flow starts where the history does, and judges whole months', () => {
@@ -397,7 +397,7 @@ test('cash flow starts where the history does, and judges whole months', () => {
   const cf = buildCashFlow(rows, 12, ASOF);
   assert.deepEqual(cf.series.map((m) => m.month), ['2026-08', '2026-09', '2026-10'], 'no empty months before the first row');
   assert.equal(cf.months, 3);
-  assert.equal(cf.totals.averageSavingsRate, 60, 'August and September, not the month in progress');
+  assert.equal(cf.totals.netRate, 73, 'of the same months the amount kept is from');
   assert.notEqual(cf.totals.bestMonth.month, MONTH, 'nor is it the best month');
   assert.deepEqual(buildCashFlow([], 12, ASOF).series, [], 'nothing imported, nothing drawn');
 });

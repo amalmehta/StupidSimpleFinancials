@@ -324,6 +324,8 @@ const PURCHASE_CATEGORIES = new Set(['Groceries', 'Fuel']);
  */
 export function recurringKind(r) {
   if (BILL_CATEGORIES.has(r.category)) return 'bill';
+  // Nobody pays for Netflix by check.
+  if (/^Check for /.test(r.merchant)) return 'bill';
   if (PURCHASE_CATEGORIES.has(r.category)) return 'regular';
   if (r.amountsDiffer) return 'regular';
   if (r.essential && !r.variable) return 'bill';

@@ -34,12 +34,13 @@ export async function renderReports() {
   // the account your pay lands in isn't here.
   const anyIncome = cf.totals.income > 0;
   $('#cf-note').textContent = '';
+  const when = cf.totals.netFrom ? `since ${cf.totals.netFrom}` : over;
   $('#rep-note').textContent = !anyIncome ? `You've spent ${money(cf.totals.spend)} ${over}.`
     // Not "kept", with a card's spending missing.
     : gap ? `${money(cf.totals.income)} came in and ${money(cf.totals.spend)} went out ${over}, without what you bought on a card that isn't here.`
     : cf.totals.net >= 0
-    ? `You kept ${money(cf.totals.net)} ${over}${cf.totals.averageSavingsRate != null ? `, ${cf.totals.averageSavingsRate}% of what came in` : ''}.`
-    : `You spent ${money(-cf.totals.net)} more than came in ${over}.`;
+    ? `You kept ${money(cf.totals.net)} ${when}${cf.totals.netRate != null ? `, ${cf.totals.netRate}% of what came in` : ''}.`
+    : `You spent ${money(-cf.totals.net)} more than came in ${when}.`;
   const peak = Math.max(...cf.series.flatMap((m) => [m.income, m.spend]), 1);
   const W = chartWidth($('#cf-body')), H = 180, pad = 26;
   const slot = (W - pad * 2) / cf.series.length;
@@ -176,7 +177,7 @@ export function paintYear(year) {
     $('#year-body').innerHTML = `
       <div class="big-line"><span class="n">${money(year.total)}</span> spent${year.perMonthMonths > 1 ? `, about ${money(year.perMonth)} a month` : ''}</div>
       <p class="lead">
-        ${year.income > 0 ? `${money(year.income)} came in${cardGap() ? '' : `, and ${year.saved >= 0
+        ${year.income > 0 ? `${money(year.income)} came in${cardGap() ? '' : `${year.savedFrom ? `. Since ${esc(year.savedFrom.replace(` ${year.year}`, ''))}, when your pay is first here, ` : ', and '}${year.saved >= 0
           ? `you kept ${money(year.saved)}${year.intoSavings > 0 ? `, ${money(Math.min(year.intoSavings, year.saved))} of it in savings or investments` : ''}`
           : `you spent ${money(-year.saved)} more than that`}`}. ` : ''}${c.whole || c.current ? '' : 'The history doesn\'t cover the whole year, so the monthly figure is the one to compare. '}${c.months > 1 && year.busiestMonth ? `The most in one month was ${money(year.busiestMonth.amount)}, in ${esc(year.busiestMonth.label.replace(` ${year.year}`, ''))}. ` : ''}${year.biggestPurchase.oneOff ? `The biggest one-off was ${esc(nameOf(year.biggestPurchase.description))}, ${money(year.biggestPurchase.amount)} on ${esc(dt(year.biggestPurchase.date))}.` : ''}
       </p>

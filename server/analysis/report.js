@@ -7,6 +7,7 @@ import {
 } from '../util.js';
 import { addMoney, sumMoney } from '../money.js';
 import { normalizeAccount } from './networth.js';
+import { activeRecurring, detectRecurring } from './recurring.js';
 
 export const DEFAULT_SETTINGS = {
   monthlyIncome: 0,            // 0 = infer from observed income
@@ -176,6 +177,18 @@ export function buildMonthly(txns, months, maxDay = 31) {
  * @param {object} settings
  * @param {string} asOf ISO date treated as "now"
  */
+/**
+ * A usual month of regular pay. Paid on the 15th and the last day, November's
+ * second paycheck lands on December 1st when the 30th is a holiday, and a
+ * $5,300 month was read as $2,650. Counted from how often it comes, never
+ * more than the paydays every month has: twice for every other week.
+ */
+export function steadyPay(txns, asOf = today()) {
+  const pay = txns.filter(isEarning).map((t) => ({ ...t, amount: -t.amount }));
+  return sumMoney(activeRecurring(detectRecurring(pay, asOf)).filter((r) => r.count >= 3),
+    (r) => round2(r.typicalAmount * Math.round(30.4 / r.cadenceDays)));
+}
+
 export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
   const cfg = { ...DEFAULT_SETTINGS, ...settings };
 
@@ -220,6 +233,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
     byCategory: {},
     monthsUsed: baselineWindow.length,
   };
+  if (baseline.monthsUsed) baseline.income = Math.max(baseline.income, steadyPay(txns, asOf));
   const allCats = new Set(monthly.flatMap((m) => Object.keys(m.byCategory)));
   for (const cat of allCats) {
     baseline.byCategory[cat] = round2(median(baselineWindow.map((m) => m.byCategory[cat] || 0)));

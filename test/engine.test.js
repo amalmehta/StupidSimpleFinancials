@@ -931,6 +931,71 @@ test('a card paid from checking that is not here is pointed out, and one that is
   assert.equal(later.id, a.id, 'dismissed once, next month does not bring it back');
 });
 
+test('the same check each month is a bill, counted as housing until you say, and asked about once', async () => {
+  const { nameChecks, applyChecks, checksToAsk } = await import('../server/analysis/checks.js');
+  const { withName } = await import('../server/analysis/categorize.js');
+  const rows = nameChecks([
+    txn('2026-05-01', 'Check Paid #1040', -1850), txn('2026-06-01', 'CHECK 1041', -1850), txn('2026-07-01', 'CHECK # 1042', -1850),
+    txn('2026-07-09', 'CHECK 1043', -220), txn('2026-06-12', 'CHECK 1044', -75), txn('2026-07-12', 'CHECK 1045', -75), txn('2026-07-15', 'CHECKERS DRIVE IN', -12),
+  ]);
+  const of = (d) => rows.find((t) => t.description.includes(d));
+  assert.equal(new Set(['1040', '1041', '1042'].map((n) => of(n).merchant)).size, 1);
+  assert.equal(of('1040').category, 'Housing');
+  assert.equal(withName(of('1040')).name, 'Check for $1,850');
+  assert.equal(of('1043').category, 'Other', 'one on its own is left alone');
+  assert.equal(of('1044').category, 'Other', 'too small to guess at');
+  assert.ok(!of('CHECKERS').check);
+  assert.deepEqual(checksToAsk(rows).map((c) => [c.amount, c.count, c.last]), [[1850, 3, '2026-07-01']]);
+
+  const rec = detectRecurring(rows, '2026-07-20');
+  assert.ok(committedBills(rec).some((r) => r.typicalAmount === 1850));
+  assert.ok(!subscriptionsOnly(rec).some((r) => /^Check/.test(r.merchant)), 'not something to cancel');
+
+  const said = { [of('1040').merchant]: 'Childcare' };
+  assert.equal(applyChecks(rows, said).find((t) => t.description.includes('1040')).category, 'Childcare');
+  assert.deepEqual(checksToAsk(applyChecks(rows, said), said), [], 'asked once');
+});
+
+test('pay twice a month is counted twice, even in a month where one slipped into the next', async () => {
+  const { buildReport, steadyPay } = await import('../server/analysis/report.js');
+  const days = ['2026-05-15', '2026-05-29', '2026-06-15', '2026-07-01', '2026-07-15', '2026-07-31'];
+  const pay = days.map((d) => txn(d, 'ACME PAYROLL', 2650));
+  assert.equal(steadyPay(pay, '2026-08-05'), 5300);
+  const spend = ['2026-05-02', '2026-06-10', '2026-07-10'].map((d) => txn(d, 'TRADER JOE S #12', -60));
+  const card = ['2026-06-03', '2026-06-20'].map((d) => txn(d, 'TARGET', -40));
+  assert.equal(buildReport([...pay.filter((t) => t.date > '2026-06-01'), ...spend, ...card], undefined, '2026-08-05').affordability.income, 5300);
+  assert.equal(steadyPay(['2026-05-01', '2026-06-01', '2026-07-01'].map((d) => txn(d, 'ACME PAYROLL', 4000)), '2026-07-20'), 4000);
+});
+
+test('kept is counted from when pay can be seen, not from a card that starts earlier', async () => {
+  const { buildCashFlow, buildYearReview } = await import('../server/analysis/insights.js');
+  const on = (accountId, t) => ({ ...t, accountId });
+  const rows = [on('card', txn('2026-05-03', 'TARGET', -900)), on('card', txn('2026-06-03', 'TARGET', -400)), on('card', txn('2026-07-03', 'TARGET', -400)),
+    on('bank', txn('2026-06-01', 'ACME PAYROLL', 1000)), on('bank', txn('2026-07-01', 'ACME PAYROLL', 1000))];
+  const cf = buildCashFlow(rows, 12, '2026-07-20');
+  assert.equal(cf.series.length, 3, 'May is still drawn');
+  assert.equal(cf.totals.net, 1200);
+  assert.equal(cf.totals.netFrom, 'June 2026');
+  assert.equal(cf.totals.netRate, 60, 'of the $2,000 that came in since');
+  const year = buildYearReview(rows, 2026, '2026-07-20');
+  assert.equal(year.saved, 1200);
+  assert.equal(year.total, 1700, 'what was spent is all of it');
+  assert.equal(buildCashFlow(rows.filter((t) => t.date > '2026-05-31'), 12, '2026-07-20').totals.netFrom, null);
+});
+
+test('no past is worked back for net worth from a card alone, with no pay in sight', async () => {
+  const { buildNetWorth } = await import('../server/analysis/networth.js');
+  const accounts = [{ id: 'fid', name: 'Fidelity', type: 'investment', balance: 5000 }, { id: 'card', name: 'Citi', type: 'credit', balance: null }];
+  const rows = ['2026-05-03', '2026-06-03', '2026-07-03'].map((d) => ({ ...txn(d, 'TARGET', -400), accountId: 'card' }));
+  const card = buildNetWorth(accounts, [], '2026-07-20', 12, {}, rows);
+  assert.equal(card.change, null, 'it fell by whatever the card bought, every month');
+  assert.equal(card.noPay, true);
+  const paid = ['2026-05-01', '2026-06-01', '2026-07-01'].map((d) => ({ ...txn(d, 'ACME PAYROLL', 1000), accountId: 'bank' }));
+  const both = buildNetWorth([...accounts, { id: 'bank', name: 'Chase', type: 'checking', balance: 900 }], [], '2026-07-20', 12, {}, [...rows, ...paid]);
+  assert.equal(both.noPay, false);
+  assert.equal(both.change.amount, 600, 'what came in less what went out');
+});
+
 test('net worth counts paying a card that is not here as money gone', async () => {
   const { estimatePast } = await import('../server/analysis/networth.js');
   const rows = [txn('2026-07-02', 'ACME PAYROLL', 1000), txn('2026-08-10', 'CITI CARD ONLINE PAYMENT', -842.1), txn('2026-08-12', 'TRADER JOE S #12', -57.9)];

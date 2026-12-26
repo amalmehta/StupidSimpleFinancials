@@ -1,7 +1,7 @@
 // Rule-based categorization. Deliberately boring and inspectable: a user can
 // read this file and understand exactly why a charge landed where it did.
 
-import { dropLocation, normalizeMerchant, round2 } from '../util.js';
+import { fmtMoney, dropLocation, normalizeMerchant, round2 } from '../util.js';
 
 /**
  * `essential` drives the affordability math: essentials come out of the
@@ -338,6 +338,13 @@ function titleWord(w, i) {
   return w.toLowerCase().replace(/(^|[-/&])([a-z])/g, (_, j, c) => j + c.toUpperCase());
 }
 
+// Companies that bill by name, department and town all at once: "COMCAST
+// CALIFORNIA CS 1X", "VERIZON WRLS MYACCT VP".
+const BILLERS = [
+  [/^COMCAST\b/, 'Comcast'], [/^(VERIZON|VZWRLSS|VZW)\b/, 'Verizon'], [/^GEICO\b/, 'GEICO'],
+  [/^(AT&T|ATT\b)/, 'AT&T'], [/^PLANET FIT/, 'Planet Fitness'], [/^CVS\b/, 'CVS'],
+];
+
 const NAME_CACHE = new Map();
 
 /** What a row is called on screen: "TST* SWEETGREEN" → "Sweetgreen". */
@@ -371,7 +378,8 @@ export function readableName(description) {
     // 800-937-8997", "ONLINE TRANSFER TO SAV ...5678 TRANSACTION#: 1234…".
     .filter((w) => !/^1?-?\d{3}-\d{3}-?\d{4}$/.test(w) && !/^TRANSACTION#:?$/.test(w))
     .filter((w, i, all) => w !== all[i - 1]); // "NYTIMES*NYTIMES"
-  const name = words.map(titleWord).join(' ').replace(/\s+/g, ' ').trim();
+  const biller = BILLERS.find(([re]) => re.test(s))?.[1];
+  const name = biller || words.map(titleWord).join(' ').replace(/\s+/g, ' ').trim();
   const out = name || raw;
   if (NAME_CACHE.size > 20000) NAME_CACHE.clear();
   NAME_CACHE.set(raw, out);
@@ -425,6 +433,7 @@ const isBrokerageRow = (t) => t.source === 'fidelity' || t.trade || t.investment
 
 /** What a row is called on screen, before any name you gave its merchant. */
 function displayName(t) {
+  if (t.check) return `Check for ${fmtMoney(t.amount, t.amount % 1 !== 0)}`;
   return (isBrokerageRow(t) && brokerageName(t.description)) || readableName(t.description);
 }
 

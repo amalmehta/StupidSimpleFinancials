@@ -707,6 +707,7 @@ input[type=checkbox]:checked::before { content: ""; position: absolute; left: 4.
   border-radius: var(--r); background: var(--surface-2); color: var(--text);
 }
 .browser-controls input[type=search] { flex: 1; min-width: 160px; }
+.browser-controls select { min-width: 0; max-width: 210px; text-overflow: ellipsis; }
 .bulkbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 9px 12px; background: var(--info-bg);
            border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: var(--r); margin-bottom: 10px; font-size: 13px; }
 .txrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 11px; align-items: center; padding: 9px 6px; margin: 0 -6px; border-radius: var(--r); cursor: pointer; }
@@ -725,7 +726,7 @@ input[type=checkbox]:checked::before { content: ""; position: absolute; left: 4.
    With no size of its own it took the page's 15px, a size above the name. */
 .txrow .meta { font-size: 13px; color: var(--muted); margin-top: 2px; }
 /* "Chase ··1234" split across two lines on a phone. */
-.txrow .meta .acct { white-space: nowrap; }
+.txrow .meta .acct { display: inline-block; max-width: 65%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .txrow.is-hidden { opacity: .45; }
 .tagchip { font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--surface-2); color: var(--muted); margin-left: 5px; }
 

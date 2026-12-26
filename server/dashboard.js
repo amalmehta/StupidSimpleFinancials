@@ -18,6 +18,7 @@ import { buildUpcoming, buildRunway } from './analysis/insights.js';
 import { cardsNotHere, findTransferPairs, movesToAsk, paidInto, transferPartners } from './analysis/transfers.js';
 import { attachCoaching, buildRunAlerts, findSpendingRuns } from './analysis/coach.js';
 import { findLeakage } from './analysis/leakage.js';
+import { checksToAsk } from './analysis/checks.js';
 import { peopleToAsk } from './analysis/people.js';
 import { isConfigured as simplefinConfigured } from './ingest/simplefin.js';
 import { diffDays, setDisplayCurrency, today } from './util.js';
@@ -191,6 +192,7 @@ function compute(store, asOf) {
     recurring,
     activeRecurring: activeRecurring(recurring),
     notBills: activeRecurring(detected.filter((r) => notBills[r.merchant])).map((r) => r.merchant),
+    checks: checksToAsk(transactions, store.state.people || {}),
     people: peopleToAsk(transactions, store.state.people || {}, store.state.overrides || {}, spokenFor, asOf.slice(0, 7)),
     bloat,
     leakage,

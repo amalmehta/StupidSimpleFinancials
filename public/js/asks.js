@@ -117,6 +117,42 @@ export function renderMoves() {
   for (const b of el.querySelectorAll('[data-move-no]')) b.onclick = () => send(ask[b.dataset.moveNo], false);
 }
 
+// --------------------------------------------- the same check every month
+export function renderChecks() {
+  const el = $('#checks-card');
+  const ask = data.checks || [];
+  el.hidden = !ask.length;
+  if (!ask.length) { el.innerHTML = ''; return; }
+  const row = (c, i) => `
+      <div class="row with-ico ask-row">
+        ${catIcon('Housing')}
+        <div style="min-width:0"><div class="name">${money(c.amount, { cents: c.amount % 1 !== 0 })} by check</div>
+          <div class="meta">${c.count} times · last ${esc(dt(c.last))}</div></div>
+        <div class="ask-acts">
+          <button class="btn tiny primary" data-check-yes="${i}">Yes, housing</button>
+          <select data-check="${i}" aria-label="What is the ${money(c.amount)} check for?">
+            <option value="">No, it's…</option>
+            ${spendingCategories().filter((x) => x !== 'Housing').map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}
+          </select>
+        </div>
+      </div>`;
+  el.innerHTML = `
+    <summary><span class="flag-dot"></span><span class="flag-title">Is ${ask.length === 1 ? `your ${money(ask[0].amount)} check each month` : 'a check you write each month'} rent or a mortgage?</span><span class="flag-meta">${ask.length === 1 ? 'one question' : `${ask.length} questions`}</span></summary>
+    <div class="flag-body">
+    <p class="lead">The bank doesn't say who a check is to. Until you answer, ${ask.length === 1 ? "it's" : "they're"} counted as Housing.</p>
+    <div class="rows">${ask.slice(0, 5).map(row).join('')}</div>
+    </div>`;
+  const send = async (c, category) => {
+    try {
+      const res = await api('/api/people/answer', { key: c.key, category });
+      apply(res);
+      toast('info', `Counted as ${category}`, `Every check for ${money(c.amount, { cents: c.amount % 1 !== 0 })}, so far and from now on.`, null, { undo: res.undo });
+    } catch (err) { toast('warn', "Couldn't save that", err.message); }
+  };
+  for (const b of el.querySelectorAll('[data-check-yes]')) b.onclick = () => send(ask[b.dataset.checkYes], 'Housing');
+  for (const s of el.querySelectorAll('[data-check]')) s.onchange = () => { if (s.value) send(ask[s.dataset.check], s.value); };
+}
+
 // ------------------------------------------------- Venmo, Zelle, Cash App
 /** What money sent to a person can be spending on: everything but the categories that aren't spending. */
 export const spendingCategories = () => (CATEGORIES || []).filter((c) => !['Transfer', 'Savings', 'Income'].includes(c));
@@ -166,6 +202,7 @@ export function renderPeople() {
 export function renderAsks() {
   renderFound();
   renderMoves();
+  renderChecks();
   renderPeople();
   if (currentView === 'dashboard') lookInDownloads();
 }

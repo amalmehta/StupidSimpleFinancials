@@ -66,7 +66,7 @@ export function renderNetWorth() {
       <p class="nw-said">${ownOwe(nw, uncounted, leftOut.length)}</p>
     </div>`}
     ${checklist}
-    ${blind ? '' : `<div id="nw-chart">${netWorthChart(nw.history, chartWidth($('#nw-body')))}</div>`}
+    ${blind ? '' : `<div id="nw-chart">${netWorthChart(nw.history, chartWidth($('#nw-body')), nw.noPay)}</div>`}
     ${nw.groups.map((g) => `
       <div class="nw-group">
         <div class="table-title">${esc(g.group)}${g.accounts.length > 1 ? `<span class="amt">${money(g.total)}</span>` : ''}</div>
@@ -102,9 +102,9 @@ export function renderNetWorth() {
   renderManualAccounts();
 }
 
-export function netWorthChart(history, W = 600) {
+export function netWorthChart(history, W = 600, noPay = false) {
   if (!history || history.length < 2) {
-    return '<p style="font-size:12.5px;color:var(--faint)">A line appears here once there are a few months of history. A point is recorded each day you open the app.</p>';
+    return `<p style="font-size:12.5px;color:var(--faint)">${noPay ? 'Add the account your pay goes into and the months so far appear here as a line. Without it, only spending shows.' : 'A line appears here once there are a few months of history. A point is recorded each day you open the app.'}</p>`;
   }
   const H = 150, pad = 24;
   const every = labelEvery(history.length, W - pad * 2, 64);

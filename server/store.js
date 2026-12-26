@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { applyChecks, nameChecks } from './analysis/checks.js';
 import { applyPeople } from './analysis/people.js';
 import { applyMoves } from './analysis/transfers.js';
 import { DEFAULT_SETTINGS, matchReturns } from './analysis/report.js';
@@ -172,7 +173,7 @@ function emptyState(mode) {
     costBasis: {},  // ticker -> what you paid in all, for holdings that report none
     rates: {},      // exchange rates, by currency pair and date
     corrections: {},// merchant -> how often you moved it to each category
-    people: {},     // person paid by Venmo or Zelle -> the category you said, or Transfer
+    people: {},     // person paid by Venmo or Zelle, or a repeating check -> the category you said, or Transfer
     moves: {},      // two accounts and wordings -> whether it was your own money moving
     notBills: {},   // merchants you said aren't a bill, though they repeat
     checks: {},     // account -> the last statement it was checked against
@@ -652,11 +653,11 @@ export class Store {
   get transactions() {
     if (this._derivedRev !== this.state.revision) {
       this._derived = matchReturns(applyTransactionMeta(
-        applyMoves(applyPeople(applyUserCategories(
-          this.state.transactions,
+        applyMoves(applyPeople(applyChecks(applyUserCategories(
+          nameChecks(this.state.transactions),
           compileRules(this.state.rules),
           this.state.overrides,
-        ), this.state.people, this.state.overrides), this.state.moves, this.state.overrides),
+        ), this.state.people), this.state.people, this.state.overrides), this.state.moves, this.state.overrides),
         this.state.txnMeta,
         this.state.aliases,
       ));

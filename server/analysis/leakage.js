@@ -23,7 +23,7 @@
 import { isEssential, say } from './categorize.js';
 import { isSpend } from './report.js';
 import { subscriptionsOnly } from './recurring.js';
-import { addDays, fmtMoney as money, round2, today } from '../util.js';
+import { aboutMoney as about, addDays, fmtMoney as money, round2, today } from '../util.js';
 import { sumMoney } from '../money.js';
 
 const WINDOW = 90;              // days of history a habit is judged on
@@ -170,9 +170,9 @@ export function findHabits(txns, exclude = new Set(), asOf = today(), claimed = 
       ...s,
       saving: round2(s.annualCost * TRIM),
       title: `${base.label}: ${timesAMonth(s.perMonth)}, ${money(s.annualCost, false)} a year`,
-      reason: `${s.count} in the last ${WINDOW} days, ${money(s.average)} each on average`
+      reason: `${s.count} in the last ${WINDOW} days, ${about(s.average)} each on average`
         // "— mostly Sweetgreen" on the Sweetgreen card said its own name again.
-        + (s.merchants.length && !String(base.key).startsWith('merchant:') ? ` — mostly ${s.merchants.map((m) => say(m.merchant)).join(', ')}.` : '.'),
+        + (s.merchants.length && !String(base.key).startsWith('merchant:') ? `, mostly ${s.merchants.map((m) => say(m.merchant)).join(', ')}.` : '.'),
       suggestion: `About ${fewer} fewer a month keeps ${money(s.annualCost * TRIM, false)} a year. ${base.lever}`,
     });
   };
@@ -236,7 +236,7 @@ export function findDeliveryLeak(txns, exclude = new Set(), asOf = today(), clai
 
   const parts = [];
   if (fees.length) parts.push(`${fees.length} separate fee or tip charge${fees.length === 1 ? '' : 's'} (${money(feesAnnual, false)} a year)`);
-  if (premiumPerOrder > 0) parts.push(`orders averaging ${money(avgOrder)} against ${money(avgDineIn)} when you eat out — ${money(premiumPerOrder)} more each time`);
+  if (premiumPerOrder > 0) parts.push(`orders averaging ${about(avgOrder)} against ${about(avgDineIn)} when you eat out, ${about(premiumPerOrder)} more each time`);
 
   return {
     key: 'delivery',
@@ -295,7 +295,7 @@ export function findAvoidSpend(txns, exclude = new Set(), groups = [], asOf = to
       saving,
       // The year figure comes from the whole 90 days, not the 30 just named:
       // "$61 in the last 30 days … $873 a year at this rate" did not add up.
-      line: `${money(recent, false)} in the last ${RECENT} days — ${versus}. About ${money(s.annualCost, false)} a year, going by the last ${WINDOW} days.`,
+      line: `${money(recent, false)} in the last ${RECENT} days, ${versus}. About ${money(s.annualCost, false)} a year, going by the last ${WINDOW} days.`,
     });
   }
   return out;

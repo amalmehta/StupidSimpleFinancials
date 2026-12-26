@@ -219,7 +219,7 @@ export async function renderPortfolio() {
   try {
     portfolio = await api('/api/portfolio');
   } catch (err) {
-    body.innerHTML = `<div class="empty">Couldn't load your holdings — ${esc(err.message)}</div>`;
+    body.innerHTML = `<div class="empty">Couldn't load your holdings: ${esc(err.message)}</div>`;
     return;
   }
   if (!portfolio.available) {
@@ -359,12 +359,12 @@ export async function renderProfiles() {
           <div class="meta">its own accounts, spending and budget</div>
         </div>
         <div style="display:flex;gap:8px">
-          ${p.active ? '' : `<button class="btn tiny" data-profile-use="${esc(p.id)}">Switch to</button>`}
+          ${p.active ? '' : `<button class="btn tiny" data-profile-use="${esc(p.id)}">Switch</button>`}
           ${p.id === 'default' ? '' : `<button class="btn tiny" data-profile-rm="${esc(p.id)}">Remove</button>`}
         </div>
       </div>`).join('')}</div>
     <form id="profile-form" style="display:flex;gap:8px;margin-top:12px">
-      <input type="text" id="profile-name" placeholder="New set of books — e.g. Business" maxlength="40" required style="flex:1">
+      <input type="text" id="profile-name" placeholder="A name, like Business" maxlength="40" required style="flex:1">
       <button class="btn" type="submit">Create</button>
     </form>
     <p style="font-size:12.5px;color:var(--muted);margin:10px 0 0">

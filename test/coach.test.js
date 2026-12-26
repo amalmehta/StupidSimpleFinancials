@@ -14,7 +14,7 @@ import { buildAlerts } from '../server/analysis/alerts.js';
 import {
   findSpendingRuns, buildRunAlerts, coachFor, attachCoaching,
 } from '../server/analysis/coach.js';
-import { addDays } from '../server/util.js';
+import { aboutMoney, addDays, fmtMoney } from '../server/util.js';
 
 const ASOF = '2026-11-10';
 const back = (n) => addDays(ASOF, -n);
@@ -171,9 +171,8 @@ test('the coaching is arithmetic, not exhortation', () => {
   const [alert] = buildRunAlerts(runs.filter((r) => r.category === 'Dining'), report, settings, ASOF);
   const coach = alert.coach.join(' ');
 
-  assert.match(coach, /a day on Dining/);          // the rate it is running at
-  assert.match(coach, /you usually spend \$/);          // compared to its own history
-  assert.match(coach, /Most of it is /);     // where to push
+  assert.match(coach, /your usual \$[\d.]+ a day/);   // compared to its own history
+  assert.match(coach, /The most went to /);     // where to push
   assert.match(coach, /Going half as often saves about \$/);   // priced in dollars a month
   assert.match(coach, /Dismiss this/);        // and the way out if deliberate
   // It must not moralise or invent a benchmark from outside the data.
@@ -188,7 +187,21 @@ test('the target is the person’s own normal, not zero', () => {
   const report = reportFor(txns);
   const runs = findSpendingRuns(txns, report, settings, ASOF);
   const [alert] = buildRunAlerts(runs.filter((r) => r.category === 'Dining'), report, settings, ASOF);
-  assert.match(alert.coach.join(' '), /no need to go below it/);
+  assert.match(alert.coach.join(' '), /No need to go below it/);
+});
+
+test('"most of it" is said only of more than half', () => {
+  const run = (lead) => ({ kind: 'category', category: 'Shopping', recent: 400, norm: 200, delta: 200, pct: 100, windowDays: 14, from: back(13), to: ASOF, merchants: [{ merchant: 'TARGET', total: lead, count: 3, priorPerWindow: 0 }, { merchant: 'UNIQLO', total: 400 - lead, count: 2, priorPerWindow: 0 }] });
+  const said = (lead) => { const [a] = buildRunAlerts([run(lead)], reportFor(baseline()), settings, ASOF); return [a.body, ...a.coach].join(' '); };
+  assert.doesNotMatch(said(190), /most of it/i, '$190 of $400 is not most of it');
+  assert.match(said(190), /The most went to /);
+  assert.match(said(260), /Most of it is one place/);
+});
+
+test('a charge keeps its cents, and a figure nobody looks up loses them', () => {
+  assert.equal(fmtMoney(1284.99), '$1,284.99');
+  assert.equal(aboutMoney(6883.08), '$6,883');
+  assert.equal(aboutMoney(7.86), '$7.86', 'too small to round without changing it');
 });
 
 // -------------------------------------------------- coaching existing flags
@@ -232,14 +245,16 @@ test('a possible double-bill explains the dispute route', () => {
   assert.match(text, /statement date/);
 });
 
-test('a price rise names the moment to leave and the annual figure', () => {
+test('a price rise names the moment to leave, and leaves the yearly sum to the alert', () => {
   const coach = coachFor(
     { type: 'price_increase', evidence: { from: 15.49, to: 17.99 } },
     ctxFor(baseline()),
   );
   const text = coach.join(' ');
   assert.match(text, /good moment to leave/);
-  assert.match(text, /\$30/); // (17.99 - 15.49) * 12
+  // The alert knows how often it charges. A second sum here took every charge
+  // for a monthly one: a yearly plan up $10 was "about $120 a year".
+  assert.doesNotMatch(text, /\$/);
   assert.match(text, /offer you the old price/);
 });
 
@@ -302,13 +317,13 @@ test('a category running high is said in plain words, and its list adds up to th
   const s = { ...settings, categorySpikePct: 60 };
   const spike = buildAlerts(txns, report, s, ASOF).alerts.find((a) => a.type === 'category_spike' && a.category === 'Shopping');
   assert.equal(spike.title, "You've spent 5× your usual on shopping this month");
-  assert.equal(spike.body, '$435.51 so far this month. A usual month is about $87.51 all told (going by your last 3 months).',
+  assert.equal(spike.body, '$436 so far this month. A usual month is about $88 all told (going by your last 3 months).',
     'the usual figure once, not "$87.51 by this point ... norm is $87.51"');
   const steps = coachFor(spike, ctxFor(txns));
-  assert.match(steps[0], /^Where it went: \S.* \$240\.00, \S.* \$180\.00 and \S.* \$60\.71, less \$45\.20 \S.* gave back\.$/,
+  assert.match(steps[0], /^Where it went: \S.* \$240, \S.* \$180 and \S.* \$61, less \$45 \S.* gave back\.$/,
     '240 + 180 + 60.71 − 45.20 is the $435.51 above');
   assert.ok(!steps.join(' ').includes('×)'), 'no "(1×)" counts');
-  assert.match(steps.join(' '), /You've already spent \$348\.00 more than a usual month's shopping/);
+  assert.match(steps.join(' '), /You've already spent \$348 more than a usual month's shopping/);
 });
 
 test('what is still to come counts a weekly charge every time it lands, and only bills due this month', () => {
@@ -323,7 +338,7 @@ test('what is still to come counts a weekly charge every time it lands, and only
   const steps = coachFor({ type: 'over_budget' }, { report, transactions: [], recurring, asOf: ASOF });
   const due = steps.find((s) => s.startsWith('Still to come'));
   assert.ok(due, steps.join('\n'));
-  assert.match(due, /\$250\.00 of regular charges/, 'three weekly kits (12th, 19th, 26th) and the gym; rent is December\'s');
+  assert.match(due, /\$250 of regular charges/, 'three weekly kits (12th, 19th, 26th) and the gym; rent is December\'s');
   assert.match(due, /MEAL KIT \$210\.00 over 3 charges/);
   assert.doesNotMatch(due, /RENT|GONE/);
 });

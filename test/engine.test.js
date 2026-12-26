@@ -481,7 +481,7 @@ test('a paycheck is not late when the import stops before it was due', () => {
   const a = late(later, '2027-01-12');
   assert.ok(a, 'missing once the rows run past it');
   assert.match(a.title, /9 days late/);
-  assert.equal(a.body, "About $3,200.00 was due around Jan 1 (it comes twice a month), and nothing has arrived in what you've imported, up to Jan 10. This month's figures may be off until it does.");
+  assert.equal(a.body, "About $3,200 was due around Jan 1 (it comes twice a month), and nothing has arrived in what you've imported, up to Jan 10. This month's figures may be off until it does.");
 });
 
 test('a quiet month raises nothing critical', () => {
@@ -603,6 +603,7 @@ test('a utility that costs more is told to check the plan, not to cancel a subsc
 
   const netflix = bloat.items.find((i) => i.kind === 'price_creep' && /NETFLIX/.test(i.merchant));
   assert.equal(netflix.action.intent, 'downgrade', 'a subscription still gets the subscription advice');
+  assert.match(netflix.action.note, /cheaper plan.*To cancel: /, 'how to pay less comes before how to leave');
   assert.equal(netflix.confidence, 'high');
 });
 

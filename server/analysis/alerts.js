@@ -4,7 +4,7 @@
 import { detectRecurring, findOverlaps, activeRecurring, subscriptionsOnly, committedBills } from './recurring.js';
 import { isEssential, say } from './categorize.js';
 import { isSpend } from './report.js';
-import { dateText, diffDays, fmtMoney, hashId, howOften, monthKey, round2, timesUsual, today } from '../util.js';
+import { aboutMoney, dateText, diffDays, fmtMoney, hashId, howOften, monthKey, round2, timesUsual, today } from '../util.js';
 import { sumMoney } from '../money.js';
 
 const SEVERITY_RANK = { critical: 0, warn: 1, info: 2 };
@@ -25,6 +25,7 @@ export function sortAlerts(list) {
 }
 
 const money = fmtMoney;
+const about = aboutMoney;
 
 function alert(o) {
   return {
@@ -72,8 +73,8 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
         severity: 'critical',
         // Plain words throughout: "extras" for what you choose to buy, "spending
         // money" for what there is for them. Not "discretionary", not "allowance".
-        title: `You've gone ${money(Math.abs(aff.remaining))} over your spending money`,
-        body: `${money(aff.discretionaryMTD)} on extras this month, with ${money(aff.allowance)} to spend on them and ${report.daysRemaining} day${report.daysRemaining === 1 ? '' : 's'} left. Anything more comes out of savings or the money for your bills.`,
+        title: `You've gone ${about(Math.abs(aff.remaining))} over your spending money`,
+        body: `${about(aff.discretionaryMTD)} on extras this month, with ${about(aff.allowance)} to spend on them and ${report.daysRemaining} day${report.daysRemaining === 1 ? '' : 's'} left. Anything more comes out of savings or the money for your bills.`,
         amount: aff.remaining,
         evidence: { allowance: aff.allowance, spent: aff.discretionaryMTD, daysRemaining: report.daysRemaining },
       }));
@@ -94,7 +95,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
         title: timesUsual(Math.round((aff.pace - 1) * 100))
           ? `You're spending ${timesUsual(Math.round((aff.pace - 1) * 100))} as fast as usual this month`
           : `You're spending ${Math.round((aff.pace - 1) * 100)}% faster than usual this month`,
-        body: `By day ${report.elapsedDays} you'd usually have spent ${money(aff.expectedByNow)} on extras; you've spent ${money(aff.discretionaryMTD)}, ${money(over)} more. At this rate the month ends near ${money(aff.projectedDiscretionary)}, with ${money(aff.allowance)} of spending money.`,
+        body: `By day ${report.elapsedDays} you'd usually have spent ${about(aff.expectedByNow)} on extras; you've spent ${about(aff.discretionaryMTD)}, ${about(over)} more. At this rate the month ends near ${about(aff.projectedDiscretionary)}, with ${about(aff.allowance)} of spending money.`,
         amount: over,
         evidence: { pace: aff.pace, expected: aff.expectedByNow, actual: aff.discretionaryMTD, projected: aff.projectedDiscretionary },
       }));
@@ -106,8 +107,8 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
         key: month,
         date: asOf,
         severity: 'warn',
-        title: `Budget runs dry in ~${aff.runwayDays} day${aff.runwayDays === 1 ? '' : 's'}`,
-        body: `${money(aff.remaining)} left for ${report.daysRemaining} more days — about ${money(aff.safeToSpendPerDay)} a day. Your usual daily pace is ${money(aff.perDay)}.`,
+        title: `At this pace your spending money lasts about ${aff.runwayDays} more day${aff.runwayDays === 1 ? '' : 's'}`,
+        body: `${about(aff.remaining)} is left for ${report.daysRemaining} days, and you've been spending ${about(aff.perDay)} a day.`,
         amount: aff.remaining,
         evidence: { remaining: aff.remaining, daysRemaining: report.daysRemaining, safePerDay: aff.safeToSpendPerDay },
       }));
@@ -133,8 +134,8 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
       severity: eatsBudget ? 'critical' : 'warn',
       title: `${money(amt)} at ${say(t.merchant)}`,
       body: eatsBudget
-        ? `That one purchase is ${Math.round((amt / aff.allowance) * 100)}% of a whole month's spending money (${money(aff.allowance)}). ${aff.remaining >= 0 ? `${money(aff.remaining)} of it is left.` : `You're ${money(Math.abs(aff.remaining))} over for the month.`}`
-        : `Above your ${money(report.largePurchaseThreshold)} large-purchase threshold, in ${t.category}. Worth confirming it was intentional.`,
+        ? `That one purchase is ${Math.round((amt / aff.allowance) * 100)}% of a whole month's spending money (${about(aff.allowance)}). ${aff.remaining >= 0 ? `${about(aff.remaining)} of it is left.` : `You're ${about(Math.abs(aff.remaining))} over for the month.`}`
+        : `Any one purchase over ${about(report.largePurchaseThreshold)} is pointed out, in case it wasn't meant. This one was in ${t.category}.`,
       amount: -amt,
       category: t.category,
       evidence: { transaction: t.id, description: t.description, allowance: aff.allowance },
@@ -159,7 +160,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
     const without = excluded.length === 1
       ? ` Not counting the ${money(Math.abs(excluded[0].amount))} at ${say(excluded[0].merchant)}, flagged on its own.`
       : excluded.length > 1
-        ? ` Not counting ${excluded.length} large purchases (${money(excludedTotal)}), flagged on their own.`
+        ? ` Not counting ${excluded.length} large purchases (${about(excludedTotal)}), flagged on their own.`
         : '';
     out.push(alert({
       type: 'category_spike',
@@ -170,9 +171,9 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
       // this point in a normal month (your 3-month norm is $87.51 a month)"
       // gave the same number twice and called it a norm.
       title: timesUsual(pct) ? `You've spent ${timesUsual(pct)} your usual on ${m.category.toLowerCase()} this month` : `You've spent ${pct}% more than usual on ${m.category.toLowerCase()} this month`,
-      body: `${money(now)} so far this month. ${m.expectedByNow >= m.baseline * 0.95
-        ? `A usual month is about ${money(m.baseline)} all told`
-        : `By this point in a usual month it's about ${money(m.expectedByNow)}`} (going by your last ${normMonths >= 3 ? 3 : normMonths} months).${without}`,
+      body: `${about(now)} so far this month. ${m.expectedByNow >= m.baseline * 0.95
+        ? `A usual month is about ${about(m.baseline)} all told`
+        : `By this point in a usual month it's about ${about(m.expectedByNow)}`} (going by your last ${normMonths >= 3 ? 3 : normMonths} months).${without}`,
       amount: -delta,
       category: m.category,
       evidence: { now, expected: m.expectedByNow, baseline: m.baseline, excluded: excluded.map((t) => t.id) },
@@ -189,7 +190,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
           date: f.date,
           severity: 'warn',
           title: `${say(r.merchant)} raised its price ${f.pct}%`,
-          body: `${money(f.from)} → ${money(f.to)} on ${dateText(f.date, asOf)}. Charged ${howOften(r.cadence)}, that's ${money(f.annualImpact)} more a year.`,
+          body: `From ${money(f.from)} to ${money(f.to)} on ${dateText(f.date, asOf)}. Charged ${howOften(r.cadence)}, that's ${about(f.annualImpact)} more a year.`,
           amount: -(f.to - f.from),
           category: r.category,
           evidence: { merchant: r.merchant, from: f.from, to: f.to, cadence: r.cadence },
@@ -201,8 +202,8 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
           key: r.merchant,
           date: f.date,
           severity: 'warn',
-          title: `${say(r.merchant)} trial converted to ${money(f.to)}/${r.cadence === 'annual' ? 'yr' : 'mo'}`,
-          body: `First charge was ${money(f.from)}, now billing ${money(f.to)} on a ${r.cadence} cycle — ${money(r.annualCost)} a year if it stays.`,
+          title: `${say(r.merchant)}'s trial ended: now ${money(f.to)} ${howOften(r.cadence)}`,
+          body: `It was ${money(f.from)} to begin with. Kept, it comes to ${about(r.annualCost)} a year.`,
           amount: -f.to,
           category: r.category,
           evidence: { merchant: r.merchant, from: f.from, to: f.to },
@@ -221,7 +222,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
           date: f.since,
           severity: big ? 'warn' : 'info',
           title: `New recurring charge: ${say(r.merchant)}`,
-          body: `${money(r.typicalAmount)} ${howOften(r.cadence)}, first seen ${dateText(f.since, asOf)}. That's ${money(r.monthlyCost)} a month, ${money(r.annualCost)} a year.${big ? ` Over a year that is more than a single purchase it takes to be flagged as large (${money(report.largePurchaseThreshold)}), so it is worth deciding on now, while it is new.` : ''}`,
+          body: `${money(r.typicalAmount)} ${howOften(r.cadence)}, first seen ${dateText(f.since, asOf)}. That's ${about(r.monthlyCost)} a month, ${about(r.annualCost)} a year.${big ? ' Decide now, while it is new, whether you want it.' : ''}`,
           amount: -r.typicalAmount,
           category: r.category,
           evidence: { merchant: r.merchant, cadence: r.cadence, monthlyCost: r.monthlyCost },
@@ -250,8 +251,8 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
       key: o.group,
       date: asOf,
       severity: 'info',
-      title: `${o.members.length} ${o.label} — ${money(o.monthlyTotal)}/mo`,
-      body: `${o.members.map((m) => `${say(m.merchant)} ${money(m.monthlyCost)}`).join(' · ')}. Dropping just ${say(o.cheapest.merchant)} would save ${money(saving)} a year.`,
+      title: `${o.members.length} ${o.label}: ${about(o.monthlyTotal)} a month`,
+      body: `${o.members.map((m) => `${say(m.merchant)} ${money(m.monthlyCost)}`).join(' · ')}. Dropping just ${say(o.cheapest.merchant)} would save ${about(saving)} a year.`,
       amount: -o.monthlyTotal,
       evidence: { group: o.group, members: o.members },
     }));
@@ -268,7 +269,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
       date: asOf,
       severity: 'warn',
       title: `Subscriptions take ${Math.round((subsMonthly / aff.allowance) * 100)}% of your spending money`,
-      body: `${subs.length} subscriptions come to ${money(subsMonthly)} a month (${money(subsMonthly * 12)} a year) before you buy anything else. Your spending money is ${money(aff.allowance)} a month.`,
+      body: `${subs.length} subscriptions come to ${about(subsMonthly)} a month, ${about(subsMonthly * 12)} a year, against ${about(aff.allowance)} of spending money a month.`,
       amount: -subsMonthly,
       evidence: { count: subs.length, monthly: subsMonthly, allowance: aff.allowance, members: subs.map((r) => r.merchant) },
     }));
@@ -293,7 +294,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
       date: list[0].date,
       severity: 'warn',
       title: `${list.length} identical charges of ${money(amt)} at ${say(list[0].merchant)}`,
-      body: `${list.length === 2 ? 'Both' : 'All'} on ${dateText(list[0].date, asOf)}. Identical same-day amounts are usually a double-bill — worth a look before it ages out of the dispute window.`,
+      body: `${list.length === 2 ? 'Both' : 'All'} on ${dateText(list[0].date, asOf)}. The same amount twice in one day at the same place is often a mistake.`,
       amount: -round2(amt * (list.length - 1)),
       category: list[0].category,
       evidence: { transactions: list.map((t) => t.id) },
@@ -320,8 +321,8 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
       key: t.id,
       date: t.date,
       severity: 'info',
-      title: `First charge at ${say(t.merchant)} — ${money(amt)}`,
-      body: `No prior history with this merchant in your data. If you don't recognise it, check it now rather than later.`,
+      title: `First charge at ${say(t.merchant)}: ${money(amt)}`,
+      body: `You haven't paid them before, as far as your files go back. If you don't know the name, check it now.`,
       amount: -amt,
       category: t.category,
       evidence: { transaction: t.id, description: t.description },
@@ -369,7 +370,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
         date: asOf,
         severity: 'warn',
         title: `${say(r.merchant)} deposit is ${overdue} days late`,
-        body: `About ${money(r.typicalAmount)} was due around ${dateText(r.nextExpected, asOf)} (it comes ${howOften(r.cadence)}), and nothing has arrived${seenTo < asOf ? ` in what you've imported, up to ${dateText(seenTo, asOf)}` : ''}. This month's figures may be off until it does.`,
+        body: `About ${about(r.typicalAmount)} was due around ${dateText(r.nextExpected, asOf)} (it comes ${howOften(r.cadence)}), and nothing has arrived${seenTo < asOf ? ` in what you've imported, up to ${dateText(seenTo, asOf)}` : ''}. This month's figures may be off until it does.`,
         amount: r.typicalAmount,
         evidence: { merchant: r.merchant, expected: r.nextExpected, typical: r.typicalAmount },
       }));

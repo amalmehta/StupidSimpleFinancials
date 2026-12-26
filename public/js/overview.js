@@ -151,16 +151,6 @@ export const COACH_HEADINGS = {
   overlapping_subscriptions: 'Which to keep',
 };
 
-// What kind of flag it is, in words: the type id ("over_budget") is for code.
-export const FLAG_KIND = {
-  over_budget: 'over spending money', overspend_pace: 'spending fast', category_spike: 'more than usual',
-  large_purchase: 'big purchase', duplicate_charge: 'charged twice?', zombie_charge: 'billed after cancelling',
-  new_merchant: 'somewhere new', new_recurring: 'new regular charge', subscription_load: 'subscriptions',
-  price_increase: 'price went up', trial_converted: 'free trial ended', annual_renewal: 'yearly renewal',
-  overlapping_subscriptions: 'paying twice for the same thing', fees_charged: 'bank fees', income_missing: 'pay not arrived',
-  low_runway: 'cash running low',
-};
-
 export function coachBlock(a) {
   const steps = a.coach || a.review;
   if (!steps || !steps.length) return '';
@@ -223,7 +213,6 @@ export function renderFlags() {
         ${coachBlock(a)}
         <div class="flag-foot">
           <button class="btn tiny" data-dismiss="${esc(a.id)}" data-state="${a.dismissed ? 'restore' : 'dismiss'}">${a.dismissed ? 'Restore' : 'Dismiss'}</button>
-          <span>${esc(FLAG_KIND[a.type] || a.type.replace(/_/g, ' '))}</span>
         </div>
       </div>
     </details>`;
@@ -585,7 +574,7 @@ export function renderSubs() {
               : `next ${esc(dt(s.nextExpected))}${s.daysUntilNext <= 7 ? `, ${dueText(s.daysUntilNext)}` : ''}`}${s.cadence === 'monthly' && s.variable ? ' · amount varies' : ''}</div>
           </div>
           ${tidy ? `<button class="btn tiny" data-not-bill="${esc(s.merchant)}" aria-label="${esc(nameOf(s.merchant))} is not a bill">Not a bill</button>` : `${moved ? sparkline(s.history, true) : ''}
-          <div class="bill-side"><span class="amt">${exactMonthly(s) ? money(s.typicalAmount, { cents: s.typicalAmount % 1 !== 0 }) : money(s.monthlyCost)}</span><span class="per"> a month</span></div>`}
+          <div class="bill-side"><span class="amt">${exactMonthly(s) ? money(s.typicalAmount, { cents: true }) : money(s.monthlyCost)}</span><span class="per"> a month</span></div>`}
         </${tag}>`;
       }, title)}
     </section>`;

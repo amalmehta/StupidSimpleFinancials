@@ -22,9 +22,10 @@
 import { isEssential, say } from './categorize.js';
 import { isRefund, isSpend, spendDate } from './report.js';
 import { nextOnCadence } from './recurring.js';
-import { addDays, diffDays, fmtMoney, hashId, round2, timesUsual, today } from '../util.js';
+import { aboutMoney, addDays, diffDays, fmtMoney, hashId, round2, timesUsual, today } from '../util.js';
 
-const money = fmtMoney;
+const money = fmtMoney; // a charge you could look up
+const about = aboutMoney; // everything else
 
 const WINDOW_DAYS = 14;       // "recently" — short enough to still act on
 const LOOKBACK_WINDOWS = 3;   // how many prior windows set the norm
@@ -119,7 +120,7 @@ export function findSpendingRuns(txns, report, settings = {}, asOf = today(), op
 export function buildRunAlerts(runs, report, settings = {}, asOf = today()) {
   return runs.map((run) => {
     const lead = run.merchants[0];
-    const concentrated = lead && lead.total >= run.recent * 0.45;
+    const concentrated = lead && lead.total > run.recent / 2;
 
     return {
       id: hashId('spending_streak', `${run.category}:${asOf.slice(0, 7)}`, asOf),
@@ -128,13 +129,13 @@ export function buildRunAlerts(runs, report, settings = {}, asOf = today()) {
       date: asOf,
       severity: run.essential ? 'info' : 'warn',
       notify: !run.essential,
-      title: `You're spending more on ${run.category} lately: ${money(run.recent)} in ${run.windowDays} days`,
+      title: `You're spending more on ${run.category} lately: ${about(run.recent)} in ${run.windowDays} days`,
       body: [
-        `You usually spend about ${money(run.norm)} in ${run.windowDays} days, so that's ${money(run.delta)} more${timesUsual(run.pct) ? `, or ${timesUsual(run.pct)} usual` : ''}.`,
+        `You usually spend about ${about(run.norm)} in ${run.windowDays} days, so that's ${about(run.delta)} more${timesUsual(run.pct) ? `, or ${timesUsual(run.pct)} usual` : ''}.`,
         concentrated
-          ? `Most of it is one place: ${say(lead.merchant)}, ${money(lead.total)} over ${lead.count} ${lead.count === 1 ? 'charge' : 'charges'}${lead.priorPerWindow > 0 ? ` (normally ${money(lead.priorPerWindow)})` : ''}.`
+          ? `Most of it is one place: ${say(lead.merchant)}, ${about(lead.total)} over ${lead.count} ${lead.count === 1 ? 'charge' : 'charges'}${lead.priorPerWindow > 0 ? ` (usually ${about(lead.priorPerWindow)})` : ''}.`
           : run.merchants.length > 1
-            ? `Spread across ${run.merchants.map((m) => `${say(m.merchant)} ${money(m.total)}`).join(', ')}.`
+            ? `Spread across ${run.merchants.map((m) => `${say(m.merchant)} ${about(m.total)}`).join(', ')}.`
             : '',
         run.shareOfAllowance
           ? `The extra alone is ${Math.round(run.shareOfAllowance)}% of a month's spending money.`
@@ -165,26 +166,20 @@ export function buildRunAlerts(runs, report, settings = {}, asOf = today()) {
  */
 function coachRun(run, report) {
   const steps = [];
-  const perDay = round2(run.recent / run.windowDays);
   const normPerDay = round2(run.norm / run.windowDays);
 
-  steps.push(`That's ${money(perDay)} a day on ${run.category}; you usually spend ${money(normPerDay)}. Going back to usual is enough, no need to go below it.`);
+  steps.push(`Going back to your usual ${about(normPerDay)} a day is enough. No need to go below it.`);
 
   const lead = run.merchants[0];
   if (lead && lead.count >= 2) {
     const avg = round2(lead.total / lead.count);
     const perWeek = (lead.count / run.windowDays) * 7;
     const halved = round2(avg * (perWeek / 2) * 4.33);
-    steps.push(`Most of it is ${say(lead.merchant)}: ${lead.count} times, about ${money(avg)} each. Going half as often saves about ${money(halved)} a month.`);
+    steps.push(`The most went to ${say(lead.merchant)}: ${lead.count} times, about ${about(avg)} each. Going half as often saves about ${about(halved)} a month.`);
   }
 
   const tactic = TACTICS[run.category];
   if (tactic) steps.push(tactic);
-
-  if (run.merchants.length > 1) {
-    const rest = run.merchants.slice(1);
-    steps.push(`Also: ${rest.map((m) => `${say(m.merchant)} ${money(m.total)}`).join(', ')}.`);
-  }
 
   steps.push(`Was it a trip, a repair or a birthday? Dismiss this, and it won't come up again this month.`);
   return steps;
@@ -222,15 +217,15 @@ export function coachFor(alert, ctx) {
   switch (alert.type) {
     case 'over_budget': {
       const steps = [
-        `You're ${money(Math.abs(aff.remaining))} over with ${daysLeft} day${daysLeft === 1 ? '' : 's'} to go. Holding off on extras until then keeps it from growing.`,
+        `Holding off on extras for the ${daysLeft === 1 ? 'last day' : `${daysLeft} days left`} keeps it from growing.`,
       ];
       const cuts = biggestDiscretionary(transactions, report, asOf);
       if (cuts.length) {
-        steps.push(`Most of it went on ${cuts.map((c) => `${c.category} (${money(c.total)})`).join(', ')}.`);
+        steps.push(`Most of it went on ${cuts.map((c) => `${c.category} (${about(c.total)})`).join(', ')}.`);
       }
       const due = upcomingCommitments(recurring, asOf, daysLeft);
       if (due.total > 0) {
-        steps.push(`Still to come this month: ${money(due.total)} of regular charges${due.items.length ? ` (${due.items.slice(0, 3).map((i) => `${say(i.merchant)} ${money(i.amount)}${i.count > 1 ? ` over ${i.count} charges` : ''}`).join(', ')})` : ''}.`);
+        steps.push(`Still to come this month: ${about(due.total)} of regular charges${due.items.length ? ` (${due.items.slice(0, 3).map((i) => `${say(i.merchant)} ${money(i.amount)}${i.count > 1 ? ` over ${i.count} charges` : ''}`).join(', ')})` : ''}.`);
       }
       steps.push(`You can take it from savings, spend very little until the month ends, or leave yourself less for next month.`);
       return steps;
@@ -239,12 +234,12 @@ export function coachFor(alert, ctx) {
     case 'overspend_pace': {
       const target = round2(Math.max(0, aff.remaining) / daysLeft);
       const steps = [
-        `You have ${money(Math.max(0, aff.remaining))} for ${daysLeft} day${daysLeft === 1 ? '' : 's'}: ${money(target)} a day. You've been spending ${money(aff.perDay)}.`,
+        `You have ${about(Math.max(0, aff.remaining))} for ${daysLeft} day${daysLeft === 1 ? '' : 's'}: ${about(target)} a day. You've been spending ${about(aff.perDay)}.`,
       ];
       const cuts = biggestDiscretionary(transactions, report, asOf);
       if (cuts.length) {
         const quarter = round2(cuts[0].total * 0.25);
-        steps.push(`Most of it went on ${cuts[0].category}, ${money(cuts[0].total)}. A quarter less there is ${money(quarter)}, and easier than cutting a little everywhere.`);
+        steps.push(`The most went on ${cuts[0].category}, ${about(cuts[0].total)}. A quarter less there is ${about(quarter)}, and easier than cutting a little everywhere.`);
       }
       steps.push(`A quiet week and this goes away by itself.`);
       return steps;
@@ -252,7 +247,7 @@ export function coachFor(alert, ctx) {
 
     case 'low_runway': {
       return [
-        `${money(aff.remaining)} left across ${daysLeft} day${daysLeft === 1 ? '' : 's'} is ${money(aff.safeToSpendPerDay)} a day.`,
+        `To make it last, keep to about ${about(aff.safeToSpendPerDay)} a day.`,
         `If rent or another bill falls in those days, take it off first.`,
       ];
     }
@@ -268,23 +263,23 @@ export function coachFor(alert, ctx) {
         // Macy's $180.00 (1×), Amazon $60.71 (1×)" made $480.71 of a $435.51
         // month, with the $45.20 Amazon gave back nowhere.
         const back = topMerchants(transactions.filter((t) => isRefund(t) && t.category === cat && spendDate(t).slice(0, 7) === report.currentMonth), 3);
-        const named = merchants.map((m) => `${say(m.merchant)} ${money(m.total)}${m.count > 1 ? ` (${m.count} times)` : ''}`);
+        const named = merchants.map((m) => `${say(m.merchant)} ${about(m.total)}${m.count > 1 ? ` (${m.count} times)` : ''}`);
         const list = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}` : named[0];
-        const less = back.length ? `, less ${back.map((b) => `${money(b.total)} ${say(b.merchant)} gave back`).join(' and ')}` : '';
+        const less = back.length ? `, less ${back.map((b) => `${about(b.total)} ${say(b.merchant)} gave back`).join(' and ')}` : '';
         steps.push(`Where it went: ${list}${less}.`);
         const lead = merchants[0];
         if (lead.count >= 3) {
-          steps.push(`${say(lead.merchant)} alone is ${lead.count} visits at about ${money(round2(lead.total / lead.count))} each. Going a little less often will do more than spending less each time.`);
+          steps.push(`${say(lead.merchant)} was about ${about(lead.total / lead.count)} each time. Going a little less often will do more than spending less each time.`);
         }
       }
       const ev = alert.evidence || {};
       if (ev.baseline) {
         const left = round2(ev.baseline - (ev.now || 0));
         steps.push(left > 0
-          ? `To finish the month at your usual ${money(ev.baseline)}, keep ${cat.toLowerCase()} to about ${money(round2(left / daysLeft))} a day from here.`
+          ? `To finish the month at your usual ${about(ev.baseline)}, keep ${cat.toLowerCase()} to about ${about(left / daysLeft)} a day from here.`
           // Saying "$0.00 a day" here would read as a broken number rather
           // than as the fact that the month's normal spend is already gone.
-          : `You've already spent ${money(Math.abs(left))} more than a usual month's ${cat.toLowerCase()} (about ${money(ev.baseline)}). Anything else this month adds to that.`);
+          : `You've already spent ${about(Math.abs(left))} more than a usual month's ${cat.toLowerCase()}. Anything else this month adds to that.`);
       }
       if (TACTICS[cat]) steps.push(TACTICS[cat]);
       return steps;
@@ -296,7 +291,7 @@ export function coachFor(alert, ctx) {
         `If not, act soon: most shops take returns for 14 to 30 days, and most cards let you dispute a charge for 60 days after the statement.`,
       ];
       if (aff.allowance > 0 && aff.remaining >= 0) {
-        steps.push(`That leaves ${money(aff.remaining)} for the month: ${money(round2(aff.remaining / daysLeft))} a day for ${daysLeft} day${daysLeft === 1 ? '' : 's'}.`);
+        steps.push(`That leaves ${about(aff.remaining)} for the month: ${about(aff.remaining / daysLeft)} a day for ${daysLeft} day${daysLeft === 1 ? '' : 's'}.`);
       }
       return steps;
     }
@@ -310,9 +305,7 @@ export function coachFor(alert, ctx) {
     }
 
     case 'subscription_load': {
-      const total = Math.abs(alert.amount || 0);
       return [
-        `${money(total)} a month is ${money(round2(total * 12))} a year before you buy anything else.`,
         `Ways to save lists them by cost, with how to cancel each one, including those billed through Apple or Google.`,
         `For each, ask: would I sign up again today, at this price?`,
       ];
@@ -326,17 +319,20 @@ export function coachFor(alert, ctx) {
       ];
     }
 
-    case 'price_increase':
-    case 'trial_converted': {
-      const annual = (alert.evidence?.to != null && alert.evidence?.from != null)
-        ? round2((alert.evidence.to - alert.evidence.from) * 12)
-        : null;
-      const steps = [
+    // What it adds a year is in the alert itself, worked out from how often it
+    // charges. A second sum here took every charge for a monthly one.
+    case 'price_increase': {
+      return [
         `A price rise is a good moment to leave, or to ask for the old price.`,
+        `Start to cancel and many will offer you the old price.`,
       ];
-      if (annual) steps.push(`The rise alone is about ${money(annual)} a year.`);
-      steps.push(`Start to cancel and many will offer you the old price.`);
-      return steps;
+    }
+
+    case 'trial_converted': {
+      return [
+        `Don't want it? Cancel now. You usually keep it until the time you've paid for is up.`,
+        `Want it? Ask for the trial price again. Many will say yes when you start to cancel.`,
+      ];
     }
 
     case 'annual_renewal': {
@@ -362,7 +358,7 @@ export function coachFor(alert, ctx) {
 
     case 'new_merchant': {
       return [
-        `Don't know the name? Search for it online. Many companies charge under a name you'd never recognise.`,
+        `Don't know the name? Search for it online. Many companies charge under a name you'd never guess.`,
         `If it isn't yours, call your card company today. There may be more to come.`,
       ];
     }

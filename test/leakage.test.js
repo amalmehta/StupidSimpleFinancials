@@ -128,7 +128,7 @@ test('delivery is priced against this person\'s own eat-out tickets', () => {
   assert.equal(del.averageDineIn, 25);
   assert.equal(del.premiumPerOrder, 15);
   assert.equal(del.estimate, true);
-  assert.match(del.reason, /^Orders averaging \$40\.00 against \$25\.00/, 'the line is a sentence, capital and all');
+  assert.match(del.reason, /^Orders averaging \$40 against \$25 when/, 'the line is a sentence, capital and all');
   // Premium per order × orders per year, halved for "pick up half".
   assert.equal(del.saving, round(15 * 10 * 365 / 90 / 2));
 });

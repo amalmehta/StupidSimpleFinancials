@@ -203,6 +203,15 @@ export function fmtMoney(n, cents = true) {
   return formatter(cents).format(Math.abs(Number(n) || 0));
 }
 
+/**
+ * Money in a sentence that nobody will look up: a total, an average, an
+ * estimate. fmtMoney is for a charge as it stands on a statement. "$573.59 a
+ * month ($6,883.08 a year)" was four digits of precision about a guess.
+ */
+export function aboutMoney(n) {
+  return fmtMoney(n, Math.abs(Number(n) || 0) < 10);
+}
+
 export function sum(arr, fn = (x) => x) {
   let t = 0;
   for (const x of arr) t += fn(x);

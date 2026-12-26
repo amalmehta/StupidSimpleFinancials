@@ -175,7 +175,7 @@ export function renderRecovery() {
       ${r.restoredFrom
         ? `Restored ${r.transactionsRecovered.toLocaleString()} transactions from the most recent backup.`
         : 'No usable backup was found, so the app started empty.'}
-      The damaged file was kept at <code>${esc(String(r.quarantined).split('/').pop())}</code> — nothing was deleted.
+      The damaged file was kept at <code>${esc(String(r.quarantined).split('/').pop())}</code>. Nothing was deleted.
     </p>`;
 }
 

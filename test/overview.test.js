@@ -106,7 +106,7 @@ test('a new recurring charge bigger a year than a large purchase is worth checki
   assert.equal(a.severity, 'warn');
   assert.equal(a.notify, true);
   assert.ok(report.largePurchaseThreshold < 3000);
-  assert.match(a.body, /more than a single purchase it takes to be flagged as large/);
+  assert.match(a.body, /Decide now, while it is new/);
 });
 
 test('a small new subscription stays for information', () => {

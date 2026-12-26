@@ -78,7 +78,7 @@ export function renderAccounts() {
             <button class="btn tiny" data-edit-account="${esc(a.id)}" aria-label="Rename, check or remove ${esc(a.name)}">Edit</button>
           </div>
         </div>`).join('')}</div>`
-    : `<div class="empty">No accounts yet — import a statement below.</div>`;
+    : `<div class="empty">No accounts yet. Add a download from your bank below.</div>`;
 
   for (const btn of document.querySelectorAll('[data-account-rows]')) {
     btn.onclick = () => { $('#data-dialog').close(); openTransactions({ account: btn.dataset.accountRows }); };
@@ -294,7 +294,7 @@ function wireImportActions(res, name, again) {
     undo.disabled = true;
     const back = await api('/api/import/undo', { importId: res.importId });
     apply(back);
-    $('#import-note').innerHTML = `<div class="note">Undone — ${back.removed} transactions removed.</div>`;
+    $('#import-note').innerHTML = `<div class="note">Undone: ${back.removed} transactions removed.</div>`;
     toast('info', 'Import undone', `${back.removed} transactions removed.`);
   };
   const force = document.querySelector('[data-force-import]');
@@ -364,7 +364,7 @@ export function showImported(name, res, again) {
     note.innerHTML = `<div class="note ok"><strong>${esc(name)}</strong><br>
       Read as <strong>Fidelity positions</strong> as of ${esc(dt(h.asOf))}:
       <ul style="margin:4px 0 0;padding-left:18px">
-        ${h.accounts.map((a) => `<li>${esc(a.name)} — ${a.positions} position${a.positions === 1 ? '' : 's'}, ${money(a.value)}</li>`).join('')}
+        ${h.accounts.map((a) => `<li>${esc(a.name)}: ${a.positions} position${a.positions === 1 ? '' : 's'}, ${money(a.value)}</li>`).join('')}
       </ul>
       ${h.older?.length ? `<div class="hint" style="margin-top:6px"><strong>Left as they were:</strong> ${esc(h.older.join(', '))}, which already had a newer download.</div>` : ''}
       <div class="hint" style="margin-top:6px">Shown under Investments and Net worth. Import a newer positions file to refresh them.</div>

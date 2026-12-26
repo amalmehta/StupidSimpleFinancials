@@ -26,7 +26,7 @@ you can see every feature working before pointing it at anything real.
 
 ```bash
 npm start   # your own data, http://localhost:4173
-npm test    # 530 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
+npm test    # 532 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
 ```
 
 ![The Reports tab: seven months of income against spending, $21,390 kept, and spending by day of the week](docs/images/reports.png)
@@ -144,7 +144,7 @@ test/product.test.js    76 tests: budgets, goals, net worth, forecasting, transf
 test/simplefin.test.js  51 adapter tests, incl. an end-to-end sync against a stub Bridge
 test/competing.test.js  39 tests: migration, household, profiles, currency,
                         learned categorization, portfolio
-test/coach.test.js      23 tests: run detection, bill exclusion, the coaching copy
+test/coach.test.js      25 tests: run detection, bill exclusion, the coaching copy
 test/leakage.test.js    24 tests: habits, delivery, the watch list, count-once, judgements
 test/notify.test.js     28 tests: delivery, quiet hours, escaping, owed-on-failure
 test/banks.test.js      35 tests: Fidelity, Citi, Chase, BofA, Wells Fargo, Amex,

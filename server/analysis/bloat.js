@@ -8,9 +8,10 @@
 // merchant, which this app deliberately cannot hold.
 
 import { say } from './categorize.js';
+import { sumMoney } from '../money.js';
 import { activeRecurring, subscriptionsOnly } from './recurring.js';
 import { assessUsage, cancelRoute } from './usage.js';
-import { addDays, dateText, diffDays, fmtMoney as money, hashId, howOften, round2, today } from '../util.js';
+import { aboutMoney as about, addDays, dateText, diffDays, fmtMoney as money, hashId, howOften, round2, today } from '../util.js';
 
 /** Bills whose price follows use or a tariff rather than a subscription tier. */
 const METERED = new Set(['Utilities', 'Insurance']);
@@ -26,7 +27,16 @@ function planRoute(merchant, category) {
       : `Compare a few months' bills to see whether use went up or the rate did. If the rate, ask ${say(merchant)} which plan you are on and whether a cheaper one fits how you use it.`,
   };
 }
-import { sumMoney } from '../money.js';
+
+/** A price that went up: the cheaper way to keep it first, then how to leave. It gave only the way to cancel. */
+function cheaperRoute(r) {
+  const leave = cancelRoute(r.merchant, r.displayName);
+  return {
+    ...leave,
+    intent: 'downgrade',
+    note: `Look in your account for a cheaper plan. If there isn't one, start to cancel: many offer the old price before you finish. To cancel: ${leave.note}`,
+  };
+}
 
 const GRACE_DAYS = 3;            // billing lag after a cancellation takes effect
 const MICRO_THRESHOLD = 10;      // "too small to notice" monthly cost
@@ -171,8 +181,8 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
       wasted: round2(spentSinceUse),
       title: `You pay for ${say(r.merchant)} but don't use it`,
       reason: usage.lastUsed
-        ? `No ${usage.label} since ${dateText(usage.lastUsed, asOf)}, but the ${money(r.typicalAmount)} fee kept coming: ${money(spentSinceUse)} since then.`
-        : `${usage.label} have never appeared in your data, yet it has charged you ${r.count} times: ${money(spentSinceUse)} so far.`,
+        ? `No ${usage.label} since ${dateText(usage.lastUsed, asOf)}, but the ${money(r.typicalAmount)} fee kept coming: ${about(spentSinceUse)} since then.`
+        : `${usage.label} have never appeared in your data, yet it has charged you ${r.count} times: ${about(spentSinceUse)} so far.`,
       evidence: { link: usage.link, lastUsed: usage.lastUsed, daysSinceUse: usage.daysSinceUse, charges: r.count },
       action: cancelRoute(r.merchant, r.displayName),
       recurring: snapshot(r),
@@ -198,7 +208,7 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
       annualSaving: r.annualCost,
       wasted: round2(paidSince),
       title: `${say(r.merchant)}'s trial price ended: now ${money(flag.to)}`,
-      reason: `It was ${money(flag.from)} until ${dateText(flag.date, asOf)}. You've paid ${money(paidSince)} since.`,
+      reason: `It was ${money(flag.from)} until ${dateText(flag.date, asOf)}. You've paid ${about(paidSince)} since.`,
       evidence: { from: flag.from, to: flag.to, since: flag.date },
       action: cancelRoute(r.merchant, r.displayName),
       recurring: snapshot(r),
@@ -253,10 +263,10 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
       wasted: round2(flag.annualImpact),
       title: `${say(r.merchant)} costs ${flag.pct}% more than it used to`,
       reason: metered
-        ? `From ${money(flag.from)} to ${money(flag.to)} on ${dateText(flag.date, asOf)}: ${money(flag.annualImpact)} more a year if it stays there. A bill like this moves with use and season, so check whether the rate itself went up.`
-        : `From ${money(flag.from)} to ${money(flag.to)} on ${dateText(flag.date, asOf)}: ${money(flag.annualImpact)} more a year. A cheaper plan, or asking for the old price, often gets it back.`,
+        ? `From ${money(flag.from)} to ${money(flag.to)} on ${dateText(flag.date, asOf)}: ${about(flag.annualImpact)} more a year if it stays there. A bill like this moves with use and season, so check whether the rate itself went up.`
+        : `From ${money(flag.from)} to ${money(flag.to)} on ${dateText(flag.date, asOf)}: ${about(flag.annualImpact)} more a year. A cheaper plan, or asking for the old price, often gets it back.`,
       evidence: { from: flag.from, to: flag.to, date: flag.date },
-      action: metered ? planRoute(r.merchant, r.category) : { ...cancelRoute(r.merchant, r.displayName), intent: 'downgrade' },
+      action: metered ? planRoute(r.merchant, r.category) : cheaperRoute(r),
       recurring: snapshot(r),
       watch: { merchants: [r.merchant], minAmount: round2(flag.to - 0.01) },
     });
@@ -286,7 +296,7 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
       wasted: saving,
       title: `${sorted.length} ${group.label} running at once`,
       // With two, dropping the cheapest is keeping the other: the same saving, said once.
-      reason: `${sorted.map((r) => `${say(r.merchant)} ${money(r.monthlyCost)}`).join(', ')} a month. Keeping only ${say(keep.merchant)} saves ${money(saving)} a year${sorted.length > 2 ? `; dropping just the cheapest saves ${money(sorted[sorted.length - 1].annualCost)}` : ''}.`,
+      reason: `${sorted.map((r) => `${say(r.merchant)} ${money(r.monthlyCost)}`).join(', ')} a month. Keeping only ${say(keep.merchant)} saves ${about(saving)} a year${sorted.length > 2 ? `; dropping just the cheapest saves ${about(sorted[sorted.length - 1].annualCost)}` : ''}.`,
       evidence: { keep: keep.merchant, drop: drop.map((r) => r.merchant) },
       action: { intent: 'consolidate', members: drop.map((r) => ({ merchant: r.merchant, ...cancelRoute(r.merchant, r.displayName) })) },
       members: sorted.map((r) => ({ merchant: r.merchant, monthlyCost: r.monthlyCost, annualCost: r.annualCost })),
@@ -311,7 +321,7 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
       annualCost: annual,
       annualSaving: annual,
       wasted: 0,
-      title: `${micro.length} charges under ${money(MICRO_THRESHOLD, false)} add up to ${money(annual)} a year`,
+      title: `${micro.length} charges under ${money(MICRO_THRESHOLD, false)} add up to ${about(annual)} a year`,
       reason: `${micro.map((r) => `${say(r.merchant)} ${money(r.monthlyCost)}`).join(' \u00b7 ')}. Small one by one; worth one look to see which you'd miss.`,
       evidence: { members: micro.map((r) => r.merchant) },
       action: { intent: 'review', members: micro.map((r) => ({ merchant: r.merchant, ...cancelRoute(r.merchant, r.displayName) })) },
@@ -333,7 +343,7 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
       annualCost: total,
       annualSaving: total,
       wasted: total,
-      title: `${money(total)} of bank fees in the last year`,
+      title: `${about(total)} of bank fees in the last year`,
       reason: `${fees.length} charge${fees.length === 1 ? '' : 's'}: ${fees.slice(-4).map((f) => `${say(f.merchant)} ${money(f.amount)}`).join(', ')}. Banks often give these back if you call, and an account with no fees stops them.`,
       evidence: { count: fees.length, transactions: fees.map((f) => f.id).slice(-10) },
       action: { intent: 'call_bank', url: null, method: 'phone', note: 'Call the number on your card, ask for a courtesy refund of the recent fees, then ask what it takes to avoid them.' },
@@ -365,7 +375,7 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
         annualSaving: r.annualCost,
         wasted: 0,
         title: `You don't use ${say(r.merchant)}`,
-        reason: `${money(r.typicalAmount)} ${howOften(r.cadence)}, ${money(r.annualCost)} a year, last charged ${dateText(r.lastCharge, asOf)}. You said so yourself.`,
+        reason: `${money(r.typicalAmount)} ${howOften(r.cadence)}, ${about(r.annualCost)} a year, last charged ${dateText(r.lastCharge, asOf)}. You said so yourself.`,
         evidence: { judged: true, charges: r.count },
         action: cancelRoute(r.merchant, r.displayName),
         recurring: snapshot(r),
@@ -383,7 +393,7 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
       lastCharge: r.lastCharge,
       cadence: r.cadence,
       action: cancelRoute(r.merchant, r.displayName),
-      reason: 'No usage signal exists in bank data for this kind of service — only you know if it earns its keep.',
+      reason: 'No usage signal exists in bank data for this kind of service, so only you know if it earns its keep.',
     });
   }
   review.sort((a, b) => ((a.judged === 'used') - (b.judged === 'used')) || (b.annualCost - a.annualCost));
@@ -553,7 +563,7 @@ export function buildBloatAlerts(bloat, asOf = today()) {
       notify: true,
       date: z.lastChargeDate || asOf,
       title: `${say(z.merchant)} billed you again after you cancelled`,
-      body: `You marked this cancelled on ${dateText(z.cancelledOn, asOf)}, but ${z.chargeCount} charge${z.chargeCount === 1 ? '' : 's'} totalling ${money(z.chargedSince)} came after, most recently ${money(z.lastChargeAmount)} on ${dateText(z.lastChargeDate, asOf)}. Your bank can usually take this back.`,
+      body: `You marked this cancelled on ${dateText(z.cancelledOn, asOf)}, but it ${z.chargeCount === 1 ? `took ${money(z.chargedSince)}` : `has charged you ${z.chargeCount} times since, ${about(z.chargedSince)} in all, most recently ${money(z.lastChargeAmount)}`} on ${dateText(z.lastChargeDate, asOf)}. Your bank can usually take this back.`,
       amount: -z.chargedSince,
       evidence: { merchant: z.merchant, cancelledOn: z.cancelledOn, charges: z.chargeCount },
     });
@@ -567,8 +577,8 @@ export function buildBloatAlerts(bloat, asOf = today()) {
       severity: 'warn',
       notify: true,
       date: asOf,
-      title: `${money(bloat.totals.availableAnnual)} a year you could stop paying`,
-      body: `${bloat.open.length} item${bloat.open.length === 1 ? '' : 's'} worth cutting${top ? `, starting with ${say(top.merchant)} at ${money(top.annualSaving)} a year` : ''}. They're under Ways to save.`,
+      title: `${about(bloat.totals.availableAnnual)} a year you could stop paying`,
+      body: `${bloat.open.length} item${bloat.open.length === 1 ? '' : 's'} worth cutting${top ? `, starting with ${say(top.merchant)} at ${about(top.annualSaving)} a year` : ''}. They're under Ways to save.`,
       amount: -bloat.totals.availableAnnual,
       evidence: { count: bloat.open.length, items: bloat.open.slice(0, 5).map((i) => i.merchant) },
     });
@@ -582,7 +592,7 @@ export function buildBloatAlerts(bloat, asOf = today()) {
       notify: false,
       date: asOf,
       title: `${bloat.queued.length} subscription${bloat.queued.length === 1 ? '' : 's'} on your list to cancel`,
-      body: `${money(bloat.totals.queuedAnnual)} a year. Ways to save says how to cancel each one.`,
+      body: `${about(bloat.totals.queuedAnnual)} a year. Ways to save says how to cancel each one.`,
       amount: -bloat.totals.queuedAnnual,
       evidence: { items: bloat.queued.map((i) => i.merchant) },
     });

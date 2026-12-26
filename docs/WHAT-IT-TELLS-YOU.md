@@ -118,16 +118,22 @@ would read as a 200% housing spike every month forever.
 **And what to do about it.** Every flag that implies an action carries the
 arithmetic for taking it, worked from your own figures — not general advice:
 
-> Where it went: DoorDash $441.22 (12 times), HelloFresh $71.94 and
-> Sweetgreen $66.55 (3 times).
-> DoorDash alone is 12 visits at about $36.77 each. Going a little less often
-> will do more than spending less each time.
-> You've already spent $209.79 more than a usual month's dining (about
-> $511.63). Anything else this month adds to that.
+> Where it went: DoorDash $441 (12 times), HelloFresh $72 and Sweetgreen $67
+> (3 times).
+> DoorDash was about $37 each time. Going a little less often will do more than
+> spending less each time.
+> You've already spent $210 more than a usual month's dining. Anything else this
+> month adds to that.
+
+**Cents only where you'd look them up.** One charge is given as it stands on
+your statement ("$1,284.99 at Best Buy", "from $15.49 to $17.99"). A total, an
+average or an estimate is in whole dollars ("$574 a month, $6,883 a year"),
+unless it's under $10. What the flag already says isn't said again in the advice
+under it.
 
 The list adds up to the figure in the flag: a refund this month comes off it
-("Nordstrom $240.00, Macy's $180.00 and Amazon $60.71, less $45.20 Amazon
-gave back" for $435.51 of shopping).
+("Nordstrom $240, Macy's $180 and Amazon $61, less $45 Amazon gave back" for
+$436 of shopping).
 
 **Said in everyday words.** Dates read "Dec 18", with the year only when the
 date is more than about five months away ("Jul 4, 2027", "Jun 8, 2025"), so
@@ -138,14 +144,14 @@ monthly cadence"). The page avoids finance words: *extras* for what
 you choose to buy (not "discretionary"), *spending money* for what there is
 for them each month (not "allowance"), *a usual month* (not "your 3-month
 norm"), *how often: every 2 weeks* (not "Cadence: biweekly"). A flag reads
-"You've spent 5× your usual on shopping this month", then "$435.51 so far this
-month. A usual month is about $87.51 all told (going by your last 3 months)",
-where it had given $87.51 twice and called it a norm.
+"You've spent 5× your usual on shopping this month", then "$436 so far this
+month. A usual month is about $88 all told (going by your last 3 months)",
+where it had given the same figure twice and called it a norm.
 
 A pace warning gives the dollars-per-day that lands the month on budget and
 names the one category worth cutting. A duplicate charge explains the
-chargeback. A price rise prices the increase annually and points out that
-starting to cancel often gets the old price back. Each step is a sentence or
+chargeback. A price rise gives what it adds in a year, and under Ways to
+save, how to look for a cheaper plan before how to cancel. Each step is a sentence or
 two in the words you'd use yourself. A flag that only
 measures something gets nothing, because an advice block on every row is the
 noise this is meant to cut through.
@@ -153,9 +159,7 @@ noise this is meant to cut through.
 The advice is headed for what it is: "How to calm this down" for spending
 running ahead, "How to get it back" for a double charge or a charge after
 cancelling, "What to check" for a name you don't know, "If it wasn't meant"
-for a large purchase. Beside Dismiss, a flag's kind is said in words ("charged
-twice?", "more than usual", "price went up", "somewhere new"), not
-as the id the code uses, and in the page's own type rather than a code font.
+for a large purchase.
 The notification summary counts them as "1 thing to look at", not "1 flag". A habit reads "Sweetgreen: about 4 times a month", not "3.7 a
 month".
 

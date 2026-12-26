@@ -48,32 +48,36 @@ export function renderSave() {
 }
 
 // --------------------------------------------------------------- what to cancel
+/** A link that says whose site it opens, not the whole address. */
+const siteLink = (url) => (url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open ${esc(new URL(url).hostname.split('.').slice(-2).join('.'))}</a>` : '');
+
 /** How to do it, folded behind its own question. */
 export function routeBlock(action, key = '') {
   if (!action) return '';
   const one = (r, name) => `
     <li>${name ? `<strong>${esc(name)}</strong>: ` : ''}${esc(r.note || '')}
-      ${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">open</a>` : ''}</li>`;
+      ${siteLink(r.url)}</li>`;
 
   if (action.members?.length) {
     return `<details class="coach route" data-key="route-${esc(key)}"><summary>How to cancel</summary><ul>${action.members.map((m) => one(m, nameOf(m.merchant))).join('')}</ul></details>`;
   }
-  const heading = action.intent === 'downgrade' ? 'How to downgrade or ask for the old rate'
+  const heading = action.intent === 'downgrade' ? 'How to pay less for it'
     : action.intent === 'plan' ? 'How to bring the rate down'
     : action.intent === 'call_bank' ? 'How to get these back'
     : 'How to cancel';
   return `<details class="coach route" data-key="route-${esc(key)}">
     <summary>${heading}${action.via ? ` (billed through ${esc(action.via)})` : ''}</summary>
     <p>${esc(action.note || '')}
-    ${action.url ? `<br><a href="${esc(action.url)}" target="_blank" rel="noopener noreferrer">${esc(action.url)}</a>` : ''}</p>
+    ${siteLink(action.url)}</p>
   </details>`;
 }
 
 export function bloatCard(item) {
   // "I cancelled it" makes no sense for bank fees or a price rise.
   const doneLabel = {
-    downgrade: 'Sorted it',
-    call_bank: 'Handled it',
+    downgrade: 'Done',
+    plan: 'Done',
+    call_bank: 'Done',
     consolidate: 'Cancelled them',
     review: 'Cancelled them',
   }[item.action?.intent] || 'I cancelled it';
@@ -157,7 +161,7 @@ export function renderCleanup() {
         <button class="btn" id="sweep-all">Add all ${open.length} to my list</button>
         <span>It's only a list. Nothing is cancelled and no one is contacted.</span>
       </div>` : '')) : '';
-  const todo = queued.length ? group('queued', 'On your list', `${yearly(queued)} · cancel each one, then say so here`, cards(queued, 'cleanup-queued')) : '';
+  const todo = queued.length ? group('queued', 'On your list', `${yearly(queued)} · see to each one, then say so here`, cards(queued, 'cleanup-queued')) : '';
   const watched = watching.length ? group('watching', 'Cancelled', "you'll be told if one charges again", cards(watching, 'cleanup-watching')) : '';
 
   const nothing = open.length || queued.length || watching.length || b.zombies.length ? '' : `
@@ -173,7 +177,7 @@ export function renderCleanup() {
       <p class="chart-note">A bank statement can't show whether you watch, listen or read. Haven't opened one in a month? Say so, and it joins the list above.</p>
       <div class="rows">
         ${review.map((r) => `
-          <div class="row with-ico">
+          <div class="row with-ico judged">
             ${catIcon(r.category)}
             <div style="min-width:0">
               <div class="name" title="${esc(r.merchant)}">${esc(nameOf(r.merchant))}</div>

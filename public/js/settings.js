@@ -51,7 +51,7 @@ export function fillSettings() {
       ? `Spending money after that: ${money(next)} a month${held ? `, with ${money(held)} put aside` : ''}.`
       : `Spending money: ${money(a.allowance)} a month${a.savingsTarget ? `, with ${money(a.savingsTarget)} put aside for savings` : ''}.`;
     $('#settings-note').textContent = a.provisional
-      ? `Only ${a.historyMonths} full month${a.historyMonths === 1 ? '' : 's'} of history — set these for accurate alerts.`
+      ? `Only ${a.historyMonths} full month${a.historyMonths === 1 ? '' : 's'} of history so far. Setting these makes the alerts more accurate.`
       : a.incomeInferred
         ? `Going by your history: about ${money(a.income)} coming in and ${money(a.fixedExpenses)} on essentials a month. ${allowance}`
         : allowance;

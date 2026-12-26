@@ -928,7 +928,7 @@ html { scroll-padding-top: calc(var(--topbar-h, 0px) + 12px); }
 /* Money between your own accounts: one quiet line, neither spent nor earned. */
 .amt.transfer { color: var(--muted); font-weight: 500; }
 /* A card with nothing to show is its heading and one line, not a box of
-   space: "Nothing to cut" filled 225px, and an empty "This month last year"
+   space: "Nothing to cut" filled 225px, and an empty "Compared with last year"
    stretched to 517 beside the card next to it. In a pair, the empty one goes
    under its neighbour at full width. */
 .quiet-line strong { color: var(--text); font-weight: 600; }
@@ -1036,7 +1036,7 @@ a.bill-row:hover, a.row.drill:hover { background: var(--bg); box-shadow: -10px 0
    so every bar ends at the same place. It ended wherever "$16,800" or "$948"
    left room, in Where it went, By day of the week and Year in review. */
 .bar-rows > .row.with-ico { grid-template-columns: 34px minmax(0, 1fr) 84px; }
-#cat-body .bar-rows > .row.with-ico { grid-template-columns: 34px minmax(0, 1fr) 146px; }
+#cat-body .bar-rows > .row.with-ico { grid-template-columns: 34px minmax(0, 1fr) 168px; }
 .bar-rows .amt { text-align: right; }
 /* On a phone the reason and how-to take the width, and the yearly figure and
    the buttons go on one row under them. */
@@ -1226,3 +1226,14 @@ a.bill-row:hover, a.row.drill:hover { background: var(--bg); box-shadow: -10px 0
 .dropzone small { margin-top: 8px; font-size: 13px; line-height: 1.45; }
 .fold-line { margin-top: 14px; font-size: 14px; }
 .account-edit { grid-column: 1 / -1; }
+/* A name is worth more than a row: on a phone the two answers go under it, not
+   beside it, where they left "HelloFresh ..." and three lines of detail. */
+@media (max-width: 560px) {
+  .row.with-ico.judged { grid-template-columns: 34px minmax(0, 1fr); }
+  .judged .judge { grid-column: 2; justify-content: flex-start; }
+  .judged .cat-ico { align-self: start; }
+  /* A long name takes a second line rather than losing its end. */
+  .row.with-ico .name { white-space: normal; }
+  .bill-row .name .tag, .bloat-title .tag { margin-left: 0; }
+  #cat-body .bar-rows > .row.with-ico { grid-template-columns: 34px minmax(0, 1fr) 156px; gap: 12px; }
+}

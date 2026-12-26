@@ -11,7 +11,7 @@ StupidSimpleFinancials/
 ├── server/          the Node process: API, store, crypto, ingest, analysis
 ├── public/          the front end, served as-is
 ├── mac/             the Mac app: a native window that runs the same server and page
-├── test/            node --test suites, 530 tests
+├── test/            node --test suites, 532 tests
 ├── scripts/         the one build-time check that is not a test
 ├── docs/            the instructions, the reference docs, the system design, screenshots
 ├── Dockerfile       single-stage image, non-root, /data volume
@@ -139,9 +139,9 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`js/base.js`](../public/js/base.js) | 85 | Formatting, the shared state and the helpers every screen uses. Imports nothing but `views.js`, so it is ready before any other module runs; the few values other modules change go through its setters |
 | [`js/load.js`](../public/js/load.js) | 117 | Talking to the server: the dashboard, the lists behind it, and keeping a redraw from losing your scroll, focus or open sections |
 | [`js/gate.js`](../public/js/gate.js) | 164 | The lock screen: first run, the passphrase, the recovery key; and how the data is protected |
-| [`js/overview.js`](../public/js/overview.js) | 613 | The Overview's cards: the big figures, Worth a look, where it went, coming up, ways to save, the trend. And the Bills list |
+| [`js/overview.js`](../public/js/overview.js) | 602 | The Overview's cards: the big figures, Worth a look, where it went, coming up, ways to save, the trend. And the Bills list |
 | [`js/asks.js`](../public/js/asks.js) | 168 | What the app asks on the Overview: a file found in Downloads, whether you moved some money yourself, and whether money sent to someone was spending |
-| [`js/save.js`](../public/js/save.js) | 305 | The Ways to save screen: what to cancel, habits, the watch list |
+| [`js/save.js`](../public/js/save.js) | 309 | The Ways to save screen: what to cancel, habits, the watch list |
 | [`js/icons.js`](../public/js/icons.js) | 37 | A small line drawing for each category |
 | [`js/render.js`](../public/js/render.js) | 271 | Recent activity, and the redraw after every refresh. Only the screen in view is drawn; the Overview catches up when it is opened |
 | [`js/settings.js`](../public/js/settings.js) | 139 | The Settings dialog |
@@ -153,7 +153,7 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`js/reports.js`](../public/js/reports.js) | 617 | Reports, Investments, sharing and separate books |
 | [`js/palette.js`](../public/js/palette.js) | 237 | Light and dark, Search and keyboard shortcuts |
 | [`views.js`](../public/views.js) | 81 | The eight tabs and the `#links` that open them (`#overview`, `#net-worth`), apart from the rest so the tests can import it |
-| [`styles.css`](../public/styles.css) | 1228 | One stylesheet: the colours, type and controls. CSS custom properties drive light and dark |
+| [`styles.css`](../public/styles.css) | 1239 | One stylesheet: the colours, type and controls. CSS custom properties drive light and dark |
 | [`icon.svg`](../public/icon.svg) | 15 | The app's icon (a receipt with its total), used as the favicon, in the header and as the touch icon |
 | `fonts/` | — | Inter and Newsreader (latin, woff2) with their SIL OFL licences, so the page draws its type without a font host |
 | [`manifest.webmanifest`](../public/manifest.webmanifest) | 12 | Installable-web-app metadata |
@@ -169,21 +169,21 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`Info.plist`](../mac/Info.plist) | 58 | Bundle name, id, icon, finance category, local networking only |
 | [`AppIcon.svg`](../mac/AppIcon.svg) | 17 | The icon on the macOS grid; `build-app.sh` renders it to `.icns` |
 
-## `test/` — 530 tests, `node --test`
+## `test/` — 532 tests, `node --test`
 
 Every suite runs offline against a temporary data directory; nothing touches
 `.data/` or the network.
 
 | File | Lines | What it covers |
 | --- | --- | --- |
-| [`engine.test.js`](../test/engine.test.js) | 887 | Parsers, categorisation, recurring detection, the report arithmetic |
+| [`engine.test.js`](../test/engine.test.js) | 888 | Parsers, categorisation, recurring detection, the report arithmetic |
 | [`api.test.js`](../test/api.test.js) | 719 | Routing, validation, status codes, the cross-origin guard, persistence, concurrency |
 | [`security.test.js`](../test/security.test.js) | 985 | One test per critical finding: silent corruption loss, no auth, plaintext at rest, plaintext credentials, no backups, writes lost on exit |
 | [`notify.test.js`](../test/notify.test.js) | 412 | Flags marked sent when delivery failed, 4am pop-ups, forged notification bodies |
 | [`simplefin.test.js`](../test/simplefin.test.js) | 991 | The whole SimpleFIN protocol surface against an injected `fetch` |
 | [`product.test.js`](../test/product.test.js) | 1055 | Envelopes, goals, net worth, debt payoff, cash flow, forecasting, transfer pairing |
 | [`competing.test.js`](../test/competing.test.js) | 538 | Migration, household sharing, profiles, currency conversion, learned categorisation, investment performance |
-| [`coach.test.js`](../test/coach.test.js) | 329 | That a detected run arrives while it can still be changed, with something to do about it |
+| [`coach.test.js`](../test/coach.test.js) | 344 | That a detected run arrives while it can still be changed, with something to do about it |
 | [`leakage.test.js`](../test/leakage.test.js) | 344 | Habits, delivery, the watch list, that nothing is counted twice, and the "I don't use this" round trip |
 | [`banks.test.js`](../test/banks.test.js) | 672 | Fidelity, Citi, Chase, Bank of America, Wells Fargo, Amex, Discover, Capital One, Apple Card and US Bank exports, parsed and imported end to end |
 | [`overview.test.js`](../test/overview.test.js) | 218 | That the Overview says each thing once: a flagged purchase left out of its category's spike, cancelled services out of overlaps, big new commitments raised, flags Cleanup already covers folded into it |

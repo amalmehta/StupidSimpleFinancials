@@ -8,7 +8,7 @@
 // changed costs none.
 
 import { merchantNames, setMerchantNames, withName } from './analysis/categorize.js';
-import { buildReport, accountSummary } from './analysis/report.js';
+import { buildReport, accountSummary, isEarning, isRefund, isSpend } from './analysis/report.js';
 import { buildAlerts, buildCardAlerts, sortAlerts, detectIncomeRecurring } from './analysis/alerts.js';
 import { findBloat, buildBloatAlerts, applyQueueDecisions, cleanupCovering, settledMerchants } from './analysis/bloat.js';
 import { detectRecurring, activeRecurring } from './analysis/recurring.js';
@@ -207,6 +207,8 @@ function compute(store, asOf) {
         || [i.accountId, ...(i.accountIds || [])].some((id) => store.accounts.some((a) => a.id === id)))
       .map(({ addedIds, meta, ...rest }) => ({ ...rest, source: meta?.source })),
     transactionCount: transactions.length,
+    // False with only a brokerage in: $0 spent would describe a card never added.
+    everyday: transactions.some((t) => isSpend(t) || isEarning(t) || isRefund(t)),
     dateRange: transactions.length
       ? { from: transactions[0].date, to: transactions[transactions.length - 1].date }
       : null,

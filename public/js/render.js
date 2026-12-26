@@ -251,7 +251,7 @@ export function renderAllInner() {
   // Shown before it is drawn: a chart takes the width of its card, and the
   // first download's was drawn while the card was still hidden, so its labels
   // came out too small to read until the window changed.
-  document.body.classList.toggle('no-data', data.transactionCount === 0);
+  document.body.classList.toggle('no-data', !data.everyday);
   // Every refresh (a sync, the 5-minute poll, any change) used to rebuild all
   // nine Overview cards even while you were on Budget or Transactions. Now
   // only the screen in view is drawn; the Overview catches up when you open it.

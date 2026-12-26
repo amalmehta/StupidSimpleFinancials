@@ -319,7 +319,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 541 tests, around 30s on an idle machine (26 of them drive
+npm test     # 543 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```

@@ -84,6 +84,8 @@ export function normalizeAccount(account) {
 
 function inferKind(account) {
   const t = String(account.type || '').toLowerCase();
+  // Already one of the kinds: a Roth IRA's "retirement" was listed as "Other asset".
+  if (Object.hasOwn(ACCOUNT_KINDS, t)) return t;
   if (t.includes('credit')) return 'credit';
   if (t.includes('loan') || t.includes('mortgage')) return 'loan';
   if (t.includes('invest') || t.includes('brokerage')) return 'investment';

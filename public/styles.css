@@ -333,7 +333,7 @@ details[open] > summary:not(.btn)::after { transform: translateY(1px) rotate(225
 .rows { display: grid; gap: 2px; }
 .row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .row:last-child { border-bottom: 0; }
-body.no-data #view-dashboard > :not(#recovery-banner) { display: none; }
+body.no-data #view-dashboard > :not(#recovery-banner, #onboarding, #found-card) { display: none; }
 a.row.drill { color: inherit; text-decoration: none; }
 a.row.drill:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .row .name { font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1018,8 +1018,8 @@ a.bill-row:hover, a.row.drill:hover { background: var(--bg); box-shadow: -10px 0
   #badd .add-short { display: inline; }
   /* First run: each way in reads as a sentence, its button under it, instead
      of "Choose a file" folded into two lines beside a column of text. */
-  main #onboarding .row { grid-template-columns: 22px minmax(0, 1fr); gap: 10px 14px; }
-  #onboarding .row .btn { grid-column: 2; justify-self: start; }
+  main #onboarding .with-ico { grid-template-columns: 22px minmax(0, 1fr); gap: 10px 14px; }
+  #onboarding .with-ico .btn { grid-column: 2; justify-self: start; }
   /* Four figures are two by two, not one wide, then two, then one alone. */
   .nw-head:has(> .nw-stat:nth-child(4):last-child) .nw-stat:first-child { grid-column: auto; }
 }
@@ -1203,12 +1203,13 @@ a.bill-row:hover, a.row.drill:hover { background: var(--bg); box-shadow: -10px 0
 .safe-row .btn { margin-top: 12px; }
 /* First run: a page with a name, like every other, then the ways in. */
 #onboarding { display: grid; gap: 20px; }
-#onboarding .row { padding: 18px 0; grid-template-columns: 22px minmax(0, 1fr) auto; }
-#onboarding .row:first-child { padding-top: 4px; }
-#onboarding .row:last-child { padding-bottom: 4px; }
-#onboarding .name { white-space: normal; font-size: 15px; font-weight: 600; }
-#onboarding .meta { margin-top: 2px; max-width: 62ch; font-size: 14px; line-height: 1.5; }
+#onboarding .with-ico { padding: 18px 0; grid-template-columns: 22px minmax(0, 1fr) auto; }
+#onboarding .with-ico:first-child { padding-top: 4px; }
+#onboarding .with-ico:last-child { padding-bottom: 4px; }
+#onboarding .with-ico .name { white-space: normal; font-size: 15px; font-weight: 600; }
+#onboarding .with-ico .meta { margin-top: 2px; max-width: 62ch; font-size: 14px; line-height: 1.5; }
 #onboarding .line-ico { align-self: start; margin-top: 1px; }
+#onboarding .row:has(+ .card-foot) { border-bottom: 0; }
 .account-edit .form-actions { flex-wrap: wrap; justify-content: flex-start; }
 .account-edit .form-actions .gap { flex: 1; }
 @media (max-width: 560px) {

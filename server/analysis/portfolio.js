@@ -75,6 +75,19 @@ export function classifyHolding({ symbol, description } = {}) {
   return 'unknown';
 }
 
+/**
+ * A holding's name as you'd write it. Brokerages send capitals ("FIDELITY 500
+ * INDEX FUND"); a name already in both cases is left as it is.
+ */
+export function holdingName({ symbol, description } = {}) {
+  const raw = String(description || '').trim();
+  if (/^HELD IN MONEY MARKET/i.test(raw)) return 'Cash';
+  if (!raw) return symbol || 'Unknown';
+  if (/[a-z]/.test(raw.replace(/\(cash\)$/, ''))) return raw;
+  return raw.replace(/[A-Z][A-Z']+/g, (w) => (KEEP_CAPS.has(w) ? w : w[0] + w.slice(1).toLowerCase()));
+}
+const KEEP_CAPS = new Set(['ETF', 'ETFS', 'US', 'USA', 'USD', 'REIT', 'TIPS', 'ESG', 'MSCI', 'FTSE', 'SPDR', 'ADR', 'LLC', 'LP', 'PLC', 'NV', 'SA', 'AG', 'SE', 'II', 'III', 'IV', 'AI', 'IBM', 'AMD', 'QQQ', 'NASDAQ', 'ACWI', 'EAFE', 'CD', 'CDS', 'FDIC']);
+
 /** Holdings grouped by class, biggest first, with each group's share. */
 export function assetMix(holdings, total) {
   const by = new Map();
@@ -159,8 +172,9 @@ export function buildPortfolio(accounts, snapshots = [], asOf = today(), { costB
       allocation: total > 0 ? round2((h.marketValue / total) * 100) : 0,
       pricePerShare: h.shares > 0 ? round2(h.marketValue / h.shares) : null,
       assetClass: classifyHolding(h),
+      name: holdingName(h),
     };
-  }).sort((a, b) => b.marketValue - a.marketValue);
+  }).map((h) => ({ ...h, cash: h.assetClass === 'cash' && !h.costKnown })).sort((a, b) => b.marketValue - a.marketValue);
 
   const withCost = holdings.filter((h) => h.costKnown);
   const costBasis = sumMoney(withCost, (h) => h.costBasis);
@@ -176,8 +190,9 @@ export function buildPortfolio(accounts, snapshots = [], asOf = today(), { costB
     costBasis,
     gain,
     gainPct: costBasis > 0 ? round2((gain / costBasis) * 100) : null,
-    // Positions whose cost is unknown are excluded from the return, and said so.
-    valueWithoutCostBasis: round2(total - valueWithCost),
+    // Positions whose cost is unknown are excluded from the return, and said
+    // so. Cash isn't one: a dollar cost a dollar.
+    valueWithoutCostBasis: sumMoney(holdings.filter((h) => !h.costKnown && !h.cash), (h) => h.marketValue),
     holdings,
     mix: assetMix(holdings, total),
     accounts: invested.map((a) => ({

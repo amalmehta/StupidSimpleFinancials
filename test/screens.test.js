@@ -70,6 +70,37 @@ test('with nothing imported, every screen says what will be there and how to sta
 });
 
 // ------------------------------------------------------------ adding files
+test('with only a brokerage in, the Overview says what it comes to, not $0 spent', { skip }, async () => {
+  await goto('dashboard');
+  await click('#open-data');
+  await choose({ 'Portfolio_Positions_Dec-20-2026.csv': `Account Number,Account Name,Symbol,Description,Quantity,Last Price,Current Value,Cost Basis Total,Type
+Z99998888,Individual,SPAXX**,HELD IN MONEY MARKET,,,$1500.00,,Cash,
+Z99998888,Individual,FXAIX,FIDELITY 500 INDEX FUND,100,$200.00,$20000.00,$15000.00,Cash,
+` });
+  await until(`/Z?8888|8888/.test($('#import-note').innerText)`, 'the positions');
+  await run(`$('#data-dialog').close();`);
+  await until(`/Your investments are worth \\$21,500/.test($('#onboarding').innerText)`, 'what they come to');
+  assert.equal(await run(`return !!$('#ob-import').offsetWidth && !$('#hero').offsetWidth && !/get your money/i.test($('#onboarding').innerText);`), true);
+  await click('#onboarding [data-go-view="investments"]');
+  await until(`/Fidelity 500 Index Fund/.test($('#pf-body').innerText)`, 'the holdings');
+  assert.equal(await run(`return /[^0-9]0 shares|add what you paid/.test($('#pf-body').innerText);`), false, 'cash has no shares or price to ask about');
+
+  // Its activity alone is money moving inside it, not a month of $0.
+  await goto('dashboard');
+  await click('#open-data');
+  await choose({ 'History_for_Account_Z99998888.csv': `Run Date,Action,Symbol,Description,Type,Quantity,Price ($),Commission ($),Fees ($),Accrued Interest ($),Amount ($),Cash Balance ($),Settlement Date
+${us(daysAgo(3))},YOU BOUGHT FIDELITY 500 INDEX FUND (FXAIX) (Cash),FXAIX,FIDELITY 500 INDEX FUND,Cash,2.5,200,,,,-500.00,1500.00,
+${us(daysAgo(4))},Electronic Funds Transfer Received (Cash), ,No Description,Cash,0.000,,,,,500.00,2000.00,
+` });
+  await until(`/2 added/.test($('#import-note').innerText)`, 'its activity');
+  await run(`$('#data-dialog').close();`);
+  assert.equal((await dashboard()).everyday, false);
+  assert.equal(await run(`return !!$('#ob-import').offsetWidth && !$('#hero').offsetWidth;`), true);
+  await run(`const { api, apply } = await import('/js/load.js'); apply(await api('/api/accounts/remove', { accountId: 'fidelity-8888' }));`);
+  assert.equal((await dashboard()).accounts.length, 0);
+  await clearToasts();
+});
+
 test('a file let go of anywhere on the window is added, once', { skip }, async () => {
   const { chase, citi } = files();
   await goto('dashboard');

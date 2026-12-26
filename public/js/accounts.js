@@ -2,7 +2,7 @@
 import { $, ACCOUNT_KINDS, data, dayOf, dt, esc, money, pendingFiles } from './base.js';
 import { api, apply } from './load.js';
 import { gate } from './gate.js';
-import { ask, toast, typedAmount } from './notifications.js';
+import { ask, setView, toast, typedAmount } from './notifications.js';
 import { openTransactions } from './palette.js';
 
 // ------------------------------------------------------------- accounts
@@ -442,7 +442,7 @@ export function showImported(name, res, again) {
       ${h.older?.length ? `<div class="hint" style="margin-top:6px"><strong>Left as they were:</strong> ${esc(h.older.join(', '))}, which already had a newer download.</div>` : ''}
       <div class="hint" style="margin-top:6px">Shown under Investments and Net worth. Import a newer positions file to refresh them.</div>
     </div>`;
-    toast('info', 'Holdings imported', `${h.accounts.length} account${h.accounts.length === 1 ? '' : 's'} from ${name}.`);
+    toast('info', 'Holdings imported', `${h.accounts.length} account${h.accounts.length === 1 ? '' : 's'} from ${name}.`, outside ? () => setView('investments') : null);
     return;
   }
   const dupeNote = res.nearDuplicateCount
@@ -479,7 +479,7 @@ export function showImported(name, res, again) {
   </div>`;
   wireImportActions(note, res, name, again);
   if (outside && (res.nearDuplicateCount || res.gap || res.capped)) show();
-  else toast('info', res.added ? 'Statement imported' : 'Nothing new in it', `${res.added} transactions from ${name}.`, outside ? show : null);
+  else toast('info', res.added ? 'Statement imported' : 'Nothing new in it', `${res.added} transaction${res.added === 1 ? '' : 's'} from ${name}.`, outside ? show : null);
 }
 
 export function renderSync() {

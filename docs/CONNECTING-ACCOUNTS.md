@@ -95,12 +95,14 @@ what happened, so it becomes holdings on each account — the same shape a
 synced brokerage arrives in — and shows under **Investments** and **Net
 worth**, dated by the "Date downloaded" line. Importing a newer file replaces
 the holdings; there is nothing to undo. Money-market core positions are shown
-as cash with no return, and an empty sweep ($0.00) isn't listed; "Pending
+as cash with no return and never asked what they cost, and an empty sweep ($0.00) isn't listed; "Pending
 Activity" counts toward the balance only. A name or type you gave the account
 stays, as it does through a sync; until December 2026 the file was copied
 over the account, putting Fidelity's name back. An older download than the
 one already in leaves that account as it was and says so; one newer than a
 figure you typed replaces it. An IRA, Roth or 401(k) is typed Retirement.
+With only Fidelity in, the Overview shows what the accounts come to and asks
+for the card or bank you spend from, rather than a month of $0.
 
 **Fidelity Visa** (issued by Elan). An ordinary signed card export; it used to
 be mistaken for a Copilot migration because it shares Copilot's `Date, Name,

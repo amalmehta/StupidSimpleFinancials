@@ -248,6 +248,23 @@ ${FOOTER}`;
   assert.ok(!after.body.dashboard.netWorth.uncountedAssets.includes('Fidelity ····4444'));
 });
 
+test('with only Fidelity in: a Roth is an investment, cash asks nothing', async () => {
+  const { buildNetWorth } = await import('../server/analysis/networth.js');
+  const { buildPortfolio, holdingName } = await import('../server/analysis/portfolio.js');
+  const { accounts } = parseBankExport(FIDELITY_POSITIONS, { accountId: 'fid', asOf: '2026-12-20' });
+  const nw = buildNetWorth(accounts, [], '2026-12-20');
+  assert.deepEqual(nw.groups.map((g) => g.group), ['Investments'], 'a Roth IRA was under "Other"');
+
+  const p = buildPortfolio(accounts, [], '2026-12-20');
+  const cash = p.holdings.find((h) => h.symbol === 'SPAXX');
+  assert.equal(cash.name, 'Cash');
+  assert.equal(cash.cash, true, 'so it is not asked what was paid for it');
+  assert.equal(p.valueWithoutCostBasis, 0, 'nor counted as a cost that is missing');
+  assert.equal(p.holdings.find((h) => h.symbol === 'VTI').name, 'Vanguard Total Stock Market ETF');
+  assert.equal(holdingName({ symbol: 'X', description: 'Vanguard S&P 500 ETF' }), 'Vanguard S&P 500 ETF', 'already readable: left alone');
+  assert.equal(holdingName({ symbol: 'X' }), 'X');
+});
+
 test('money sent to Fidelity is saved once, not again when it buys a fund', async () => {
   const { buildCashFlow } = await import('../server/analysis/insights.js');
   const fromBank = { id: 'b', accountId: 'chk', date: '2026-11-18', description: 'FIDELITY INVESTMENTS MONEYLINE', amount: -500, ...categorize('FIDELITY INVESTMENTS MONEYLINE', -500) };

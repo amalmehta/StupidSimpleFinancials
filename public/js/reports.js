@@ -3,6 +3,7 @@ import { $, data, dt, esc, money, monthName, nameOf } from './base.js';
 import { catIcon } from './icons.js';
 import { api, apply, load } from './load.js';
 import { authStatus, gate, showRecoveryKey, showUnlock } from './gate.js';
+import { ADD_FIRST } from './render.js';
 import { cardGap, chartWidth, labelEvery, markAttrs, wireReadout } from './overview.js';
 import { ask, toast, typedAmount } from './notifications.js';
 
@@ -20,9 +21,10 @@ export async function renderReports() {
   const gap = cardGap();
 
   // --- cash flow
-  if (!cf.series.length) {
-    $('#cf-note').textContent = 'nothing imported yet';
-    $('#cf-body').innerHTML = '<div class="empty">Income and spending by month appear here once there is something imported.</div>';
+  if (!cf.series.length || !data.everyday) {
+    $('#cf-note').textContent = '';
+    $('#rep-note').textContent = 'Where the money came from, where it went, and what you kept.';
+    $('#cf-body').innerHTML = `<div class="empty">Income and spending by month appear here once the card or bank you spend from is in. ${ADD_FIRST}</div>`;
   } else {
   // The answer, at the top of the page: over the months there are, and "kept",
   // which is what income less spending is.
@@ -210,6 +212,12 @@ export function updateInvestNav() {
  * statement, and two of them had to be hidden to fit it on a phone.
  */
 function holdingRow(h) {
+  const label = `${esc(h.name)}${h.symbol && h.name !== h.symbol ? ` <span class="share">${esc(h.symbol)}</span>` : ''}`;
+  if (h.cash) return `
+        <div class="row holding">
+          <div style="min-width:0"><div class="name wrap">${label}</div><div class="meta">not invested</div></div>
+          <div class="amt">${money(h.marketValue)}</div>
+        </div>`;
   const paid = h.costEntered
     ? `paid <button class="linkish" data-basis="${esc(h.symbol)}" title="Entered by you. Click to change or clear">${money(h.costBasis)}</button>`
     : h.costKnown ? `paid ${money(h.costBasis)}`
@@ -218,7 +226,7 @@ function holdingRow(h) {
   return `
         <div class="row holding">
           <div style="min-width:0">
-            <div class="name wrap">${esc(h.description || h.symbol || 'Unknown')}${h.symbol && h.description ? ` <span class="share">${esc(h.symbol)}</span>` : ''}</div>
+            <div class="name wrap">${label}</div>
             <div class="meta">${h.shares.toLocaleString(undefined, { maximumFractionDigits: 3 })} shares${h.pricePerShare != null ? ` at ${money(h.pricePerShare, { cents: true })}` : ''} · <span class="nowrap">${paid}</span>${h.accounts.length > 1 ? ` · in ${h.accounts.length} accounts` : ''}</div>
           </div>
           <div class="amt">${money(h.marketValue)}${h.gain == null ? '' : `<div class="vs ${h.gain >= 0 ? 'less' : 'more'}">${h.gain >= 0 ? 'up' : 'down'} ${money(Math.abs(h.gain))}, ${pct1(Math.abs(h.gainPct))}</div>`}</div>
@@ -236,8 +244,8 @@ export async function renderPortfolio() {
   if (!portfolio.available) {
     $('#pf-note').textContent = '';
     body.innerHTML = `<div class="empty"><strong>No holdings yet</strong>
-      A brokerage or retirement account connected through SimpleFIN
-      reports its positions, and they show up here.</div>`;
+      Add Fidelity's Positions download, or connect a brokerage or retirement
+      account, and what you hold shows here. <button class="linkish" data-open-accounts>Add one</button></div>`;
     return;
   }
 

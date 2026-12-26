@@ -68,8 +68,8 @@ export default {
     // A vault with no passphrase is being given one, which is a different
     // thing from changing one: there is no `current` to check, a recovery
     // key has to be minted, and the session rules change underneath the
-    // caller. The store is not re-encrypted either way — only the wrapping
-    // of the data key moves.
+    // caller. It also gets a new data key, so everything is re-encrypted;
+    // changing a passphrase later only re-wraps that key.
     //
     // Local mode has no login, so this needs no credential. That is not a
     // new weakness: anything running as you could already read these files,

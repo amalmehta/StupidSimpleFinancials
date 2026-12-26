@@ -159,6 +159,6 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
 - **Without a passphrase, the key is kept beside the data.** Anyone signed in as
   you can open it, and so can anyone with a copy of the whole folder: a backup
   of the computer, or a stolen disk that isn't encrypted. If that matters
-  to you, set a passphrase, and do it before adding data: a backup made earlier
-  [can still open it](SECURITY.md#how-your-data-is-protected).
+  to you, set a passphrase. A backup made before you do
+  [still opens what was in it then](SECURITY.md#how-your-data-is-protected).
 

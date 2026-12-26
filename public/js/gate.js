@@ -135,15 +135,15 @@ const line = (paths) => `<svg class="line-ico" viewBox="0 0 20 20" aria-hidden="
  * when it opens without a passphrase, or "not connected" once a bank is.
  */
 $('#open-protection').onclick = async () => {
-  const { mode, lockMinutes } = await authStatus();
+  const { mode, lockMinutes, olderCopiesOpen } = await authStatus();
   const locked = mode === 'passphrase';
   const synced = data?.simplefin?.connected;
   const rows = [
     ['', '<path d="M10 2.8 4.2 4.9v4.7c0 3.7 2.4 6.2 5.8 7.6 3.4-1.4 5.8-3.9 5.8-7.6V4.9z"/><path d="m7.4 9.9 1.9 1.9 3.4-3.6"/>', 'Encrypted, on this computer',
       'Your accounts and spending are scrambled before they are saved here. There is no account to make, and nobody who made this app can see them.'],
     [locked ? '' : 'open', '<rect x="4" y="8.8" width="12" height="8" rx="2"/><path d="M6.8 8.8V6.4a3.2 3.2 0 0 1 6.4 0v2.4"/>', locked ? 'Locked with your passphrase' : 'Opens without a passphrase',
-      locked ? `It opens only with a passphrase or the recovery key. If you added yours later, a backup of this computer from before then can still open it.${lockMinutes ? ` It locks itself after ${lockMinutes} minutes without use.` : ''}`
-        : 'Anyone signed in to this computer as you can open it, and so can someone with a copy of its whole folder, such as a backup of this computer. A passphrase stops both, except from backups made before you set it.'],
+      locked ? `It opens only with a passphrase or the recovery key, even for someone with a copy of the files.${olderCopiesOpen ? ' One exception: a backup of this computer from before you added your passphrase can still open it.' : ''}${lockMinutes ? ` It locks itself after ${lockMinutes} minutes without use.` : ''}`
+        : 'Anyone signed in to this computer as you can open it, and so can someone with a copy of its whole folder, such as a backup of this computer. A passphrase stops both. A backup made before you add one still opens what was in it then.'],
     ['', '<path d="M4 7.4h11.5M12.7 4.6l2.8 2.8-2.8 2.8M16 12.6H4.5M7.3 9.8l-2.8 2.8 2.8 2.8"/>', synced ? 'Connected to SimpleFIN, to read only' : 'Not connected to any bank',
       synced ? 'It fetches new activity for you. Your bank password is never asked for here, and this app can\'t move money.'
         : `It reads only the files you add${data?.settings?.watchDownloads ? ', and looks for bank files in Downloads' : ''}. Your bank password is never asked for here, and this app can't move money.`],

@@ -15,11 +15,12 @@
 //
 // Wrapping the DEK rather than encrypting with the passphrase directly means
 // changing the passphrase rewrites one small file instead of the whole store.
+// Adding the first one is different: that makes a new DEK (see setPassphrase).
 
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  KDF, deriveKey, newKey, newRecoveryKey, open as openEnvelope,
+  KDF, deriveKey, isEnvelope, newKey, newRecoveryKey, open as openEnvelope,
   randomBytes, seal, writeFileSecure,
 } from './crypto.js';
 
@@ -46,6 +47,7 @@ export class Vault {
     this.file = path.join(dataDir, 'vault.json');
     this.localKeyFile = path.join(dataDir, 'local.key');
     this.dek = null;
+    this.previous = null; // the key before a passphrase was added, until every file has moved
     this.member = null;
   }
 
@@ -141,8 +143,9 @@ export class Vault {
         const key = deriveKey(typed, slot.salt, record.kdf);
         this.dek = Buffer.from(openEnvelope(slot.wrapped, key), 'base64');
         this.member = { id: slot.id, name: slot.name, role: slot.role, via: slot.kind };
-        return this.dek;
-      } catch { /* wrong key for this slot; try the next */ }
+      } catch { continue; /* wrong key for this slot; try the next */ }
+      this.finishRekey(); // only if adding the passphrase was cut short
+      return this.dek;
     }
     // GCM authentication failing is the only signal, and it is the right one:
     // it does not reveal whether the passphrase was close, or whose it was.
@@ -228,22 +231,23 @@ export class Vault {
 
   lock() {
     this.dek = null;
+    this.previous = null;
     this.member = null;
   }
 
   /**
    * Put a passphrase on a vault that never had one.
    *
-   * The data key itself does not change, so nothing on disk is re-encrypted:
-   * the store, the provider credentials and every backup stay readable
-   * through the move. Only the wrapping changes — which is the entire reason
-   * the key is wrapped rather than derived from the passphrase directly.
+   * This makes a new data key and re-encrypts everything with it. Until 1.4.0
+   * only the wrapping changed, and that left a hole: a copy of the folder from
+   * before (a Time Machine backup, say) holds local.key, which opens the data
+   * key, which went on opening everything saved afterwards. Now such a copy
+   * opens what was in it and nothing since.
    *
-   * The first-run screen says "you can change this later". Until this
-   * existed, that held in one direction only: a local vault could never take
-   * a passphrase, which also meant it could never be shared, even though
-   * `addMember` told you to set one. The way across was to delete the vault
-   * and start again, losing everything it protected.
+   * The new record is written first, with the old key sealed inside it under
+   * the new one, and the files follow one at a time. So at every moment each
+   * file opens with a key this record leads to, and a run cut short is
+   * finished by the next unlock.
    */
   setPassphrase(passphrase, { owner = null } = {}) {
     const record = this.read();
@@ -256,7 +260,8 @@ export class Vault {
     // Local mode opens with no secret, so anyone who can read these files can
     // do this — which is precisely who it is for, and no weaker than the
     // protection they have today.
-    const dek = this.dek || this.unlock();
+    const previous = this.dek || this.unlock();
+    const dek = newKey();
 
     const now = new Date().toISOString();
     const salt = randomBytes(16).toString('base64');
@@ -277,17 +282,85 @@ export class Vault {
         salt: recoverySalt,
         wrapped: seal(dek.toString('base64'), deriveKey(recoveryKey, recoverySalt), 'dek'),
       },
+      previous: seal(previous.toString('base64'), dek, 'previous'),
       rotatedAt: now,
     }, null, 2));
 
-    // Only once the new record is safely on disk. The key file opens nothing
-    // now, and a dead key sitting beside an encrypted store is exactly the
-    // thing someone later reads as "this is still local".
-    try { fs.rmSync(this.localKeyFile, { force: true }); } catch { /* best effort */ }
-
     this.dek = dek;
+    this.previous = previous;
     this.member = { id: 'owner', name: owner || 'You', role: ROLES.OWNER, via: 'member' };
+    // Whatever happens in here, the passphrase is set, and the recovery key
+    // has to reach the person: this is the only time it exists.
+    this.finishRekey();
     return { mode: MODES.PASSPHRASE, recoveryKey };
+  }
+
+  /**
+   * Move every file still under the previous key to the current one, then
+   * forget the previous one. Safe to run again: a file already moved is
+   * passed over. A file neither key opens (damaged, or another vault's) is
+   * left exactly as it is.
+   */
+  finishRekey() {
+    const record = this.read();
+    if (!record?.previous || !this.dek) return true;
+    try {
+      this.previous ||= Buffer.from(openEnvelope(record.previous, this.dek), 'base64');
+      // It opens nothing now, and a key sitting beside an encrypted store is
+      // exactly the thing someone later reads as "this is still local".
+      fs.rmSync(this.localKeyFile, { force: true });
+      let failed = null;
+      for (const file of this.files()) {
+        try {
+          const raw = fs.readFileSync(file, 'utf8');
+          if (!isEnvelope(raw) || opens(raw, this.dek) != null) continue;
+          const plain = opens(raw, this.previous);
+          if (plain != null) writeFileSecure(file, seal(plain, this.dek, JSON.parse(raw).aad));
+        } catch (err) { failed = err; } // the others can still move
+      }
+      if (failed) throw failed;
+      delete record.previous;
+      record.rekeyedAt = new Date().toISOString();
+      writeFileSecure(this.file, JSON.stringify(record, null, 2));
+      this.previous = null;
+      return true;
+    } catch (err) {
+      // A full disk, say. Both keys are still in reach, so everything opens.
+      console.error(`[vault] some files are not under the new key yet (${err.message}). The next unlock tries again.`);
+      return false;
+    }
+  }
+
+  /**
+   * Every file that could hold something encrypted: all books, their backups,
+   * the bank connection. Not a write cut short (.tmp), which nothing reads.
+   */
+  files() {
+    return [this.dir, path.join(this.dir, 'backups')].flatMap((dir) => {
+      if (!fs.existsSync(dir)) return [];
+      return fs.readdirSync(dir).map((f) => path.join(dir, f))
+        .filter((f) => f !== this.file && !f.endsWith('.tmp') && fs.statSync(f, { throwIfNoEntry: false })?.isFile());
+    });
+  }
+
+  /** Decrypt a file's contents. @throws when no key held here opens it. */
+  open(text) {
+    if (this.previous) {
+      const plain = opens(text, this.key()) ?? opens(text, this.previous);
+      if (plain != null) return plain;
+    }
+    return openEnvelope(text, this.key());
+  }
+
+  /**
+   * Would a copy of the folder from before the passphrase open today's data?
+   * Only where one was added before 1.4.0, which kept the same key.
+   */
+  olderCopiesOpen() {
+    const record = this.read();
+    if (record?.mode !== MODES.PASSPHRASE || record.rekeyedAt) return false;
+    const owner = this.members().find((m) => m.role === ROLES.OWNER);
+    return !!owner && owner.addedAt !== record.createdAt;
   }
 
   /** Re-wrap the same DEK under a new passphrase; the store is untouched. */
@@ -321,6 +394,15 @@ export class Vault {
   key() {
     if (!this.dek) throw new Error('The vault is locked.');
     return this.dek;
+  }
+}
+
+/** The text inside, or null when this key isn't the one. */
+function opens(text, key) {
+  try {
+    return openEnvelope(text, key);
+  } catch {
+    return null;
   }
 }
 

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 import { Vault, MODES } from '../server/vault.js';
 import { RateLimiter } from '../server/http-security.js';
@@ -772,7 +772,7 @@ test('a local vault takes a passphrase, and the data survives the move', async (
     assert.ok(!fs.existsSync(path.join(dir, 'local.key')),
       'the key file is gone — it opens nothing now, and leaving it reads as "still local"');
 
-    // The point of wrapping the data key: the store was never rewritten.
+    // Everything was re-encrypted on the way, and reads back the same.
     const reopened = new Vault(dir);
     reopened.unlock('a good long passphrase');
     const after = await freshStore(dir, reopened);
@@ -786,6 +786,124 @@ test('a local vault takes a passphrase, and the data survives the move', async (
     assert.ok(viaRecovery.unlocked);
   } finally {
     process.env.SSF_DATA_DIR = prev;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** A local vault with everything the data key protects: two sets of books, a daily backup, removed books, a bank connection. */
+function localBooks(dir) {
+  const vault = new Vault(dir);
+  vault.initialize({ mode: MODES.LOCAL });
+  fs.mkdirSync(path.join(dir, 'backups'));
+  const files = {
+    'state.json': ['{"books":"mine"}', 'store'], 'state-business.json': ['{"books":"business"}', 'store'],
+    'state-removed.json': ['{"books":"removed"}', 'store'], 'backups/state-2026-01-01.json': ['{"books":"older"}', 'store'],
+    'simplefin-access.json': ['https://user:pass@bridge.example/simplefin', 'secret'],
+  };
+  for (const [name, [text, aad]] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), seal(text, vault.key(), aad));
+  return { vault, files };
+}
+const allOpen = (vault, dir, files, when) => {
+  for (const [name, [text]] of Object.entries(files)) assert.equal(vault.open(fs.readFileSync(path.join(dir, name), 'utf8')), text, `${name} ${when}`);
+};
+
+test('a copy of the folder from before the passphrase opens nothing saved since', () => {
+  const dir = tmp(); const copy = tmp();
+  try {
+    const { vault, files } = localBooks(dir);
+    fs.cpSync(dir, copy, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'state.json.corrupt-x'), seal('{}', Buffer.alloc(32, 7), 'store'));
+    const damaged = fs.readFileSync(path.join(dir, 'state.json.corrupt-x'), 'utf8');
+    const { recoveryKey } = vault.setPassphrase('a good long passphrase');
+
+    const old = new Vault(copy);
+    old.unlock();
+    allOpen(old, copy, files, 'still opens in the old copy, as it was then');
+    for (const name of Object.keys(files)) {
+      assert.throws(() => old.open(fs.readFileSync(path.join(dir, name), 'utf8')), undefined, `${name} must not open with the older key`);
+    }
+    const record = JSON.parse(fs.readFileSync(path.join(dir, 'vault.json'), 'utf8'));
+    assert.ok(!record.previous, 'the older key is forgotten once nothing needs it');
+    assert.equal(vault.olderCopiesOpen(), false);
+    assert.equal(fs.readFileSync(path.join(dir, 'state.json.corrupt-x'), 'utf8'), damaged, 'what no key opens is left alone');
+
+    for (const secret of ['a good long passphrase', recoveryKey]) {
+      const again = new Vault(dir);
+      again.unlock(secret);
+      allOpen(again, dir, files, 'opens with the new key');
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(copy, { recursive: true, force: true });
+  }
+});
+
+test('stopped at any moment while a passphrase is added, everything still opens', () => {
+  // The process ends just before its nth file lands: a crash, or a power cut.
+  const script = `
+    import fs from 'node:fs';
+    const { Vault } = await import(process.argv[1]);
+    const vault = new Vault(process.argv[2]);
+    vault.unlock();
+    let n = Number(process.argv[3]); const real = fs.renameSync;
+    fs.renameSync = (...a) => { if (n-- === 0) process.exit(9); return real(...a); };
+    vault.setPassphrase('a good long passphrase');`;
+  let stops = 0;
+  for (let n = 0; ; n++) {
+    const dir = tmp();
+    try {
+      const { files } = localBooks(dir);
+      const { status, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', script, path.join(ROOT, 'server', 'vault.js'), dir, String(n)], { encoding: 'utf8' });
+      assert.ok(status === 9 || status === 0, stderr);
+      const vault = new Vault(dir);
+      if (n === 0) assert.equal(vault.mode(), MODES.LOCAL, 'before the first file nothing has changed');
+      vault.unlock(vault.mode() === MODES.LOCAL ? null : 'a good long passphrase');
+      allOpen(vault, dir, files, `after stopping at file ${n}`);
+      if (n > 0) {
+        assert.ok(!vault.read().previous, `the next unlock finishes the move (stopped at ${n})`);
+        assert.ok(!fs.existsSync(path.join(dir, 'local.key')));
+      }
+      if (status === 0) break;
+      stops++;
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  assert.equal(stops, 7, 'the vault, five files, and the vault again');
+});
+
+test('a file that cannot be rewritten keeps opening, and moves at the next unlock', () => {
+  const dir = tmp();
+  const real = fs.renameSync; const say = console.error;
+  try {
+    const { vault, files } = localBooks(dir);
+    console.error = () => {};
+    fs.renameSync = (from, to) => { if (to.endsWith('state-business.json')) throw new Error('ENOSPC'); return real(from, to); };
+    const { recoveryKey } = vault.setPassphrase('a good long passphrase');
+    assert.ok(recoveryKey, 'the recovery key is still handed over: there is no second chance to see it');
+    allOpen(vault, dir, files, 'opens with a file left behind');
+    vault.lock();
+    fs.renameSync = real;
+    vault.unlock('a good long passphrase');
+    assert.ok(!vault.read().previous);
+    allOpen(vault, dir, files, 'opens once moved');
+  } finally {
+    fs.renameSync = real; console.error = say;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a passphrase added by an earlier version is known to leave older copies open', () => {
+  const dir = tmp();
+  try {
+    const vault = new Vault(dir);
+    vault.initialize({ mode: MODES.PASSPHRASE, passphrase: 'a good long passphrase' });
+    assert.equal(vault.olderCopiesOpen(), false, 'chosen on first run, there is no older copy');
+    const record = vault.read();
+    record.members[0].addedAt = '2030-01-01T00:00:00.000Z'; // as 1.3.0 left it
+    fs.writeFileSync(path.join(dir, 'vault.json'), JSON.stringify(record));
+    assert.equal(vault.olderCopiesOpen(), true);
+  } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

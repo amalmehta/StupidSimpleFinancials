@@ -22,7 +22,7 @@ import { generateDemoData } from './ingest/demo.js';
 import { assignStableIds, today } from './util.js';
 import { CATEGORY_NAMES, applyTransactionMeta, applyUserCategories, categorize, compileRules, isCardPaymentReceived, isCardPaymentSent, merchantName } from './analysis/categorize.js';
 import { dropLocation, normalizeMerchant } from './util.js';
-import { isEnvelope, open as openEnvelope, seal, writeFileSecure } from './crypto.js';
+import { isEnvelope, seal, writeFileSecure } from './crypto.js';
 import { round2 } from './util.js';
 import { CONTRIBUTION_ACTION } from './ingest/banks.js';
 import { sameMoney } from './money.js';
@@ -280,7 +280,7 @@ export class Store {
         // Locked is not damaged. Quarantining here would move someone's
         // entire history aside because they had not typed their passphrase.
         if (!key) return { ok: false, locked: true, error: 'encrypted, and the vault is locked' };
-        return { ok: true, state: JSON.parse(openEnvelope(raw, key)), encrypted: true };
+        return { ok: true, state: JSON.parse(this.vault.open(raw)), encrypted: true };
       }
       // Written before encryption. Parse it, and the next save re-writes it
       // sealed — which is how an existing install upgrades with no extra step.

@@ -31,16 +31,25 @@ it, a synced copy, or a stolen disk that FileVault doesn't encrypt. A passphrase
 closes those from then on. (Until 1.3.0 these pages said that a backup or a
 stolen disk couldn't be read without one. That was wrong.)
 
-**It doesn't close copies made before it.** Adding a passphrase wraps the same
-data key, so a backup of the folder from when there was none still holds a key
-that opens it, and opens newer copies of the data too. If that matters, choose
-the passphrase on first run, or remove the older backups of the folder.
+**Adding a passphrase later** makes a new data key and re-encrypts everything
+with it: every set of books, the daily backups and the bank connection. If it is
+cut short, the next unlock finishes it. A copy of the folder from before then
+still opens what was in it at the time, and nothing saved since. If SimpleFIN was
+connected, that includes the link it reads your accounts with, so also turn that
+connection off at SimpleFIN and make a new one.
+
+**If you added yours before 1.4.0,** the key stayed the same, so a copy from
+before it opens today's data too. The shield says so when this is you. To get a
+new key: save a full backup, quit the app, move its data folder to the Trash,
+open the app again choosing a passphrase, load the backup, and connect your bank
+again. Each set of books needs its own backup. Older backups of the folder still
+open what was in them.
 
 The shield at the foot of the sidebar says which of the two you have, and opens
 to what it means.
 
 The first answer is not the last one: **Accounts & data → Passphrase and sharing** puts a
-passphrase on a vault that has none, and the store is not rewritten to do it.
+passphrase on a vault that has none.
 Demo mode keeps its own vault in `.data/demo/`, so sample data can never
 answer this question on your behalf.
 
@@ -160,7 +169,9 @@ and their own salt:
 - Nobody shares a secret. Two passphrases, one set of books.
 - Changing yours re-wraps only your slot, so rotating a passphrase cannot lock
   the rest of the household out.
-- Revoking someone takes effect immediately — their passphrase stops working.
+- Revoking someone takes effect immediately — their passphrase stops working
+  here. It doesn't change the data key, so a copy of the folder they made while
+  they had access can still open it, and newer copies too.
 - A passphrase that already opens the vault is refused, because at unlock time
   it would be indistinguishable from the member who already has it.
 - Only someone who can open the vault can share it: granting access requires
@@ -168,9 +179,8 @@ and their own salt:
 
 This is sharing on one install, which is what a couple at one kitchen table
 needs. It is not cloud sync across devices, and nothing here pretends it is.
-Local mode has no passphrase to share, so the same panel offers to set one —
-your transactions are not re-encrypted and nothing is lost, because only the
-wrapping of the data key moves.
+Local mode has no passphrase to share, so the same panel offers to set one.
+Nothing is lost: everything is re-encrypted with a new key on the way.
 
 ## Reporting a security problem
 

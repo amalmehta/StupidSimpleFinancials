@@ -333,7 +333,7 @@ sequenceDiagram
   - Passphrase mode: AES-256-GCM under scrypt (N = 32768, r = 8, p = 1) of the passphrase, with an owner slot and a recovery-key slot. The recovery key is shown once.
   - Local mode: a random key in `local.key` (0600).
 - **Unlock** tries each member slot, then the recovery slot. A failure sleeps 400 ms and returns 401.
-- **Setting a passphrase on a local vault** (`vault.setPassphrase`, reached by `POST /api/auth/passphrase` with no `current`) re-wraps the same DEK under scrypt, mints a recovery key, writes the new record, then deletes `local.key`. Nothing on disk is re-encrypted — this is what wrapping the DEK buys. The route issues a session, because local mode needed none and passphrase mode does. There is no reverse.
+- **Setting a passphrase on a local vault** (`vault.setPassphrase`, reached by `POST /api/auth/passphrase` with no `current`) makes a new DEK, wraps it under scrypt, and mints a recovery key. It writes the new record first, with the old DEK sealed inside it (`previous`), then deletes `local.key` and re-encrypts every file: all books, `backups/`, the SimpleFIN secret. Then `previous` is dropped. Until it is, reads try both keys, and any unlock resumes the move (`finishRekey`), so a crash at any point loses nothing. Before 1.4.0 the DEK was only re-wrapped, so a copy of the folder from before opened everything saved after; `olderCopiesOpen` spots those vaults and the protection panel says so. The route issues a session, because local mode needed none and passphrase mode does. There is no reverse.
 - **Sessions** are an in-memory map of random tokens with a 30-minute sliding idle timeout, which the page's own timers (`x-ssf-background`) don't extend. The cookie has no expiry of its own and is `ssf_session`, HttpOnly, SameSite=Strict. A restart re-locks.
 - **Lock** clears all sessions and drops the DEK.
 
@@ -437,7 +437,7 @@ User settings live in the state document (defaults in `analysis/report.js`).
 - Losing both the passphrase and the recovery key loses the data.
 
 ## 1.7 Build, test, deploy
-- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 526 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
+- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 530 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
 - Setting it up and using it: [INSTRUCTIONS.md](INSTRUCTIONS.md). What's in which file: [FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 - **Docker:** `node:24-alpine`, non-root `ssf` user, `/data` volume, `SSF_HOST=0.0.0.0`, healthcheck on `/api/health`. Recommended run: `-p 127.0.0.1:4173:4173`. No TLS or reverse-proxy setup.
 - **CI** (GitHub Actions, push and PR) has four jobs:

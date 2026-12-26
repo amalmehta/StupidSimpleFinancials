@@ -55,6 +55,7 @@ export function authState(req) {
     needsSetup: !vault.exists(),
     locked: vault.mode() === MODES.PASSPHRASE && !authorized(req),
     lockMinutes: LOCK_MINUTES,
+    olderCopiesOpen: vault.olderCopiesOpen(),
   };
 }
 

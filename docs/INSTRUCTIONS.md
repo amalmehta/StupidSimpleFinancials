@@ -319,7 +319,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 526 tests, around 30s on an idle machine (26 of them drive
+npm test     # 530 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```
@@ -370,9 +370,9 @@ doesn't expect. Use `http://localhost:4173` exactly.
 on 4173 precisely so both can run at once.
 
 **I chose "this machine only" and now want a passphrase.** Open **Accounts &
-data → Passphrase and sharing** and set one. The data key does not change, so nothing is
-re-encrypted and nothing is lost: your transactions, rules, budgets and
-backups all come through. You are shown a recovery key once, the key file is
+data → Passphrase and sharing** and set one. Everything is re-encrypted with a new
+key and nothing is lost: your transactions, rules, budgets and backups all come
+through. A backup of the computer from before then still opens what was in it. You are shown a recovery key once, the key file is
 deleted, and the app locks from then on. There is no path back the other way.
 
 **The app opened straight to the dashboard and never asked about a

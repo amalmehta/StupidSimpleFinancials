@@ -426,8 +426,8 @@ export async function renderHousehold() {
     panel.innerHTML = `<div class="note">
       Right now the app opens without a passphrase, using a key saved on this
       computer. Add a passphrase and you can share these books with someone you
-      live with, and a copy of the files on its own can no longer be opened.
-      Nothing is lost or redone.
+      live with, and copies of the files made from then on can't be opened
+      without it. Nothing is lost.
     </div>
     <form id="setpass-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
       <input type="password" id="setpass" placeholder="Choose a passphrase" autocomplete="new-password" minlength="8" required style="flex:1;min-width:170px">

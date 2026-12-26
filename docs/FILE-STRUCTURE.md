@@ -11,7 +11,7 @@ StupidSimpleFinancials/
 ├── server/          the Node process: API, store, crypto, ingest, analysis
 ├── public/          the front end, served as-is
 ├── mac/             the Mac app: a native window that runs the same server and page
-├── test/            node --test suites, 526 tests
+├── test/            node --test suites, 530 tests
 ├── scripts/         the one build-time check that is not a test
 ├── docs/            the instructions, the reference docs, the system design, screenshots
 ├── Dockerfile       single-stage image, non-root, /data volume
@@ -69,7 +69,7 @@ StupidSimpleFinancials/
 | [`background.js`](../server/background.js) | 127 | What happens without a click: syncing on a schedule, and the hourly notification check |
 | [`store.js`](../server/store.js) | 1250 | The local JSON store. Batched atomic writes, a serialised mutation queue, a revision counter, daily backups and quarantine for damaged files |
 | [`dashboard.js`](../server/dashboard.js) | 270 | Turns a store into the one payload the UI renders, memoised on the store revision, and decides which alerts are due to be pushed |
-| [`vault.js`](../server/vault.js) | 339 | Key management. One data-encryption key wrapped by a passphrase (scrypt) or a local key file, with member slots and a recovery slot. Re-wrapping is how a passphrase is set, changed or shared without touching the store |
+| [`vault.js`](../server/vault.js) | 339 | Key management. One data-encryption key wrapped by a passphrase (scrypt) or a local key file, with member slots and a recovery slot. Re-wrapping is how a passphrase is changed or shared without touching the store; adding the first one makes a new key and re-encrypts everything |
 | [`crypto.js`](../server/crypto.js) | 121 | AES-256-GCM envelopes and scrypt derivation, Node's own `crypto` only |
 | [`secrets.js`](../server/secrets.js) | 56 | Writes provider credentials under the same key, envelope and permissions as the store |
 | [`http-security.js`](../server/http-security.js) | 129 | Response headers, CSRF tokens and rate limiting |
@@ -169,7 +169,7 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`Info.plist`](../mac/Info.plist) | 58 | Bundle name, id, icon, finance category, local networking only |
 | [`AppIcon.svg`](../mac/AppIcon.svg) | 17 | The icon on the macOS grid; `build-app.sh` renders it to `.icns` |
 
-## `test/` — 526 tests, `node --test`
+## `test/` — 530 tests, `node --test`
 
 Every suite runs offline against a temporary data directory; nothing touches
 `.data/` or the network.
@@ -178,7 +178,7 @@ Every suite runs offline against a temporary data directory; nothing touches
 | --- | --- | --- |
 | [`engine.test.js`](../test/engine.test.js) | 887 | Parsers, categorisation, recurring detection, the report arithmetic |
 | [`api.test.js`](../test/api.test.js) | 719 | Routing, validation, status codes, the cross-origin guard, persistence, concurrency |
-| [`security.test.js`](../test/security.test.js) | 867 | One test per critical finding: silent corruption loss, no auth, plaintext at rest, plaintext credentials, no backups, writes lost on exit |
+| [`security.test.js`](../test/security.test.js) | 985 | One test per critical finding: silent corruption loss, no auth, plaintext at rest, plaintext credentials, no backups, writes lost on exit |
 | [`notify.test.js`](../test/notify.test.js) | 412 | Flags marked sent when delivery failed, 4am pop-ups, forged notification bodies |
 | [`simplefin.test.js`](../test/simplefin.test.js) | 991 | The whole SimpleFIN protocol surface against an injected `fetch` |
 | [`product.test.js`](../test/product.test.js) | 1055 | Envelopes, goals, net worth, debt payoff, cash flow, forecasting, transfer pairing |

@@ -9,7 +9,7 @@
 // next time they are written, so an existing install upgrades itself.
 
 import fs from 'node:fs';
-import { isEnvelope, open as openEnvelope, seal, writeFileSecure } from './crypto.js';
+import { isEnvelope, seal, writeFileSecure } from './crypto.js';
 
 let vaultRef = null;
 
@@ -33,7 +33,7 @@ export function readSecret(file) {
   const k = key();
   if (!k) return null; // encrypted but locked: absent, not broken
   try {
-    return openEnvelope(raw, k).trim() || null;
+    return vaultRef.open(raw).trim() || null;
   } catch {
     console.error(`[secrets] ${file} could not be decrypted — it may belong to a different vault.`);
     return null;

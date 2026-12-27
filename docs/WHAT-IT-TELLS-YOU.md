@@ -47,7 +47,8 @@ which is how it catches:
 - genuinely redundant services — four video streamers, two gyms — grouped by
   *kind* of service, not by category label
 - bills like electricity that recur reliably at a varying amount, kept separate
-  so they don't generate false "price rise" alerts
+  so they don't generate false "price rise" alerts. A charge that has been the
+  same to the cent and then changes once is a new price straight away
 - regular spending (the weekly shop, gas, a lunch spot) is never given a price
   rise or a trial: a few bigger weeks once read as "Trader Joe's raised its
   price 28%", and with auto-queue on it was queued for cancellation. Its usual
@@ -255,9 +256,13 @@ spent once you're over; how it is worked out, and where the month should
 land, open under it. The biggest ways to save, month by month and recent
 activity wait behind one line at the foot, which stays open if you leave it
 open. When
-nothing has been imported for a week or more, the month's figure says so
-under it: "nothing imported after Nov 28, 22 days ago", with a link to
-*Accounts & data*. Without it, January 3 with nothing imported since
+nothing has been imported for a week or more, the month's figure says so. With
+nothing of this month in at all, the card says how far your data goes instead
+of "$0 spent", and which accounts to download and from what day. If one
+account is up to date and another isn't, it names the one that's behind; that
+goes by the account's own habits, so savings that move once a month aren't
+chased after two weeks. A bill due after the download ends is "not added
+yet", never late. Without it, January 3 with nothing imported since
 December 19 read "$0 spent, $121 a day safe to spend". Until the data
 catches up, no daily figure or month-end estimate is given, rather than ones
 read off a month missing its latest weeks, and the Budget line adds "nothing imported after …". The

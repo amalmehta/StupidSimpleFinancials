@@ -113,6 +113,11 @@ the bank to a Fidelity brokerage ("FIDELITY INVESTMENTS MONEYLINE") is
 Savings. Until December 2026 both were read as Dining, because "FIDELITY"
 contains "DELI". Rows already imported are corrected on the next start.
 
+**The card number in a file's name** settles whose it is. "Citi 4821 old.csv"
+and "Citi 4821 new.csv" are one card, whatever else you call them. Drop in as
+many files at once as you like: past 30 in a minute the page waits, says so,
+and carries on.
+
 **Citi.** Open the card, then **Download** above the transaction list; pick
 the period and CSV. A period in the file's name ("Since Dec 1, 2026", "Year to
 date") isn't part of the account's, so each download joins the same "Citi

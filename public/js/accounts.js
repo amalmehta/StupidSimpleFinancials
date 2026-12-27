@@ -402,7 +402,18 @@ export async function importFiles(files) {
       // The server names the account from the file, without the download
       // date a bank stamps into it, so next month's export joins this one.
       const body = { filename: file.name, content, signHint: $('#signHint').value };
-      const send = (more) => api('/api/import', { ...body, ...more });
+      // The app takes 30 files a minute, so that nothing can fill the disk.
+      // Three years of statements dropped at once wait their turn; every one
+      // after the 30th used to fail with "Too many requests".
+      const send = async (more) => {
+        for (;;) {
+          try { return await api('/api/import', { ...body, ...more }); } catch (err) {
+            if (!err.retryAfter) throw err;
+            reading.innerHTML = `<div class="note">Taking a short break before ${esc(file.name)}. The rest carry on by themselves.</div>`;
+            await new Promise((r) => { setTimeout(r, err.retryAfter * 1000); });
+          }
+        }
+      };
       const res = await sendFile(file.name, send);
       reading.remove();
       if (!res) { importSlot(`<div class="note">${esc(file.name)} wasn't added.</div>`); continue; }

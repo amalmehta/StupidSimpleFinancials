@@ -19,7 +19,8 @@ function ownOwe(nw, uncounted, partial) {
 
 export function renderNetWorth() {
   const nw = data.netWorth;
-  $('#nw-note').textContent = nw.change
+  const away = data.mode !== 'demo' && data.dataBehind;
+  $('#nw-note').textContent = away && nw.groups.length ? `as of ${dt(away.through)}` : nw.change
     ? `${nw.change.amount >= 0 ? 'up' : 'down'} ${money(Math.abs(nw.change.amount))} since ${nw.change.since}${nw.change.estimated ? ', estimated' : ''}`
     : nw.groups.length ? 'tracking from today' : (nw.unknown || []).length ? 'needs a balance to start from' : 'nothing yet';
 

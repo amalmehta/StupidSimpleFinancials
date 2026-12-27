@@ -8,7 +8,7 @@
 // changed costs none.
 
 import { merchantNames, setMerchantNames, withName } from './analysis/categorize.js';
-import { buildReport, accountSummary, isEarning, isRefund, isSpend } from './analysis/report.js';
+import { accountsBehind, buildReport, accountSummary, isEarning, isRefund, isSpend } from './analysis/report.js';
 import { buildAlerts, buildCardAlerts, sortAlerts, detectIncomeRecurring } from './analysis/alerts.js';
 import { findBloat, buildBloatAlerts, applyQueueDecisions, cleanupCovering, settledMerchants } from './analysis/bloat.js';
 import { detectRecurring, activeRecurring } from './analysis/recurring.js';
@@ -66,7 +66,9 @@ function compute(store, asOf) {
   // What you said isn't a bill is left out here, so no list, alert or
   // forecast below counts it as one.
   const notBills = store.state.notBills || {};
-  const detected = detectRecurring(transactions, asOf);
+  const summary = accountSummary(accounts, transactions, asOf);
+  const seen = new Map(summary.map((a) => [a.id, a.balanceByHand ? a.lastActivity : a.lastSeen]));
+  const detected = detectRecurring(transactions, asOf, seen);
   const recurring = detected.filter((r) => !notBills[r.merchant]);
   const incomeRecurring = detectIncomeRecurring(transactions, asOf);
   const report = buildReport(transactions, settings, asOf);
@@ -214,6 +216,8 @@ function compute(store, asOf) {
     dateRange: transactions.length
       ? { from: transactions[0].date, to: transactions[transactions.length - 1].date }
       : null,
+    // Accounts missing their latest weeks, even when another is up to date.
+    accountsBehind: accountsBehind(summary, transactions, asOf),
     // A week or more since the newest row: on January 3 with nothing imported
     // since December 19, the month read "$0 spent, $121 a day safe to spend".
     dataBehind: (() => {

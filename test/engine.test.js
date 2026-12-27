@@ -996,6 +996,35 @@ test('no past is worked back for net worth from a card alone, with no pay in sig
   assert.equal(both.change.amount, 600, 'what came in less what went out');
 });
 
+test('one charge at a new price is a price rise, not an amount that varies', () => {
+  const at = (amounts) => detectRecurring(amounts.map((a, i) => txn(`2026-0${i + 2}-03`, 'NETFLIX.COM', -a)), '2026-07-10')[0];
+  const up = at([17.99, 17.99, 17.99, 17.99, 17.99, 22.99]);
+  assert.equal(subscriptionsOnly([up]).length, 1, 'still a subscription');
+  assert.equal(up.typicalAmount, 22.99);
+  assert.deepEqual(up.flags.filter((f) => f.type === 'price_increase').map((f) => [f.from, f.to]), [[17.99, 22.99]]);
+  assert.ok(!at([15.38, 16.63, 17.33, 15.9, 16.2, 22.99])?.flags.some((f) => f.type === 'price_increase'), 'lunch has no price to rise');
+  assert.ok(!at([17.99, 17.99, 17.99, 17.99, 17.99, 90])?.flags.some((f) => f.type === 'price_increase'), 'five times as much is something else');
+});
+
+test('a charge due after the download ends is not late, and nothing has lapsed', () => {
+  const rows = ['2026-03-03', '2026-04-03', '2026-05-03'].map((d) => ({ ...txn(d, 'NETFLIX.COM', -17.99), accountId: 'card' }));
+  const [away] = detectRecurring(rows, '2026-07-20', new Map([['card', '2026-05-20']]));
+  assert.equal(away.notIn, true);
+  assert.ok(!away.flags.some((f) => f.type === 'lapsed'), 'away for two months, not cancelled');
+  const [here] = detectRecurring(rows, '2026-07-20', new Map([['card', '2026-07-19']]));
+  assert.ok(!here.notIn);
+  assert.ok(here.flags.some((f) => f.type === 'lapsed'), 'the rows go past it and it never came');
+});
+
+test('an account is behind by its own habits, whatever the others are', async () => {
+  const { accountsBehind } = await import('../server/analysis/report.js');
+  const on = (id, days) => days.map((d) => ({ accountId: id, date: d, amount: -5 }));
+  const rows = [...on('card', ['2026-06-28', '2026-07-02', '2026-07-09', '2026-07-18']), ...on('bank', ['2026-05-01', '2026-05-15', '2026-06-01', '2026-06-15']),
+    ...on('savings', ['2026-04-01', '2026-05-01', '2026-06-01', '2026-07-01']), ...on('closed', ['2026-01-02', '2026-01-09', '2026-01-12', '2026-01-20'])];
+  const summary = ['card', 'bank', 'savings', 'closed'].map((id) => ({ id, name: id, lastSeen: rows.filter((t) => t.accountId === id).at(-1).date }));
+  assert.deepEqual(accountsBehind(summary, rows, '2026-07-20').map((a) => [a.id, a.through]), [['bank', '2026-06-15']]);
+});
+
 test('net worth counts paying a card that is not here as money gone', async () => {
   const { estimatePast } = await import('../server/analysis/networth.js');
   const rows = [txn('2026-07-02', 'ACME PAYROLL', 1000), txn('2026-08-10', 'CITI CARD ONLINE PAYMENT', -842.1), txn('2026-08-12', 'TRADER JOE S #12', -57.9)];

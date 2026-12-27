@@ -38,7 +38,7 @@ export async function api(path, body, { background = false } = {}) {
     showUnlock('That session expired. Enter your passphrase to continue.');
     throw new Error('Locked');
   }
-  if (!res.ok) throw new Error(payload.error || `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(payload.error || `Request failed (${res.status})`), { retryAfter: payload.retryAfter });
   return payload;
 }
 

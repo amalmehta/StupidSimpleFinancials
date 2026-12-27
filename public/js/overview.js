@@ -96,11 +96,30 @@ export function renderHero() {
   // alert that says it a second time.
   const help = over ? data.alerts.find((x) => x.type === 'over_budget' && !x.dismissed) : null;
 
+  // Nothing of this month is in: "$0" was the biggest thing on the page, for
+  // a month nobody has added. How far it goes, and what to fetch, instead.
+  if (behind && !(r.totals.spendMTD > 0)) {
+    const list = data.accountsBehind || [];
+    $('#hero').innerHTML = `
+    <div class="stat">
+      <div class="label">Up to date through</div>
+      <div class="value">${esc(dt(behind.through))}</div>
+      <div class="sub">${list.length ? `Download what's new since then from ${list.length === 1 ? 'your bank' : 'each'}, and ${esc(month)} fills in. An overlap is fine: nothing is counted twice.` : `Add what's new since then and ${esc(month)} fills in.`}</div>
+      ${list.length ? `<div class="rows catch-up">${list.map((a) => `<div class="row"><div class="name">${esc(a.name)}</div><div class="amt">from ${esc(dt(a.through))}</div></div>`).join('')}</div>` : ''}
+      <button class="btn primary" data-open-accounts>Add downloads</button>
+    </div>`;
+    return;
+  }
+  // One account up to date and another not: the month looks whole and isn't.
+  const short = !behind && data.mode !== 'demo' ? data.accountsBehind || [] : [];
+  const missing = short.length ? `${short.length === 1 ? `${esc(short[0].name)} is only here up to ${esc(dt(short[0].through))}` : `${short.length} accounts are missing their latest weeks`}. <button class="linkish" data-open-accounts>Add what's new</button>, or this month may be short.` : '';
+
   $('#hero').innerHTML = `
     <div class="stat">
       <div class="label">${daily ? 'Safe to spend' : `Spent in ${esc(month)}`}</div>
       <div class="value">${daily ? `${money(a.safeToSpendPerDay)}<span class="per"> a day</span>` : money(r.totals.spendMTD)}</div>
       ${note ? `<div class="sub${behind ? ' stale-figure' : ''}">${note}</div>` : ''}
+      ${missing ? `<div class="sub stale-figure">${missing}</div>` : ''}
       ${a.allowance > 0 && !behind && !gap ? `
       <div class="meter"><span class="used" style="width:${spentPct}%"></span><span class="over" style="width:${overPct}%"></span></div>
       <div class="meter-legend">${over
@@ -204,7 +223,7 @@ export function renderFlags() {
     // make yet: unusual needs a usual, and a subscription needs repeats.
     const months = data.report?.baseline?.monthsUsed ?? 3;
     $('#flags-body').innerHTML = months >= 3
-      ? `<p class="quiet-line"><strong>All clear.</strong> No unusual spending, price rises or stray subscriptions found.</p>`
+      ? `<p class="quiet-line"><strong>All clear${data.dataBehind && data.mode !== 'demo' ? ` up to ${esc(dt(data.dataBehind.through))}` : ''}.</strong> No unusual spending, price rises or stray subscriptions found.</p>`
       : `<p class="quiet-line"><strong>Early days.</strong> ${months === 0
           ? 'With no full month yet, only large and double charges can be spotted.'
           : `With ${months === 1 ? 'one full month' : 'two full months'}, only large and double charges can be spotted.`}
@@ -335,10 +354,13 @@ export function wireReadout(el) {
 /** A mark's attributes: focusable, named, and its sentence for the readout. */
 export const markAttrs = (text) => `class="mark" tabindex="-1" role="button" aria-label="${esc(text)}" data-read="${esc(text)}"`;
 
+/** This month, with nothing of it added yet: not a month of $0. */
+export const notInYet = (month, anything) => !anything && !!data.dataBehind && data.mode !== 'demo' && month === data.report.currentMonth;
+
 export function renderTrend() {
   // Months before your history starts aren't months of spending nothing.
   const { monthly, since } = data.report;
-  const months = monthly.filter((m) => !since || m.key >= since.slice(0, 7));
+  const months = monthly.filter((m) => (!since || m.key >= since.slice(0, 7)) && !notInYet(m.key, m.spend || m.income));
   const anyIncome = months.some((m) => m.income > 0);
   const peak = Math.max(...months.map((m) => Math.max(m.spend, m.income)), 1);
   const W = chartWidth($('#trend-body')), H = 196, pad = { l: 6, r: 6, t: 22, b: 26 };
@@ -353,7 +375,7 @@ export function renderTrend() {
     const x = cx - barW / 2;
     const essH = (m.essential / peak) * plotH;
     const discH = (m.discretionary / peak) * plotH;
-    const isCurrent = i === months.length - 1;
+    const isCurrent = m.key === data.report.currentMonth;
     // The total sits on its bar, unless the income line runs through it.
     let figY = y(m.spend) - 6;
     if (m.income > 0 && Math.abs(figY - 4 - y(m.income)) < 9) figY = y(m.income) - 6;
@@ -390,6 +412,7 @@ export function renderCategories() {
   const used = r.baseline?.monthsUsed ?? 3;
   const month = r.monthLabel.split(' ')[0];
   $('#cat-note').textContent = `${money(r.totals.spendMTD)} so far in ${month}${used === 2 ? '; usual is your last 2 months' : used === 1 ? '; usual is last month alone' : ''}`;
+  $('#categories').hidden = !cats.length && notInYet(r.currentMonth, 0);
   if (!cats.length) {
     $('#cat-body').innerHTML = `<p class="quiet-line">No spending recorded this month yet.</p>`;
     return;
@@ -586,6 +609,7 @@ export function renderSubs() {
             <div class="name">${esc(nameOf(s.merchant))} ${s.flags.map(flagTag).join('')}</div>
             <div class="meta">${s.cadence === 'monthly' ? '' : `${esc(howOften(s.cadence))}, ${s.variable ? 'about ' : ''}${money(s.typicalAmount, { cents: true })} each time · `}${habit
               ? `last ${esc(dt(s.lastCharge))}, ${agoText(s.daysSinceLast)}`
+              : s.notIn ? `due ${esc(dt(s.nextExpected))}, not added yet`
               : `next ${esc(dt(s.nextExpected))}${s.daysUntilNext <= 7 ? `, ${dueText(s.daysUntilNext)}` : ''}`}${s.cadence === 'monthly' && s.variable ? ' · amount varies' : ''}</div>
           </div>
           ${tidy ? `<button class="btn tiny" data-not-bill="${esc(s.merchant)}" aria-label="${esc(nameOf(s.merchant))} is not a bill">Not a bill</button>` : `${moved ? sparkline(s.history, true) : ''}

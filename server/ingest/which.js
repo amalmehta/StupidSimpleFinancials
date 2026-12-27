@@ -72,6 +72,22 @@ export function whichAccount({ label, sniffed = {}, accounts, transactions, inco
   };
 }
 
+/**
+ * The account already here with the card number in the file's name. "Citi 4821
+ * old.csv" and "Citi 4821 new.csv" are one card, and made two. A number that
+ * could be a year isn't one: "Citi Double Cash 2026" says nothing about which.
+ */
+export function sameNumber(label, sniffed = {}, accounts = []) {
+  const digits = String(label || '').match(/··(\d{4})(?!\d)/)?.[1];
+  if (!digits || /^(19|20)\d\d$/.test(digits)) return null;
+  const bank = String(sniffed.institution || label).toLowerCase().split(' ')[0];
+  const found = accounts.filter((a) => [a.name, a.originalName].some((n) => {
+    const name = String(n || '').toLowerCase();
+    return name.includes(`··${digits}`) && name.includes(bank);
+  }) && (!sniffed.accountType || !a.type || a.type === sniffed.accountType));
+  return found.length === 1 ? found[0] : null;
+}
+
 /** "Citi card 2", or the next number that isn't taken. */
 export function nextName(label, accounts) {
   const taken = new Set(accounts.flatMap((a) => [a.name, a.originalName]).filter(Boolean).map((n) => n.toLowerCase()));

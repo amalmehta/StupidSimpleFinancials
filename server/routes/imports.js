@@ -7,7 +7,7 @@ import { buildDashboard } from '../dashboard.js';
 import { parseBankExport } from '../ingest/banks.js';
 import { accountNameFromFile, parseCSV, sameAccountAsCopy, sniffInstitution } from '../ingest/csv.js';
 import { findNearDuplicates } from '../ingest/dedupe.js';
-import { nextName, whichAccount } from '../ingest/which.js';
+import { nextName, sameNumber, whichAccount } from '../ingest/which.js';
 import { parseMigration } from '../ingest/migrate.js';
 import { detectAndParse } from '../ingest/ofx.js';
 import { diffDays, today } from '../util.js';
@@ -147,6 +147,8 @@ async function importContent({ filename = 'upload.csv', content = '', accountNam
   let accountLabel = accountName || (known.includes(before) ? before
     : sameAccountAsCopy(accountNameFromFile(filename, sniffed), known));
   let accountId = slug(accountLabel, 'imported');
+  const numbered = !accountName && !known.includes(accountLabel) && sameNumber(accountLabel, sniffed, store.accounts);
+  if (numbered) { accountLabel = numbered.name; accountId = numbered.id; }
 
   // An export from another budgeting app carries categories, notes and tags
   // worth keeping; only fall back to the generic parser when it is not one.

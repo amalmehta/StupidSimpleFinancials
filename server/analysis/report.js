@@ -478,4 +478,28 @@ export function accountSummary(accounts, txns, asOf = today()) {
   }));
 }
 
+/**
+ * Accounts whose latest download ends before the others, or before today:
+ * [{id, name, through}], furthest behind first. Judged by the account's own
+ * habits, so savings that move once a month aren't behind after two weeks, and
+ * one untouched for four months is taken as finished with.
+ */
+export function accountsBehind(summary, txns, asOf = today()) {
+  const days = new Map();
+  for (const t of txns) {
+    if (!days.has(t.accountId)) days.set(t.accountId, new Set());
+    days.get(t.accountId).add(t.date);
+  }
+  const behind = [];
+  for (const a of summary) {
+    const on = [...(days.get(a.id) || [])].sort().slice(-30);
+    const through = a.balanceByHand ? a.lastActivity : a.lastSeen;
+    if (on.length < 4 || !through || a.holdings?.length) continue;
+    const quiet = Math.max(...on.slice(1).map((d, i) => diffDays(d, on[i])));
+    const lag = diffDays(asOf, through);
+    if (lag >= 7 && lag > quiet * 1.5 && lag <= 120) behind.push({ id: a.id, name: a.name, through });
+  }
+  return behind.sort((a, b) => (a.through < b.through ? -1 : 1));
+}
+
 export { sum };

@@ -265,6 +265,24 @@ test('with only Fidelity in: a Roth is an investment, cash asks nothing', async 
   assert.equal(holdingName({ symbol: 'X' }), 'X');
 });
 
+test('one card number is one account, whatever else the file is called', async () => {
+  const { sameNumber } = await import('../server/ingest/which.js');
+  const citi = { institution: 'Citi', accountType: 'credit' };
+  const accounts = [{ id: 'a', name: 'My Citi', originalName: 'Citi Card ··4821 old', type: 'credit' }, { id: 'b', name: 'Citi Double Cash ··2026', type: 'credit' }, { id: 'c', name: 'Chase ··4821', type: 'checking' }];
+  assert.equal(sameNumber('Citi Card ··4821 new', citi, accounts)?.id, 'a', 'renamed, and still found');
+  assert.equal(sameNumber('Citi Custom Cash ··2026', citi, accounts), null, 'a year is not a card number');
+  assert.equal(sameNumber('Citi Card ··9999', citi, accounts), null);
+
+  const file = (...rows) => `Status,Date,Description,Debit,Credit,Member Name\n${rows.map(([d, what, amt]) => `Cleared,${d},"${what}",${amt},,A MEMBER`).join('\n')}\n`;
+  const first = await post('/api/import', { filename: 'Citi 7391 old.csv', content: file(['10/02/2026', 'SAMENUM ONE', 11], ['10/09/2026', 'SAMENUM TWO', 12]) });
+  const next = await post('/api/import', { filename: 'Citi 7391 new.csv', content: file(['10/09/2026', 'SAMENUM TWO', 12], ['11/09/2026', 'SAMENUM THREE', 13]) });
+  assert.equal(next.body.account.id, first.body.account.id);
+  assert.equal(next.body.added, 1);
+  assert.equal(next.body.duplicates, 1, 'the one in both files is not held back or counted twice');
+  await post('/api/accounts/remove', { accountId: first.body.account.id });
+  (await import('../server/session.js')).limiter.windows.clear(); // this file adds more than 30 in a minute
+});
+
 test('money sent to Fidelity is saved once, not again when it buys a fund', async () => {
   const { buildCashFlow } = await import('../server/analysis/insights.js');
   const fromBank = { id: 'b', accountId: 'chk', date: '2026-11-18', description: 'FIDELITY INVESTMENTS MONEYLINE', amount: -500, ...categorize('FIDELITY INVESTMENTS MONEYLINE', -500) };

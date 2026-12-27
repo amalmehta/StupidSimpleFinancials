@@ -4,7 +4,7 @@ import { catIcon } from './icons.js';
 import { api, apply, load } from './load.js';
 import { authStatus, gate, showRecoveryKey, showUnlock } from './gate.js';
 import { ADD_FIRST } from './render.js';
-import { cardGap, chartWidth, labelEvery, markAttrs, wireReadout } from './overview.js';
+import { cardGap, chartWidth, labelEvery, markAttrs, notInYet, wireReadout } from './overview.js';
 import { ask, toast, typedAmount } from './notifications.js';
 
 // ---------------------------------------------------------------- reports
@@ -18,6 +18,8 @@ export async function renderReports() {
   ]);
 
   const from = data.dateRange?.from;
+  cf.series = cf.series.filter((m) => !notInYet(m.month, m.income || m.spend));
+  cf.months = cf.series.length;
   const gap = cardGap();
 
   // --- cash flow
@@ -56,7 +58,7 @@ export async function renderReports() {
         const ih = (m.income / peak) * (H - pad * 2);
         const sh = (m.spend / peak) * (H - pad * 2);
         const net = m.income - m.spend;
-        const said = `${monthName(m.month)}${i === last ? ' so far' : ''}: ${!anyIncome ? `${money(m.spend)} spent` : `${money(m.income)} in, ${money(m.spend)} out${gap ? '' : `, ${net >= 0 ? `${money(net)} kept` : `${money(-net)} more out than in`}`}`}`;
+        const said = `${monthName(m.month)}${m.month === data.report.currentMonth ? ' so far' : ''}: ${!anyIncome ? `${money(m.spend)} spent` : `${money(m.income)} in, ${money(m.spend)} out${gap ? '' : `, ${net >= 0 ? `${money(net)} kept` : `${money(-net)} more out than in`}`}`}`;
         return `<g ${markAttrs(said)}>
           <rect class="band" x="${pad + slot * i + 1}" y="2" width="${slot - 2}" height="${H - 4}" rx="5"/>
           <rect x="${cx - bw - 1}" y="${H - pad - ih}" width="${bw}" height="${Math.max(0, ih)}" rx="2" fill="var(--ok)" opacity=".85"/>

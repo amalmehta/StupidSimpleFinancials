@@ -327,6 +327,7 @@ details[open] > summary:not(.btn)::after { transform: translateY(1px) rotate(225
 .chart .mark .hit { fill: transparent; }
 .chart .mark .dot { fill: var(--surface); stroke: var(--accent); stroke-width: 2; opacity: 0; }
 .chart .mark.is-read .dot, .chart .mark:focus-visible .dot { opacity: 1; }
+.catch-up { margin: 14px 0 16px; border-top: 1px solid var(--line); }
 .chart-read { margin: 6px 0 0; min-height: 1.45em; font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.45; }
 
 /* ---- lists ---- */

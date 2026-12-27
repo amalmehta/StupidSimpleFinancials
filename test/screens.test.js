@@ -101,6 +101,29 @@ ${us(daysAgo(4))},Electronic Funds Transfer Received (Cash), ,No Description,Cas
   await clearToasts();
 });
 
+test('opened after a month away, it says how far it goes and what to fetch', { skip }, async () => {
+  const rows = [];
+  for (const back of [160, 145, 130, 115, 100, 85, 70, 55, 40]) rows.push(`DEBIT,${us(daysAgo(back))},AWAYSHOP,-${back % 7 + 20}.00,ACH,,,`);
+  for (const back of [161, 131, 101, 71, 41]) rows.push(`DEBIT,${us(daysAgo(back))},NETFLIX.COM,-17.99,ACH,,,`);
+  await goto('dashboard');
+  await click('#open-data');
+  await choose({ 'Chase6666_Activity_away.CSV': `Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #,\n${rows.join('\n')}\n` });
+  await until(`/14 added/.test($('#import-note').innerText)`, 'the old file');
+  await run(`$('#data-dialog').close();`);
+  const hero = await run(`return $('#hero').innerText;`);
+  assert.match(hero, /Up to date through/i);
+  assert.match(hero, /6666/);
+  assert.doesNotMatch(hero, /\$0/, 'a month nobody has added is not $0');
+  assert.equal(await run(`return $('#categories').hidden;`), true);
+  await goto('bills');
+  assert.match(await run(`return $('#subs-body').innerText;`), /not added yet/);
+  assert.doesNotMatch(await run(`return $('#subs-body').innerText;`), /days late/);
+  const { id } = (await dashboard()).accounts.find((a) => /6666/.test(a.name));
+  await run(`const { api, apply } = await import('/js/load.js'); apply(await api('/api/accounts/remove', { accountId: '${id}' }));`);
+  await goto('dashboard');
+  await clearToasts();
+});
+
 test('a file let go of anywhere on the window is added, once', { skip }, async () => {
   const { chase, citi } = files();
   await goto('dashboard');
@@ -226,6 +249,26 @@ test('a bank file in Downloads is offered on the Overview, and added with one pr
 });
 
 // --------------------------------------------------------------- questions
+test('more files than the app takes in a minute wait their turn, and none is lost', { skip }, async () => {
+  const { limiter } = await import('../server/session.js');
+  const usual = limiter.limits;
+  await goto('dashboard');
+  await click('#open-data');
+  limiter.windows.clear();
+  limiter.limits = { ...usual, bulk: { max: 2, windowMs: 1500 } };
+  try {
+    const month = (n) => `Trans. Date,Post Date,Description,Amount,Category\n${us(daysAgo(20 + n))},${us(daysAgo(20 + n))},WAITING ${'ABCDE'[n]},${10 + n},Merchandise\n`;
+    await choose(Object.fromEntries([0, 1, 2, 3, 4].map((n) => [`Discover-Statement-2026010${n + 1}.csv`, month(n)])));
+    await until(`/short break/.test($('#import-note').innerText)`, 'a pause that says so');
+    await until(`($('#import-note').innerText.match(/1 added/g) || []).length === 5`, 'all five', 20000);
+  } finally { limiter.limits = usual; limiter.windows.clear(); }
+  await run(`$('#data-dialog').close();`);
+  const all = (await dashboard()).accounts.filter((a) => /Discover/.test(a.name));
+  assert.equal(all.reduce((n, a) => n + a.count, 0), 5);
+  for (const a of all) await run(`const { api, apply } = await import('/js/load.js'); apply(await api('/api/accounts/remove', { accountId: '${a.id}' }));`);
+  await clearToasts();
+});
+
 test('the same check each month is asked about, and counts as what you say', { skip }, async () => {
   const first = (back) => { const d = new Date(); d.setMonth(d.getMonth() - back, 1); return us(d); };
   await goto('dashboard');

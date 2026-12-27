@@ -388,10 +388,8 @@ export function parseCSV(text, opts = {}) {
       signMode = 'type_column';
     } else if (thanks.length && thanksNegative > thanks.length / 2) {
       signMode = 'spend_positive';
-      signNote = 'Read as a card\'s file, where charges are positive and payments are negative.';
     } else if (thanks.length) {
       signMode = 'spend_negative';
-      signNote = 'Negative amounts read as spending.';
     } else {
       // What the rows say comes before how many are positive: a savings
       // account is mostly deposits, and by the count alone it was read as a
@@ -399,8 +397,8 @@ export function parseCSV(text, opts = {}) {
       const votes = signVotes(raw);
       const pos = raw.filter((r) => r.amount > 0).length;
       const ratio = raw.length ? pos / raw.length : 0;
-      if (votes > 0) { signMode = 'spend_negative'; signNote = 'Money coming in is positive in this file, so negative amounts are read as spending.'; }
-      else if (votes < 0) { signMode = 'spend_positive'; signNote = 'Money going out is positive in this file, so positive amounts are read as spending.'; }
+      if (votes > 0) signMode = 'spend_negative';
+      else if (votes < 0) signMode = 'spend_positive';
       else if (ratio > 0.7) { signMode = 'spend_positive'; signNote = 'Most amounts in this file are positive, so positive was read as spending.'; }
       else { signMode = 'spend_negative'; signNote = 'Negative amounts read as spending.'; }
     }

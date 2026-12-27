@@ -144,14 +144,22 @@ function findPriceLevel(vals) {
     if (separation > bestSeparation) { best = k; bestSeparation = separation; }
   }
   if (best !== null) return best;
+  // The same to the cent three times or more, then once at another price: the
+  // price changed. Netflix at $17.99 five times and then $22.99 was read as an
+  // amount that varies, so the rise went unsaid and it left your subscriptions.
+  const cents = vals.map((v) => Math.round(v * 100));
+  const was = cents[0], now = cents.at(-1);
+  if (vals.length >= 4 && cents.slice(0, -1).every((c) => c === was) && now !== was && now >= was * 0.5 && now <= was * 1.6) return vals.length - 1;
   return levelFit(vals) >= 0.85 ? 0 : null;
 }
 
 /**
  * @param {Array} txns  transactions; spend rows have negative amounts
  * @param {string} asOf ISO date used for "upcoming" and "lapsed" judgements
+ * @param {Map} seen  account id -> the last day its rows or balance reach. A
+ *   charge due after that hasn't been missed: the download it's in isn't here.
  */
-export function detectRecurring(txns, asOf = today()) {
+export function detectRecurring(txns, asOf = today(), seen = new Map()) {
   const byMerchant = new Map();
   for (const t of txns) {
     if (t.amount >= 0) continue;
@@ -288,8 +296,13 @@ export function detectRecurring(txns, asOf = today()) {
     // --- Brand new commitment.
     if (diffDays(asOf, series[0].date) <= 45) rec.flags.push({ type: 'new', since: series[0].date });
 
+    // --- Not in yet: due after the account's latest download ends.
+    const through = seen.get(last.accountId);
+    const away = !!through && through < asOf && diffDays(asOf, through) <= 100;
+    if (away && nextExpected < asOf && nextExpected > through) rec.notIn = true;
+
     // --- Stopped charging, or about to renew for a year.
-    if (diffDays(asOf, last.date) > cadence.days * 2 + cadence.tolerance) {
+    if (diffDays(away ? through : asOf, last.date) > cadence.days * 2 + cadence.tolerance) {
       rec.flags.push({ type: 'lapsed', lastCharge: last.date });
     } else if (cadence.name === 'annual' && rec.daysUntilNext >= 0 && rec.daysUntilNext <= 21) {
       rec.flags.push({ type: 'annual_renewal_soon', on: nextExpected, amount: typical });

@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyChecks, nameChecks } from './analysis/checks.js';
+import { joinAccounts } from './analysis/join.js';
 import { applyPeople } from './analysis/people.js';
 import { applyMoves } from './analysis/transfers.js';
 import { DEFAULT_SETTINGS, matchReturns } from './analysis/report.js';
@@ -844,6 +845,13 @@ export class Store {
     this.pruneOverrides();
     this.touch();
     return { removed: before - this.state.transactions.length };
+  }
+
+  /** Two accounts that are one. The returned `undo` takes it back. */
+  joinAccounts(fromId, intoId) {
+    const r = joinAccounts(this.state, fromId, intoId);
+    this.touch();
+    return r;
   }
 
   clearAll() {

@@ -121,6 +121,7 @@ These are pure functions over the effective transaction array.
 |---|---|
 | `categorize.js` | Built-in category table and regex rules. Compiles user rules and applies overrides, hidden flags, splits and aliases on read. |
 | `learn.js` | Turns repeated user corrections (≥ 2, ≥ 75 % consistent) into suggested visible rules. |
+| `join.js` | Joins one account into another. A row's id is made from its account, so each moved row gets the id it would have had there, or the next download would add it again; overrides, notes, splits, dismissed flags, goals and imports follow. The old name is kept (`alsoNamed`), so later files under it come here. Not from an account a sync or Fidelity's numbering would make again. |
 | `checks.js` | A bank gives a check a number, not a payee. One for the same amount in two months or more becomes a merchant of its own, a bill rather than a subscription, and Housing from $400 up until you answer (`state.people`, by amount). |
 | `people.js` | Reads the person out of a Venmo, Zelle or Cash App row and applies your answer for them (`state.people`) on read, below a per-row override. |
 | `statement-check.js` | Compares an account's money out between two dates with a typed total, and names what would explain the difference. |
@@ -439,7 +440,7 @@ User settings live in the state document (defaults in `analysis/report.js`).
 - Losing both the passphrase and the recovery key loses the data.
 
 ## 1.7 Build, test, deploy
-- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 554 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
+- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 557 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
 - Setting it up and using it: [INSTRUCTIONS.md](INSTRUCTIONS.md). What's in which file: [FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 - **Docker:** `node:24-alpine`, non-root `ssf` user, `/data` volume, `SSF_HOST=0.0.0.0`, healthcheck on `/api/health`. Recommended run: `-p 127.0.0.1:4173:4173`. No TLS or reverse-proxy setup.
 - **CI** (GitHub Actions, push and PR) has four jobs:

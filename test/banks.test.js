@@ -283,6 +283,63 @@ test('one card number is one account, whatever else the file is called', async (
   (await import('../server/session.js')).limiter.windows.clear(); // this file adds more than 30 in a minute
 });
 
+test('one card that became two accounts can be made one, with what you said about it, and back', async () => {
+  const { store } = await import('../server/index.js');
+  (await import('../server/session.js')).limiter.windows.clear();
+  const row = ([d, what, amt]) => `Cleared,${d},"${what}",${amt},,A MEMBER`;
+  const file = (...rows) => `Status,Date,Description,Debit,Credit,Member Name\n${rows.map(row).join('\n')}\n`;
+  const imp = (filename, content, more = {}) => post('/api/import', { filename, content, ...more });
+  const old = [['08/02/2026', 'JOINED ONE', 11], ['08/09/2026', 'JOINED TWO', 12]];
+  const next = [['08/09/2026', 'JOINED TWO', 12], ['09/09/2026', 'JOINED THREE', 13], ['09/09/2026', 'JOINED THREE', 13]];
+  const a = (await imp('Citi Joinme.csv', file(...old))).body.account.id;
+  const b = (await imp('Citi Other Name.csv', file(...next), { allowDuplicates: true })).body.account.id;
+  assert.notEqual(a, b);
+  const rows = (id) => store.transactions.filter((t) => t.accountId === id);
+  const three = rows(b).find((t) => /THREE/.test(t.description));
+  assert.equal((await post('/api/transactions/meta', { id: three.id, note: 'a present' })).status, 200);
+  const before = JSON.stringify({ t: store.state.transactions, a: store.state.accounts, i: store.state.imports, m: store.state.txnMeta });
+
+  assert.equal((await post('/api/accounts/join', { accountId: b, into: 'nope' })).status, 400);
+  const done = await post('/api/accounts/join', { accountId: b, into: a });
+  assert.equal(done.status, 200, JSON.stringify(done.body).slice(0, 200));
+  assert.deepEqual([done.body.moved, done.body.twice], [2, 1], 'the row in both is counted once, two alike on a day stay two');
+  assert.equal(rows(a).length, 4);
+  assert.ok(!store.state.accounts.some((x) => x.id === b));
+  assert.ok(rows(a).some((t) => t.note === 'a present'), 'your note came along');
+
+  // Either file again, under either name, adds nothing and makes no account.
+  for (const [name, content] of [['Citi Joinme.csv', file(...old)], ['Citi Other Name.csv', file(...next)]]) {
+    const again = await imp(name, content);
+    assert.deepEqual([again.body.account.id, again.body.added], [a, 0], name);
+  }
+
+  assert.equal((await post('/api/undo', { token: done.body.undo })).status, 200);
+  const was = JSON.parse(before);
+  assert.deepEqual(rows(b).map((t) => t.id).sort(), was.t.filter((t) => t.accountId === b).map((t) => t.id).sort());
+  assert.equal(rows(a).length, 2);
+  assert.deepEqual(store.state.txnMeta, was.m);
+  assert.deepEqual(store.state.accounts, was.a);
+  for (const accountId of [a, b]) await post('/api/accounts/remove', { accountId });
+  (await import('../server/session.js')).limiter.windows.clear();
+});
+
+test('only accounts that could be one are offered', async () => {
+  const { couldJoin, joinable } = await import('../server/analysis/join.js');
+  const accounts = [
+    { id: 'a', name: 'Citi Card ··4821 old', type: 'credit' }, { id: 'b', name: 'Citi Card ··4821 new', type: 'credit' },
+    { id: 'chk', name: 'Chase ··4821', type: 'checking' }, { id: 'sync', name: 'Citi Card', type: 'credit' },
+    { id: 'fidelity-1234', name: 'Fidelity ····1234', type: 'checking' }, { id: 'ira', name: 'IRA', type: 'retirement', holdings: [{}] },
+  ];
+  const rows = [{ accountId: 'sync', source: 'simplefin' }];
+  const offered = (id) => couldJoin(accounts, rows, id).map((x) => x.id);
+  assert.deepEqual(offered('a'), ['b', 'sync'], 'a card with a card; into a connected one is fine');
+  assert.deepEqual(offered('sync'), [], 'the next sync would make it again');
+  assert.deepEqual(offered('fidelity-1234'), []);
+  assert.deepEqual(offered('chk'), ['fidelity-1234']);
+  assert.equal(joinable(accounts, rows, { id: 'b' }).sameAs, 'a', 'the same number says so');
+  assert.equal(joinable(accounts, rows, { id: 'chk' }).sameAs, undefined, 'another bank with those digits');
+});
+
 test('money sent to Fidelity is saved once, not again when it buys a fund', async () => {
   const { buildCashFlow } = await import('../server/analysis/insights.js');
   const fromBank = { id: 'b', accountId: 'chk', date: '2026-11-18', description: 'FIDELITY INVESTMENTS MONEYLINE', amount: -500, ...categorize('FIDELITY INVESTMENTS MONEYLINE', -500) };

@@ -124,6 +124,31 @@ test('opened after a month away, it says how far it goes and what to fetch', { s
   await clearToasts();
 });
 
+test('two accounts with one card number are offered as one, and joined, with Undo', { skip }, async () => {
+  const { store } = await import('../server/index.js');
+  const row = (id, accountId, d, what, amount) => ({ id, accountId, date: d, description: what, merchant: what, amount, category: 'Shopping', source: 'csv' });
+  const iso = (n) => { const d = daysAgo(n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  await store.mutate(() => {
+    store.addTransactions([row('j1', 'j-old', iso(30), 'JOIN ONE', -10), row('j2', 'j-old', iso(28), 'JOIN TWO', -20)], { id: 'j-old', name: 'Citi Card ··5150 old', type: 'credit' });
+    store.addTransactions([row('j3', 'j-new', iso(5), 'JOIN THREE', -30)], { id: 'j-new', name: 'Citi Card ··5150 new', type: 'credit' });
+  });
+  await run(`const { load } = await import('/js/load.js'); await load();`);
+  await click('#open-data');
+  await until(`$('[data-join="j-new"]')`, 'the question on its line');
+  assert.equal(await run(`return $$('[data-join]').length;`), 1, 'asked by one of them, not both');
+  await click('[data-join="j-new"]');
+  await until(`/Is Citi Card ··5150 new the same as Citi Card ··5150 old/.test($('#ask-dialog').innerText)`, 'asked first');
+  await run(`$$('#ask-choices button').at(-1).click();`);
+  await until(`$$('.toast').some((t) => /Joined into one account/.test(t.textContent))`, 'joined');
+  assert.deepEqual((await dashboard()).accounts.map((a) => `${a.name} ${a.count}`), ['Citi Card ··5150 old 3']);
+  assert.equal(await run(`const b = $('.toast-undo').getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.className || '';`), 'linkish toast-undo', 'on top of the window, where it can be pressed');
+  await undoFromToast();
+  assert.deepEqual((await dashboard()).accounts.map((a) => a.count).sort(), [1, 2]);
+  for (const id of ['j-old', 'j-new']) await run(`const { api, apply } = await import('/js/load.js'); apply(await api('/api/accounts/remove', { accountId: '${id}' }));`);
+  await run(`$('#data-dialog').close();`);
+  await clearToasts();
+});
+
 test('a file let go of anywhere on the window is added, once', { skip }, async () => {
   const { chase, citi } = files();
   await goto('dashboard');

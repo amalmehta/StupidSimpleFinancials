@@ -2,6 +2,7 @@
 // open them.
 
 import { ACCOUNT_KINDS } from '../analysis/networth.js';
+import { couldJoin } from '../analysis/join.js';
 import { buildPortfolio } from '../analysis/portfolio.js';
 import { checkStatement } from '../analysis/statement-check.js';
 import { accountSummary } from '../analysis/report.js';
@@ -11,7 +12,7 @@ import { DEFAULT_PROFILE } from '../profiles.js';
 import { today } from '../util.js';
 import { MODES } from '../vault.js';
 import {
-  MODE, SAMPLE_PROFILE, badRequest, conflict, notFound, profiles, readJSON, store, useProfile, vault,
+  MODE, SAMPLE_PROFILE, badRequest, conflict, notFound, offerUndo, profiles, readJSON, store, useProfile, vault,
 } from '../context.js';
 
 export default {
@@ -47,6 +48,17 @@ export default {
     return store.mutate(() => {
       const account = store.updateAccount(accountId, { name, kind });
       return { ok: true, account: { id: account.id, name: account.name, kind: account.kind || null }, dashboard: buildDashboard(store) };
+    });
+  },
+
+  /** This account is the same one as another: its rows go there, once each. */
+  'POST /api/accounts/join': async (req) => {
+    const { accountId, into } = await readJSON(req);
+    if (!store.accounts.some((a) => a.id === accountId)) throw notFound('That account is no longer here.');
+    if (!couldJoin(store.accounts, store.rawTransactions, accountId).some((a) => a.id === into)) throw badRequest("Those two can't be joined.");
+    return store.mutate(() => {
+      const { undo, ...r } = store.joinAccounts(accountId, into);
+      return { ok: true, ...r, undo: offerUndo(undo), dashboard: buildDashboard(store) };
     });
   },
 

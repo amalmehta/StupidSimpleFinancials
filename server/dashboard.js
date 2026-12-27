@@ -19,6 +19,7 @@ import { cardsNotHere, findTransferPairs, movesToAsk, paidInto, transferPartners
 import { attachCoaching, buildRunAlerts, findSpendingRuns } from './analysis/coach.js';
 import { findLeakage } from './analysis/leakage.js';
 import { checksToAsk } from './analysis/checks.js';
+import { joinable } from './analysis/join.js';
 import { peopleToAsk } from './analysis/people.js';
 import { isConfigured as simplefinConfigured } from './ingest/simplefin.js';
 import { diffDays, setDisplayCurrency, today } from './util.js';
@@ -177,7 +178,7 @@ function compute(store, asOf) {
       const summary = accountSummary(accounts, transactions, asOf);
       const paid = paidInto(transfers.pairs, summary);
       const checks = store.state.checks || {};
-      return summary.map((a) => ({ ...a, paidFrom: paid.get(a.id) || null, check: checks[a.id] || null }));
+      return summary.map((a) => ({ ...a, ...joinable(accounts, store.rawTransactions, a), paidFrom: paid.get(a.id) || null, check: checks[a.id] || null }));
     })(),
     manualAccounts: store.manualAccounts,
     report,

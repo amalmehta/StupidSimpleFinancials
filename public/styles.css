@@ -1214,6 +1214,7 @@ a.bill-row:hover, a.row.drill:hover { background: var(--bg); box-shadow: -10px 0
 #onboarding .row:has(+ .card-foot) { border-bottom: 0; }
 .account-edit .form-actions { flex-wrap: wrap; justify-content: flex-start; }
 .account-edit .form-actions .gap { flex: 1; }
+.account-edit .account-more { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 2px 0 0; font-size: 13px; }
 @media (max-width: 560px) {
   .gate-card { padding: 28px 20px 0; }
   .gate-foot { margin: 24px -20px 0; }

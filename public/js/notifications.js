@@ -112,7 +112,13 @@ export function toast(severity, title, body, open, { undo } = {}) {
     if (undo && e.target.closest('.toast-undo')) { undoChange(undo); return; }
     if (open && !e.target.closest('.toast-x')) open();
   };
-  $('#toasts').append(el);
+  // With a window open, everything outside it is blurred and can't be pressed,
+  // Undo included. The messages go inside it, and back out when it closes.
+  const over = [...document.querySelectorAll('dialog[open]')].at(-1);
+  const box = $('#toasts');
+  if (box.parentElement !== (over || document.body)) (over || document.body).append(box);
+  over?.addEventListener('close', () => { if (over.contains(box)) document.body.append(box); }, { once: true });
+  box.append(el);
   // Long enough to notice a slip and reach for Undo.
   setTimeout(() => el.remove(), undo ? 15000 : 9000);
 }

@@ -118,6 +118,12 @@ and "Citi 4821 new.csv" are one card, whatever else you call them. Drop in as
 many files at once as you like: past 30 in a minute the page waits, says so,
 and carries on.
 
+**One card that became two accounts** can be joined: *Accounts & data*, **Edit**,
+then **Same as another account…**. When both names carry the same card number
+the app asks by itself. Your categories and notes move too, a purchase in both
+is counted once, later files under either name go to the one that stays, and
+**Undo** puts it back.
+
 **Citi.** Open the card, then **Download** above the transaction list; pick
 the period and CSV. A period in the file's name ("Since Dec 1, 2026", "Year to
 date") isn't part of the account's, so each download joins the same "Citi

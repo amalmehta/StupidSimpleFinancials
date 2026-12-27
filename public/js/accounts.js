@@ -61,6 +61,13 @@ export function renderImportHistory() {
   }
 }
 
+/** Two accounts with one number: the one with less in it asks, not both. */
+function asksToJoin(a, list) {
+  const other = a.sameAs && list.find((x) => x.id === a.sameAs);
+  if (!other) return false;
+  return other.sameAs !== a.id || a.count < other.count || (a.count === other.count && list.indexOf(a) > list.indexOf(other));
+}
+
 export function renderAccounts() {
   const list = data.accounts;
   $('#accounts-list').innerHTML = list.length
@@ -69,6 +76,7 @@ export function renderAccounts() {
           <div style="min-width:0">
             <div class="name">${esc(a.name)}</div>
             <div class="meta">${esc(accountTypeLabel(a))}${a.originalName ? ` · was ${esc(a.originalName)}` : ''} · ${accountActivity(a)}${a.stale ? ' · <span title="Nothing new from this account in over a week">not updated lately</span>' : ''}${
+              asksToJoin(a, list) ? ` · <button class="linkish" data-join="${esc(a.id)}">same as ${esc(list.find((x) => x.id === a.sameAs)?.name || 'another')}?</button>` : ''}${
               a.holdingsValue ? ` · ${a.holdings.length} holdings worth ${money(a.holdingsValue)}` : ''}${a.check ? ` · ${checkedLine(a.check)}` : ''}</div>
           </div>
           <div class="acct-side">
@@ -83,9 +91,32 @@ export function renderAccounts() {
   for (const btn of document.querySelectorAll('[data-account-rows]')) {
     btn.onclick = () => { $('#data-dialog').close(); openTransactions({ account: btn.dataset.accountRows }); };
   }
+  for (const btn of document.querySelectorAll('[data-join]')) {
+    const a = list.find((x) => x.id === btn.dataset.join);
+    btn.onclick = () => joinAccount(a, a.sameAs);
+  }
   for (const btn of document.querySelectorAll('[data-edit-account]')) {
     btn.onclick = () => editAccount(list.find((a) => a.id === btn.dataset.editAccount));
   }
+}
+
+/** Two accounts that are one: the rows of this one go into the other, once each. */
+async function joinAccount(a, into) {
+  const name = (id) => data.accounts.find((x) => x.id === id)?.name || 'the other';
+  const could = (into ? [into] : a.couldJoin || []).filter((id) => data.accounts.some((x) => x.id === id));
+  const picked = await ask({
+    title: into ? `Is ${a.name} the same as ${name(into)}?` : `Which account is ${a.name} the same as?`,
+    text: `Its ${a.count.toLocaleString()} transaction${a.count === 1 ? '' : 's'} move${a.count === 1 ? 's' : ''} there, with your categories and notes. Any in both are counted once. ${a.name} goes from the list.`,
+    choices: could.map((id) => ({ label: into ? 'Yes, join them' : name(id), value: id, primary: !!into })),
+  });
+  if (!picked) return;
+  try {
+    const res = await api('/api/accounts/join', { accountId: a.id, into: picked });
+    const to = name(picked);
+    $('#accounts-list .account-edit')?.classList.remove('account-edit');
+    apply(res);
+    toast('info', 'Joined into one account', `${res.moved.toLocaleString()} transaction${res.moved === 1 ? '' : 's'} moved to ${to}.${res.twice ? ` ${res.twice.toLocaleString()} ${res.twice === 1 ? 'was' : 'were'} there already.` : ''}`, null, { undo: res.undo });
+  } catch (err) { toast('warn', "Couldn't join them", err.message); }
 }
 
 async function removeAccount(a) {
@@ -123,8 +154,10 @@ export function editAccount(a) {
         ${ACCOUNT_KINDS.map((k) => `<option value="${esc(k.id)}"${k.id === a.kind ? ' selected' : ''}>${esc(k.label)}</option>`).join('')}
       </select></label>
       ${a.originalName ? `<span class="meta">Clear the name to go back to "${esc(a.originalName)}".</span>` : ''}
+      ${canCheck || a.couldJoin?.length ? `<p class="account-more">
+        ${canCheck ? `<button class="linkish" type="button" data-check-account="${esc(a.id)}">Check against a statement</button>` : ''}
+        ${a.couldJoin?.length ? '<button class="linkish" type="button" data-join-this>Same as another account…</button>' : ''}</p>` : ''}
       <div class="form-actions">
-        ${canCheck ? `<button class="btn" type="button" data-check-account="${esc(a.id)}">Check against a statement</button>` : ''}
         <button class="btn bare risky" type="button" data-remove="${esc(a.id)}">Remove</button>
         <span class="gap"></span>
         <button class="btn" type="button" data-cancel>Cancel</button>
@@ -135,6 +168,7 @@ export function editAccount(a) {
   form.elements.name.focus();
   form.querySelector('[data-cancel]').onclick = () => { form.classList.remove('account-edit'); renderAccounts(); };
   if (canCheck) form.querySelector('[data-check-account]').onclick = () => checkAccount(a);
+  if (a.couldJoin?.length) form.querySelector('[data-join-this]').onclick = () => joinAccount(a);
   form.querySelector('[data-remove]').onclick = () => removeAccount(a);
   form.onsubmit = async (e) => {
     e.preventDefault();

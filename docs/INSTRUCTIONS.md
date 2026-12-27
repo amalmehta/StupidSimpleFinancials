@@ -243,6 +243,11 @@ they were for, so the Overview asks once per person. Pick a category, or
 worded so vaguely that it reads as spending and income, the Overview asks **Did
 you move this money yourself?** Yes makes it neither, this time and after.
 
+**Changing your mind** — *Settings* → **What you've told it** lists every rule
+and answer you've given: shops always filed one way, people, checks, moves,
+names, things that aren't bills. **Forget** takes one back, and Undo puts it
+back again.
+
 **Not a bill** — at the foot of Bills, **Something here isn't a bill?** puts a
 button on each. What you take off stays listed there, with **Put back**.
 
@@ -319,7 +324,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 557 tests, around 30s on an idle machine (26 of them drive
+npm test     # 559 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```

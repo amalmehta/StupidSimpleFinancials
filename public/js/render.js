@@ -4,7 +4,7 @@ import { api, apply, captureUiState, restoreUiState } from './load.js';
 import { renderCategories, renderFlags, renderHero, renderComingUp, renderSaveCard, renderTrend } from './overview.js';
 import { renderAsks } from './asks.js';
 import { catIcon } from './icons.js';
-import { fillSettings } from './settings.js';
+import { fillSettings, renderTold } from './settings.js';
 import { renderAccounts, renderImportHistory, renderSync } from './accounts.js';
 import { announce, currentView, renderView, toast } from './notifications.js';
 import { accountLabel, browsedAccounts, joinTransfers, pairNote, transferName } from './browser.js';
@@ -260,7 +260,7 @@ export function renderAllInner() {
   // A refresh in the background (a sync, a poll) must not overwrite what
   // someone is typing: Settings fills when it opens, and an account being
   // renamed keeps its form until saved or cancelled.
-  if (!$('#settings-dialog').open) fillSettings();
+  if (!$('#settings-dialog').open) fillSettings(); else renderTold();
   if (!document.querySelector('.account-edit')) renderAccounts();
   renderImportHistory();
   renderSync();

@@ -1,10 +1,11 @@
 // The transaction list and everything you can change about a row: its
 // category, notes, whether it counts, the rules that sort it, and undo.
 
-import { CATEGORIES, categorize, matchesSearch, withName } from '../analysis/categorize.js';
+import { CATEGORIES, categorize, matchesSearch, merchantNames, withName } from '../analysis/categorize.js';
 import { buildLearning, recordCorrection } from '../analysis/learn.js';
 import { spendDate, spendOf } from '../analysis/report.js';
 import { personOf } from '../analysis/people.js';
+import { whatYouSaid } from '../analysis/told.js';
 import { transferPartners } from '../analysis/transfers.js';
 import { judgementId } from '../analysis/bloat.js';
 import { buildDashboard } from '../dashboard.js';
@@ -285,13 +286,16 @@ export default {
   'POST /api/moves/answer': async (req) => {
     const { key, moved } = await readJSON(req);
     if (typeof key !== 'string' || key.split('|').length < 4 || key.length > 600) throw badRequest('Missing the pair this is about.');
-    if (typeof moved !== 'boolean') throw badRequest('Say yes or no.');
+    if (moved !== null && typeof moved !== 'boolean') throw badRequest('Say yes or no.');
     return store.mutate(() => {
       const undo = offerUndo(keepEntries('moves', [key]));
       store.setMove(key, moved);
       return { ok: true, undo, dashboard: buildDashboard(store) };
     });
   },
+
+  /** Every rule and answer you've given, in words. */
+  'GET /api/told': async () => ({ told: whatYouSaid(store.state, store.transactions, merchantNames(store.transactions)) }),
 
   'POST /api/rules/add': async (req) => {
     const { match, category, field } = await readJSON(req);
@@ -308,8 +312,12 @@ export default {
     const { id } = await readJSON(req);
     if (!id) throw badRequest('Missing rule id.');
     return store.mutate(() => {
+      const at = store.state.rules.findIndex((r) => r.id === id);
+      const rule = store.state.rules[at];
       store.removeRule(id);
-      return { ok: true, dashboard: buildDashboard(store) };
+      // Back where it was: the first rule that fits a row is the one used.
+      const undo = offerUndo(() => { if (!store.state.rules.some((r) => r.id === id)) store.state.rules.splice(at, 0, rule); });
+      return { ok: true, undo, dashboard: buildDashboard(store) };
     });
   },
 

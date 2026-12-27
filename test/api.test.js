@@ -62,6 +62,38 @@ test('health reports mode and revision', async () => {
   assert.ok(Number.isInteger(body.revision));
 });
 
+test('everything you told it can be seen in words, forgotten, and put back', async () => {
+  const { store } = await import('../server/index.js');
+  const told = async () => (await get('/api/told')).body.told;
+  const kept = structuredClone({ rules: store.state.rules, people: store.state.people, moves: store.state.moves, notBills: store.state.notBills, aliases: store.state.aliases });
+  await store.mutate(() => {
+    Object.assign(store.state, {
+      rules: [{ id: 'r1', match: 'ACME DAYCARE', field: 'merchant', category: 'Childcare' }, { id: 'r2', match: 'zoo', field: 'description', category: 'Fun' }],
+      people: { 'JAMIE LEE': 'Dining', 'Check for 1,850': 'Childcare', '(Venmo)': 'Transfer' }, moves: {}, notBills: { NETFLIX: true }, aliases: { 'SQ BLUE BOTTLE': 'My coffee' },
+    });
+    store.touch();
+  });
+  const said = (await told()).map((t) => `${t.what}: ${t.said}`);
+  for (const line of ['Acme Daycare: always Childcare', 'Anything with "zoo": always Fun', 'Money to Jamie Lee: counted as Dining', 'Check for $1,850: counted as Childcare', 'Venmo payments: not spending', 'My coffee: your name for "SQ BLUE BOTTLE"']) {
+    assert.ok(said.includes(line), `${line} in ${said.join(' | ')}`);
+  }
+  assert.ok(said.some((s) => /netflix: not a bill/i.test(s)));
+
+  // A rule comes back in its old place: the first that fits a row is used.
+  const gone = await post('/api/rules/remove', { id: 'r1' });
+  assert.deepEqual(store.state.rules.map((r) => r.id), ['r2']);
+  await post('/api/undo', { token: gone.body.undo });
+  assert.deepEqual(store.state.rules.map((r) => r.id), ['r1', 'r2']);
+
+  const key = 'a|X|b|Y';
+  await post('/api/moves/answer', { key, moved: true });
+  assert.equal(store.state.moves[key], true);
+  assert.equal((await post('/api/moves/answer', { key, moved: null })).status, 200);
+  assert.ok(!(key in store.state.moves), 'forgotten, so asked again');
+  assert.equal((await post('/api/moves/answer', { key, moved: 'yes' })).status, 400);
+  await store.mutate(() => { Object.assign(store.state, kept); store.touch(); });
+});
+
 test('the page\'s fonts and icon are served as what they are', async () => {
   // Served as application/octet-stream, a font is refused under nosniff and
   // the page falls back to the system font without a word.

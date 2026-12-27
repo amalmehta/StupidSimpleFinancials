@@ -4,7 +4,7 @@ import { $, data, dt, esc, money, monthName, nameOf, relDate } from './base.js';
 import { catIcon } from './icons.js';
 import { api, apply } from './load.js';
 import { couldKeep, waysToSave } from './save.js';
-import { fillSettings } from './settings.js';
+import { openSettings } from './settings.js';
 import { announce, ask, toast } from './notifications.js';
 
 // ------------------------------------------------------------- the greeting
@@ -133,7 +133,7 @@ export function renderHero() {
     </div>`;
 
   const link = $('#hero-budget-link');
-  if (link) link.onclick = (e) => { e.preventDefault(); fillSettings(); $('#settings-dialog').showModal(); };
+  if (link) link.onclick = (e) => { e.preventDefault(); openSettings(); };
 }
 
 // Below the fold of the page: closed until asked for, and left the way it was

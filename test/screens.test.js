@@ -313,6 +313,22 @@ test('the same check each month is asked about, and counts as what you say', { s
   await clearToasts();
 });
 
+test("what you've told it is listed in Settings, and can be forgotten and put back", { skip }, async () => {
+  const { store } = await import('../server/index.js');
+  await store.mutate(() => { store.addRule({ match: 'TOLDSHOP', category: 'Dining', field: 'merchant' }); });
+  await run(`const { load } = await import('/js/load.js'); await load(); $('#open-settings').click();`);
+  await until(`!$('#sect-told').hidden && /Toldshop/.test($('#told-body').textContent)`, 'the rule, in words');
+  assert.match(await run(`return $('#told-body').textContent;`), /always Dining/);
+  await run(`$('#sect-told').open = true; [...$('#told-body').querySelectorAll('.row')].find((r) => /Toldshop/.test(r.textContent)).querySelector('button').click();`);
+  await until(`!/Toldshop/.test($('#told-body').textContent)`, 'gone from the list');
+  assert.ok(!store.state.rules.some((r) => r.match === 'TOLDSHOP'));
+  await undoFromToast();
+  await until(`/Toldshop/.test($('#told-body').textContent)`, 'back');
+  await store.mutate(() => { store.removeRule(store.state.rules.find((r) => r.match === 'TOLDSHOP').id); });
+  await run(`$('#settings-dialog').close(); const { load } = await import('/js/load.js'); await load();`);
+  await clearToasts();
+});
+
 test('money sent to someone is asked about once, and counts as what you say', { skip }, async () => {
   await goto('dashboard');
   await until(`!$('#people-card').hidden`, 'the question');

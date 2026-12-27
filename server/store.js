@@ -1164,7 +1164,7 @@ export class Store {
 
   setMove(key, moved) {
     this.state.moves ||= {};
-    this.state.moves[key] = !!moved;
+    if (moved === null) delete this.state.moves[key]; else this.state.moves[key] = !!moved; // null asks again
     this.touch();
   }
 

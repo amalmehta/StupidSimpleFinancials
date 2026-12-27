@@ -1,5 +1,5 @@
 // The Settings dialog.
-import { $, data, money } from './base.js';
+import { $, data, esc, money } from './base.js';
 import { api, apply } from './load.js';
 import { lookInDownloads, renderFound } from './asks.js';
 import { toast } from './notifications.js';
@@ -61,7 +61,48 @@ export function fillSettings() {
   settingsBaseline = settingsPatch();
 }
 
-$('#open-settings').onclick = () => { fillSettings(); $('#settings-dialog').showModal(); };
+export function openSettings() {
+  fillSettings();
+  renderTold();
+  $('#settings-dialog').showModal();
+}
+$('#open-settings').onclick = openSettings;
+
+// ---------------------------------------------------- what you've told it
+/** How each kind of answer is taken back, and what happens then. */
+const FORGET = {
+  rule: (t) => ['/api/rules/remove', { id: t.key }, `${t.what} is filed the way it was before you said.`],
+  person: (t) => ['/api/people/answer', { key: t.key, category: null }, `${t.what}: you'll be asked again on the Overview.`],
+  check: (t) => ['/api/people/answer', { key: t.key, category: null }, `${t.what}: you'll be asked again on the Overview.`],
+  move: (t) => ['/api/moves/answer', { key: t.key, moved: null }, `${t.what}: you'll be asked again on the Overview.`],
+  bill: (t) => ['/api/bills/not', { merchant: t.key, notBill: false }, `${t.what} can show under Bills again.`],
+  name: (t) => ['/api/merchants/alias', { merchant: t.key, name: '' }, `${t.what} goes by the bank's name again.`],
+};
+
+/** Your rules and answers, each with a way to take it back. Drawn again when anything changes while Settings is open. */
+export async function renderTold() {
+  const { told } = await api('/api/told').catch(() => ({ told: [] }));
+  $('#sect-told').hidden = !told.length;
+  $('#told-said').textContent = told.length === 1 ? '1 thing' : `${told.length} things`;
+  $('#told-body').innerHTML = told.map((t, i) => `
+      <div class="row">
+        <div style="min-width:0"><div class="name wrap">${esc(t.what)}</div>
+          <div class="meta">${esc(t.said)}${t.count ? ` · ${t.count.toLocaleString()} transaction${t.count === 1 ? '' : 's'}` : ''}</div></div>
+        <button type="button" class="btn tiny" data-forget="${i}" aria-label="Forget that ${esc(t.what)} is ${esc(t.said)}">Forget</button>
+      </div>`).join('');
+  for (const b of $('#told-body').querySelectorAll('[data-forget]')) {
+    b.onclick = async () => {
+      const t = told[b.dataset.forget];
+      const [path, body, then] = FORGET[t.kind](t);
+      b.disabled = true;
+      try {
+        const res = await api(path, body);
+        apply(res);
+        toast('info', 'Forgotten', then, null, { undo: res.undo });
+      } catch (err) { b.disabled = false; toast('warn', "Couldn't forget that", err.message); }
+    };
+  }
+}
 $('#open-data').onclick = () => {
   $('#data-dialog').showModal();
   // Fetched when the dialog opens rather than on every dashboard refresh.

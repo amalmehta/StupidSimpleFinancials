@@ -790,12 +790,12 @@ test('flags speak of a merchant by its readable name, and keep the merchant in t
   }
 });
 
-test('the notification digest counts flags the way the page does and says how far over the spending money', () => {
+test('the notification digest counts flags the way the page does and says how far over the month is', () => {
   const dashboard = {
     report: { monthLabel: 'December 2026', totals: { spendMTD: 5606 }, affordability: { remaining: -680.13, safeToSpendPerDay: 0 } },
     openAlerts: [{ id: 'a' }, { id: 'b' }, { id: 'c', inCleanup: true }],
   };
-  assert.equal(digest(dashboard), 'December 2026: $5,606 spent · $680 over your spending money · 2 things to look at, 1 more under Ways to save');
+  assert.equal(digest(dashboard), 'December 2026: $5,606 spent · $680 over what you had for extras · 2 things to look at, 1 more under Ways to save');
 
   dashboard.report.affordability = { remaining: 400, safeToSpendPerDay: 36.4 };
   dashboard.openAlerts = [];
@@ -929,6 +929,40 @@ test('a card paid from checking that is not here is pointed out, and one that is
   assert.match(a.body, /\$842\.10 went to Citi Card on Aug 10\. What you bought with that card isn't counted/i);
   const [later] = buildCardAlerts([{ merchant: a.evidence.merchant, amount: 10, date: '2026-08-20' }], ASOF);
   assert.equal(later.id, a.id, 'dismissed once, next month does not bring it back');
+});
+
+test('the bill of a card that is not here can count as spending, and never beside its own purchases', async () => {
+  const { applyCards, cardsNotHere } = await import('../server/analysis/transfers.js');
+  const { PICKABLE } = await import('../server/analysis/categorize.js');
+  const on = (accountId, t) => ({ ...t, id: `${accountId}-${t.id}`, accountId });
+  const bank = { id: 'chk', name: 'Checking', type: 'checking' };
+  const card = { id: 'citi', name: 'Citi card', type: 'credit' };
+  const bills = ['2026-06-10', '2026-07-10', '2026-08-10'].map((d, i) => on('chk', txn(d, 'CITI CARD ONLINE PAYMENT', -(800 + i))));
+  const key = cardsNotHere(bills, [bank], ASOF)[0].key;
+  const spent = (rows) => rows.filter((t) => t.category === 'Card bills').map((t) => t.amount);
+
+  assert.deepEqual(spent(applyCards(bills, {}, [bank])), [], 'not until you say');
+  const counted = applyCards(bills, { [key]: { with: [] } }, [bank]);
+  assert.deepEqual(spent(counted), [-800, -801, -802]);
+  assert.deepEqual(cardsNotHere(counted, [bank], ASOF), [], 'and it stops being missing');
+  assert.equal(buildReport(counted, {}, ASOF).thisMonth.spend, 802);
+  assert.deepEqual(spent(applyCards(bills, { [key]: { with: [] } }, [bank, card])), [], 'a card added since may be the one, so it is asked again');
+  assert.deepEqual(spent(applyCards(bills, { [key]: { with: [] } }, [bank], { [bills[0].id]: 'Transfer' })), [-801, -802], 'a row you filed yourself stays');
+  assert.ok(!PICKABLE.includes('Card bills'), 'never offered to choose');
+
+  // Two Citi cards, paid in the same words, and only one of them here.
+  const mine = [on('citi', txn('2026-05-20', 'TARGET 0123', -50)), ...bills.map((b, i) => on('citi', txn(b.date, 'ONLINE PAYMENT, THANK YOU', 800 + i))), on('citi', txn('2026-08-20', 'TARGET 0123', -20))];
+  const other = ['2026-07-15', '2026-08-12'].map((d, i) => on('chk', txn(d, 'CITI CARD ONLINE PAYMENT', -(300 + i))));
+  const both = [...bills, ...other, ...mine];
+  assert.deepEqual(cardsNotHere([...bills, other[1], ...mine], [bank, card], ASOF), [], 'one that finds no match may only be late');
+  assert.deepEqual(cardsNotHere(both, [bank, card], ASOF).map((c) => c.amount), [301]);
+  assert.deepEqual(spent(applyCards(both, { [key]: { with: ['citi'] } }, [bank, card])), [-300, -301], 'the bills of the one here are not spending');
+});
+
+test("Chase's transfer to savings is money put aside, not left to spend", () => {
+  assert.equal(categorize('ONLINE TRANSFER TO SAV ...7788 TRANSACTION#: 123', -300).category, 'Savings');
+  assert.equal(categorize('ONLINE TRANSFER FROM SAV ...7788', 300).category, 'Transfer');
+  assert.equal(categorize('ONLINE TRANSFER TO CHK ...1234', -300).category, 'Transfer');
 });
 
 test('the same check each month is a bill, counted as housing until you say, and asked about once', async () => {

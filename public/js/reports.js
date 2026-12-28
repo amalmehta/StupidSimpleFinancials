@@ -1,5 +1,5 @@
 // Reports, investments, sharing and separate books.
-import { $, data, dt, esc, money, monthName, nameOf } from './base.js';
+import { $, data, dt, esc, money, monthName, nameOf, rest } from './base.js';
 import { catIcon } from './icons.js';
 import { api, apply, load } from './load.js';
 import { authStatus, gate, showRecoveryKey, showUnlock } from './gate.js';
@@ -62,7 +62,7 @@ export async function renderReports() {
         const bw = Math.min(18, slot * 0.34);
         const ih = (m.income / peak) * (H - pad * 2);
         const sh = (m.spend / peak) * (H - pad * 2);
-        const net = m.income - m.spend;
+        const net = rest(m.income, m.spend);
         const said = `${monthName(m.month)}${m.month === data.report.currentMonth ? ' so far' : ''}: ${!anyIncome ? `${money(m.spend)} spent` : `${money(m.income)} in, ${money(m.spend)} out${gap ? '' : `, ${net >= 0 ? `${money(net)} kept` : `${money(-net)} more out than in`}`}`}`;
         return `<g ${markAttrs(said)}>
           <rect class="band" x="${pad + slot * i + 1}" y="2" width="${slot - 2}" height="${H - 4}" rx="5"/>
@@ -95,7 +95,7 @@ export async function renderReports() {
     $('#cmp-body').innerHTML = `<p class="quiet-line">${esc(prior)} isn't all in your history yet; a download from your bank that reaches back that far fills this in. <button class="linkish" data-open-accounts>Add one</button></p>`;
   } else {
     $('#cmp-note').textContent = fresh ? `all of ${cmpName}` : `the first ${cmp.throughDay} days of each`;
-    const apart = Math.round(Math.abs(cmp.now.spend - cmp.then.spend));
+    const apart = Math.abs(rest(cmp.now.spend, cmp.then.spend));
     // To the dollar, as it is shown: rent that didn't move read "$0 less".
     const moved = cmp.categories.filter((c) => Math.round(Math.abs(c.delta)) > 0).slice(0, 4);
     $('#cmp-body').innerHTML = `
@@ -193,14 +193,15 @@ export function paintYear(year) {
     $('#year-body').innerHTML = `<p class="quiet-line">No spending recorded in ${esc(year.year)}.</p>`;
   } else {
     const c = year.coverage || {};
+    const kept = year.savedFrom ? year.saved : rest(year.income, year.total);
     // The picker names the year; words are for a year that isn't all here.
     $('#year-note').innerHTML = pick && year.coverage?.whole ? pick : `${esc(yearCoverage(year))} ${pick}`;
     $('#year-body').innerHTML = `
-      <div class="big-line"><span class="n">${money(year.total)}</span> spent${year.perMonthMonths > 1 ? `, about ${money(year.perMonth)} a month` : ''}</div>
+      <div class="big-line"><span class="n">${money(year.total)}</span> spent${year.perMonthMonths > 1 ? `, about ${money(year.perMonth)} ${c.current ? 'in a whole month' : 'a month'}` : ''}</div>
       <p class="lead">
         ${year.income > 0 ? `${money(year.income)} came in${cardGap() ? '' : `${year.savedFrom ? `. Since ${esc(year.savedFrom.replace(` ${year.year}`, ''))}, when your pay is first here, ` : ', and '}${year.saved >= 0
-          ? `you kept ${money(year.saved)}${year.intoSavings > 0 ? `, ${money(Math.min(year.intoSavings, year.saved))} of it in savings or investments` : ''}`
-          : `you spent ${money(-year.saved)} more than that`}`}. ` : ''}${c.whole || c.current ? '' : 'The history doesn\'t cover the whole year, so the monthly figure is the one to compare. '}${c.months > 1 && year.busiestMonth ? `The most in one month was ${money(year.busiestMonth.amount)}, in ${esc(year.busiestMonth.label.replace(` ${year.year}`, ''))}. ` : ''}${year.biggestPurchase.oneOff ? `The biggest one-off was ${esc(nameOf(year.biggestPurchase.description))}, ${money(year.biggestPurchase.amount)} on ${esc(dt(year.biggestPurchase.date))}.` : ''}
+          ? `you kept ${money(kept)}${year.intoSavings >= year.saved && kept > 0 ? ', all of it in savings or investments' : year.intoSavings > 0 ? `, ${money(year.intoSavings)} of it in savings or investments` : ''}`
+          : `you spent ${money(-kept)} more than that`}`}. ` : ''}${c.whole || c.current ? '' : 'The history doesn\'t cover the whole year, so the monthly figure is the one to compare. '}${c.months > 1 && year.busiestMonth ? `The most in one month was ${money(year.busiestMonth.amount)}, in ${esc(year.busiestMonth.label.replace(` ${year.year}`, ''))}. ` : ''}${year.biggestPurchase.oneOff ? `The biggest one-off was ${esc(nameOf(year.biggestPurchase.description))}, ${money(year.biggestPurchase.amount)} on ${esc(dt(year.biggestPurchase.date))}.` : ''}
       </p>
       ${yearCats(year.topCategories)}`;
   }

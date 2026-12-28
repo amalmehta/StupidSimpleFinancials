@@ -112,6 +112,7 @@ function compute(store, asOf) {
   const runAlerts = buildRunAlerts(runs, report, settings, asOf);
 
   const awayCards = cardsNotHere(transactions, accounts, asOf);
+  const countedCards = [...new Set(transactions.filter((t) => t.categorySource === 'card').map((t) => t.merchant))];
   const allAlerts = sortAlerts([
     ...alerts,
     ...runAlerts,
@@ -133,7 +134,9 @@ function compute(store, asOf) {
       inCleanup: cleanupCovering(a, bloat),
       firstSeen: meta.firstSeen || null,
       lastNotified: meta.lastNotified || null,
-      dismissed: !!meta.dismissed,
+      // Dismissed, a missing card left "$1,150 a day is safe" with a $1,700
+      // bill counted nowhere. It goes once the card is added or its bill counted.
+      dismissed: a.type !== 'card_missing' && !!meta.dismissed,
     };
   });
 
@@ -189,6 +192,8 @@ function compute(store, asOf) {
     debtPayoff: buildDebtPayoff(allAccounts, store.snapshots, asOf, transactions),
     upcoming,
     runway,
+    // Cards whose bills are counted whole: what is owed on them isn't known.
+    cardsCounted: countedCards.length,
     moves: moves.map(({ ids, ...m }) => m),
     alerts: annotated,
     openAlerts: annotated.filter((a) => !a.dismissed),
@@ -260,7 +265,7 @@ export function dueNotifications(dashboard) {
 /**
  * One-line digest suitable for a notification body. It counts flags the way
  * the page does: one Cleanup already lists, with what to do, is counted
- * there and not again here. Past the spending money it says how far, since "$0 left
+ * there and not again here. Past what there is for extras it says how far, since "$0 left
  * ($0/day)" hides the one number that matters.
  */
 export function digest(dashboard) {
@@ -271,7 +276,7 @@ export function digest(dashboard) {
   // rows, or with a card's spending missing.
   const unsure = aff.allowance <= 0 || aff.provisional || dashboard.dataBehind || dashboard.openAlerts.some((a) => a.type === 'card_missing');
   const budget = unsure ? null : aff.remaining < 0
-    ? `${fmt(-aff.remaining)} over your spending money`
+    ? `${fmt(-aff.remaining)} over what you had for extras`
     : `${fmt(aff.remaining)} left (${fmt(aff.safeToSpendPerDay)}/day)`;
   const flags = open ? `${open} thing${open === 1 ? '' : 's'} to look at` : 'nothing to look at';
   return `${dashboard.report.monthLabel}: ${fmt(dashboard.report.totals.spendMTD)} spent${budget ? ` · ${budget}` : ''} · ${flags}${cleanup ? `, ${cleanup} more under Ways to save` : ''}`;

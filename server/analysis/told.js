@@ -6,7 +6,7 @@ import { fmtMoney } from '../util.js';
 import { readableName } from './categorize.js';
 
 /**
- * @param {object} state  the books: rules, people, moves, notBills, aliases, accounts
+ * @param {object} state  the books: rules, people, moves, cards, notBills, aliases, accounts
  * @param {Array} transactions  with those applied
  * @param {Map} names  merchant -> the name it is shown under
  * @returns {Array<{kind, key, what, said, count}>} `count` is how many rows it decides
@@ -41,6 +41,7 @@ export function whatYouSaid(state, transactions, names = new Map()) {
     if (!account(from) || !account(to)) continue; // an account since removed
     out.push({ kind: 'move', key, count: 0, what: `${account(from)} to ${account(to)}`, said: mine ? 'your own money moving' : 'two separate things' });
   }
+  for (const m of Object.keys(state.cards || {})) out.push({ kind: 'card', key: m, count: transactions.filter((t) => t.categorySource === 'card' && (t.aliasOf || t.merchant) === m).length, what: called(m), said: 'its bill counts as spending' });
   for (const m of Object.keys(state.notBills || {})) out.push({ kind: 'bill', key: m, count: 0, what: called(m), said: 'not a bill' });
 
   const mine = new Map();

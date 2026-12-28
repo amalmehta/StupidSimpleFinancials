@@ -260,8 +260,10 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
   // budget alerts stand down until there's history or the user sets the numbers.
   const incomeSet = cfg.monthlyIncome > 0;
   const fixedSet = cfg.fixedExpensesOverride != null;
-  const income = incomeSet ? cfg.monthlyIncome : (baseline.income > 0 ? baseline.income : thisMonth.income);
-  const fixedExpenses = fixedSet ? cfg.fixedExpensesOverride : (baseline.essential > 0 ? baseline.essential : thisMonth.essential);
+  // Estimates, so in whole dollars, as they are shown: what is left after them
+  // then comes to the same however it is said.
+  const income = incomeSet ? cfg.monthlyIncome : Math.round(baseline.income > 0 ? baseline.income : thisMonth.income);
+  const fixedExpenses = fixedSet ? cfg.fixedExpensesOverride : Math.round(baseline.essential > 0 ? baseline.essential : thisMonth.essential);
   const provisional = (!incomeSet && baseline.income <= 0) || (!fixedSet && baseline.essential <= 0);
   // What has actually been moving into savings lately (Savings rows, from the
   // side the money left), a median like income so one bonus month doesn't

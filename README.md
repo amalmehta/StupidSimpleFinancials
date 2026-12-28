@@ -5,7 +5,7 @@ tells you, in plain English, where the money went, what changed, and what's
 worth a look — then nudges you when spending outruns what your living expenses
 leave room for.
 
-![The Overview on made-up data for Chase checking, a Citi card and Fidelity: "Good evening. You have $1,792 left to spend in December, with 6 days to go", then $299 a day safe to spend, and four lines worth a look: two questions about money moved or sent, 5× the usual on shopping, and one $450 payment](docs/images/overview.png)
+![The Overview on made-up data for Chase checking and a Citi card: "Good morning. You have $838 left for extras in December, with 3 days to go", then $279 a day safe to spend, $1,170 spent of the $2,008 there is for extras this month, and a short list worth a look](docs/images/overview.png)
 
 No sign-up, no cloud, no ads, free. Your data stays on your computer, encrypted
 ([privacy](docs/PRIVACY.md)).
@@ -26,7 +26,7 @@ you can see every feature working before pointing it at anything real.
 
 ```bash
 npm start   # your own data, http://localhost:4173
-npm test    # 562 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
+npm test    # 564 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
 ```
 
 ![The Reports tab: seven months of income against spending, $21,390 kept, and spending by day of the week](docs/images/reports.png)
@@ -139,7 +139,7 @@ server/
     settings.js         the dashboard, settings, notifications, starting over
 public/                 the UI — markup, app.js and a module per screen in js/, one stylesheet, the icon and fonts, no framework
 mac/                    the Mac app: a native window that runs the same server and page (build-app.sh builds it)
-test/engine.test.js     85 engine and parser tests
+test/engine.test.js     87 engine and parser tests
 test/api.test.js        58 HTTP-level tests (routing, validation, concurrency)
 test/security.test.js   45 tests: encryption, auth, CSRF, headers, throttling,
                         backups, corruption recovery, export, shutdown,

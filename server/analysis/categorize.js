@@ -17,6 +17,10 @@ export const CATEGORIES = {
   Transport:     { essential: true },
   Fuel:          { essential: true },
   Debt:          { essential: true },
+  // The bill of a card that isn't here, counted whole because you said so (see
+  // applyCards). Never offered to choose: on a card that is here it would count
+  // the same purchases twice.
+  'Card bills':  { essential: true, auto: true },
   Childcare:     { essential: true },
   Fees:          { essential: true },
   Dining:        { essential: false },
@@ -34,6 +38,8 @@ export const CATEGORIES = {
 };
 
 export const CATEGORY_NAMES = Object.keys(CATEGORIES);
+/** The ones a person can file something under. */
+export const PICKABLE = CATEGORY_NAMES.filter((c) => !CATEGORIES[c].auto);
 
 export function isEssential(cat) {
   return !!CATEGORIES[cat]?.essential;
@@ -83,6 +89,9 @@ const RULES = [
   // Whole words: "RENT" inside RENTAL CAR or PARENTAL is not housing, and
   // WASTE MGMT is the bin collection.
   [/\bRENT\b|LANDLORD|MORTGAGE|\bMTG\b|PROPERTY MGMT|(?<!WASTE )\bMGMT\b|LEASING|PROPERTIES|\bHOA\b|APARTMENT/, 'Housing'],
+  // Chase's "ONLINE TRANSFER TO SAV ...7788" is money put aside, so it is held
+  // back from what's safe to spend like any other savings.
+  [/\bTRANSFER TO SAV(INGS)?\b/, 'Savings'],
   // Moving money between accounts, said outright. Ahead of the merchant rules
   // because the wording carries their words: Apple's "ACH DEPOSIT INTERNET
   // TRANSFER" is not an internet bill. Rent sent by transfer is caught above.

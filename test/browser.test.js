@@ -338,18 +338,20 @@ test('a wide window has the sections down the side, a narrower one across the to
 
 test('the Overview says good morning, and how the month is going in one line', { skip }, async () => {
   const said = await run(`const { greeting, monthInWords } = await import('/js/overview.js');
-    const month = (affordability, more = {}) => monthInWords({ mode: 'live', dataBehind: null, ...more, report: { monthLabel: 'December 2026', daysRemaining: 8, totals: { spendMTD: 1200 }, affordability: { allowance: 1000, remaining: 300, provisional: false, ...affordability } } });
+    const month = (affordability, more = {}) => monthInWords({ mode: 'live', dataBehind: null, ...more, report: { monthLabel: 'December 2026', daysRemaining: 8, totals: { spendMTD: 1200 }, affordability: { income: 2000, fixedExpenses: 900, savingsTarget: 100, allowance: 1000, discretionaryMTD: 700, remaining: 300, provisional: false, ...affordability } } });
     return {
       hours: [2, 8, 13, 20].map(greeting),
-      left: month({}), over: month({ remaining: -474 }), unset: month({ allowance: 0 }), noCard: month({}, { alerts: [{ type: 'card_missing' }] }), early: month({ provisional: true }),
+      left: month({}), over: month({ remaining: -474.4, discretionaryMTD: 1474.4 }), unset: month({ allowance: 0 }), noCard: month({}, { alerts: [{ type: 'card_missing' }] }), early: month({ provisional: true }),
       behind: month({}, { dataBehind: { through: '2026-11-30', days: 23 } }),
     };`);
   assert.deepEqual(said.hours, ['Up late', 'Good morning', 'Good afternoon', 'Good evening']);
-  assert.equal(said.left, 'You have $300 left to spend in December, with 8 days to go.');
-  assert.equal(said.over, "You're $474 over December's spending money, with 8 days to go.");
+  assert.equal(said.left, 'You have $300 left for extras in December, with 8 days to go.');
+  assert.equal(said.over, "You're $474 over what you had for extras in December, with 8 days to go.");
   assert.equal(said.unset, "You've spent $1,200 so far in December, with 8 days to go.");
   assert.equal(said.early, said.unset, 'an allowance guessed from one month is not said as fact');
-  assert.equal(said.noCard, said.unset, "nor one that leaves out a card's spending");
+  assert.equal(said.noCard, "You've spent at least $1,200 so far in December, with 8 days to go.", "nor one that leaves out a card's spending");
+  // $3,204.60 out of $1,170 is $2,035 over, whichever way it is said.
+  assert.deepEqual(await run(`const { extras } = await import('/js/overview.js'); return extras({ income: 3170.4, fixedExpenses: 1500, savingsTarget: 500, allowance: 1170, discretionaryMTD: 3204.6 });`), { had: 1170, used: 3205, left: -2035 }, 'what is shown adds up as shown');
   assert.match(said.behind, /^Nothing has been added since Nov 30(, 2026)?, so December can't be judged yet\.$/);
   await goto('dashboard');
   assert.match(await run(`return $('#hello').textContent;`), /^(Up late|Good (morning|afternoon|evening))\.$/);
@@ -512,7 +514,7 @@ test('the sample data: three alerts, a line each that opens, ways to save on a s
   assert.equal(flags.shown, 3, 'three alerts show');
   // Being over for the month is said once, at the top, with what would help.
   assert.match(await run(`return $('#hello-note').textContent;`), / over /);
-  assert.equal(await run(`return $$('#flags-body .flag-title').filter((t) => /over your spending money/.test(t.textContent)).length;`), 0);
+  assert.equal(await run(`return $$('#flags-body .flag-title').filter((t) => /over what you had for extras/.test(t.textContent)).length;`), 0);
   assert.ok(await run(`return $$('#hero .coach li').length;`) > 1, 'what would help is under the figure');
   assert.equal(await run(`return $('#hero details').open;`), false);
   // A line each until one is asked about, and what to do is in it.
@@ -528,7 +530,7 @@ test('the sample data: three alerts, a line each that opens, ways to save on a s
   await until(`!$('#view-save').hidden && location.hash === '#ways-to-save'`, 'Ways to save');
   assert.match(await run(`return $('#save-note').textContent;`), /^You could keep about \$[\d,]+ a year: /);
   assert.match(flags.more, new RegExp(`^${flags.folded} more, `));
-  assert.doesNotMatch(await run(`return $('#hero').innerText + $('#flags-body').textContent;`), /over budget/, 'spending money is not called a budget');
+  assert.doesNotMatch(await run(`return $('#hero').innerText + $('#flags-body').textContent;`), /over budget/, 'what there is for extras is not called a budget');
   // Cleanup: dates said the app's way, plain tags, and on a phone the reason has the width.
   await until(`$$('#cleanup .bloat').length`, 'the cleanup list');
   const cleanup = await run(`return $('#cleanup').innerText;`);

@@ -121,7 +121,7 @@ These are pure functions over the effective transaction array.
 |---|---|
 | `categorize.js` | Built-in category table and regex rules. Compiles user rules and applies overrides, hidden flags, splits and aliases on read. |
 | `learn.js` | Turns repeated user corrections (≥ 2, ≥ 75 % consistent) into suggested visible rules. |
-| `told.js` | Puts every rule and answer (`rules`, `people`, `moves`, `notBills`, `aliases`) into words for `GET /api/told`. Forgetting one goes through the route that set it, so each has its Undo. |
+| `told.js` | Puts every rule and answer (`rules`, `people`, `moves`, `cards`, `notBills`, `aliases`) into words for `GET /api/told`. Forgetting one goes through the route that set it, so each has its Undo. |
 | `join.js` | Joins one account into another. A row's id is made from its account, so each moved row gets the id it would have had there, or the next download would add it again; overrides, notes, splits, dismissed flags, goals and imports follow. The old name is kept (`alsoNamed`), so later files under it come here. Not from an account a sync or Fidelity's numbering would make again. |
 | `checks.js` | A bank gives a check a number, not a payee. One for the same amount in two months or more becomes a merchant of its own, a bill rather than a subscription, and Housing from $400 up until you answer (`state.people`, by amount). |
 | `people.js` | Reads the person out of a Venmo, Zelle or Cash App row and applies your answer for them (`state.people`) on read, below a per-row override. |
@@ -133,13 +133,13 @@ These are pure functions over the effective transaction array.
 | `report.js` | Default settings, monthly buckets, affordability. |
 | `budget.js` | Envelopes with rollover, goals, suggested budgets. |
 | `networth.js` / `portfolio.js` | Net worth (FX-converted balances), debt payoff, snapshots; holdings and return against cost basis. |
-| `insights.js` / `transfers.js` | Cash flow, comparisons, upcoming bills, runway, merchant trends, year review; pairing of transfers between accounts, and the vaguely worded pairs to ask about (`movesToAsk`; the answers, in `state.moves`, are applied on read by `applyMoves`, below a per-row category). |
+| `insights.js` / `transfers.js` | Cash flow, comparisons, upcoming bills, runway, merchant trends, year review; pairing of transfers between accounts, and the vaguely worded pairs to ask about (`movesToAsk`; the answers, in `state.moves`, are applied on read by `applyMoves`, below a per-row category). Also the cards paid from here that aren't here (`cardsNotHere`), and counting their bills as spending when you say so (`applyCards`, from `state.cards`): never a payment that meets its other half on a card here, and not once another card is added, so purchases and the bill that paid for them are never both counted. |
 
 ### Front end (`public/`)
 
 `index.html` + `app.js`, which starts the app and imports one ES module per screen or dialog from `js/` (about 4,800 lines of vanilla JS in all, no build step) + `styles.css` + a PWA manifest (no service worker).
 - `js/base.js` holds the shared state and imports nothing but `views.js`, so it is ready before any other module runs. Other modules read its values live and change them only through its setters (`setData`, `setCurrency`…): an ES module cannot assign another module's binding.
-- Undo: each change route that doesn't confirm first (categorize, bulk, meta, rename, rules/add, learning/accept, people/answer, moves/answer, bills/not, budget/set and /remove, alerts/dismiss, backup/restore) copies the entries it is about to change (`overrides`, `txnMeta`, `corrections` under the normalised merchant, `alertState`, one category's budget rows) and returns a one-time `undo` token (loading a backup keeps the whole state). `POST /api/undo` puts those entries back and nothing else. Tokens are kept in memory, the last 20, tied to the open set of books, and cleared on lock.
+- Undo: each change route that doesn't confirm first (categorize, bulk, meta, rename, rules/add, learning/accept, people/answer, moves/answer, cards/answer, bills/not, budget/set and /remove, alerts/dismiss, backup/restore) copies the entries it is about to change (`overrides`, `txnMeta`, `corrections` under the normalised merchant, `alertState`, one category's budget rows) and returns a one-time `undo` token (loading a backup keeps the whole state). `POST /api/undo` puts those entries back and nothing else. Tokens are kept in memory, the last 20, tied to the open set of books, and cleared on lock.
 - A refresh draws only the screen in view; the Overview's cards are marked behind and drawn when it is opened.
 - The `api()` wrapper echoes the CSRF cookie in a header.
 - It renders with `innerHTML` through an `esc()` helper.
@@ -441,7 +441,7 @@ User settings live in the state document (defaults in `analysis/report.js`).
 - Losing both the passphrase and the recovery key loses the data.
 
 ## 1.7 Build, test, deploy
-- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 562 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
+- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 564 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
 - Setting it up and using it: [INSTRUCTIONS.md](INSTRUCTIONS.md). What's in which file: [FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 - **Docker:** `node:24-alpine`, non-root `ssf` user, `/data` volume, `SSF_HOST=0.0.0.0`, healthcheck on `/api/health`. Recommended run: `-p 127.0.0.1:4173:4173`. No TLS or reverse-proxy setup.
 - **CI** (GitHub Actions, push and PR) has four jobs:

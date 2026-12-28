@@ -415,7 +415,7 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
   const open = found.filter((i) => i.status === 'open');
   const queued = found.filter((i) => i.status === 'queued');
   const kept = found.filter((i) => i.status === 'kept');
-  const totalOf = (list) => sumMoney(list, (i) => i.annualSaving);
+  const totalOf = (list) => sumMoney(list, asShown);
 
   return {
     items: found,
@@ -437,6 +437,9 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
   };
 }
 
+/** A year's saving is an estimate shown in whole dollars, so it is added up in them: three rows that come to $918 said $917. */
+const asShown = (i) => Math.round(i.annualSaving);
+
 /**
  * Move items into the queue without re-running detection. Auto-queue used to
  * call findBloat a second time purely to observe the statuses it had just
@@ -449,7 +452,7 @@ export function applyQueueDecisions(bloat, ids) {
     (queueing.has(i.id) && i.status === 'open' ? { ...i, status: 'queued', autoQueued: true } : i));
   const open = items.filter((i) => i.status === 'open');
   const queued = items.filter((i) => i.status === 'queued');
-  const totalOf = (list) => sumMoney(list, (i) => i.annualSaving);
+  const totalOf = (list) => sumMoney(list, asShown);
   return {
     ...bloat,
     items,

@@ -144,6 +144,28 @@ export function transferPartners(transactions) {
   return partners;
 }
 
+/** The credit cards among these accounts. */
+export const creditIds = (accounts) => accounts.filter((a) => normalizeAccount(a).kind === 'credit').map((a) => a.id);
+
+/**
+ * Your answer applied: the bill of a card that isn't here counts as spending,
+ * all of it, since what it bought is counted nowhere else. A payment that
+ * meets its other half on a card here never does. The answer lapses when
+ * another card is added, which may be the very one: its purchases counted
+ * beside its bills would be the same money twice.
+ * @param {object} cards  merchant as the bank writes it -> { with: card ids here when you said so }
+ */
+export function applyCards(transactions, cards = {}, accounts = [], overrides = {}) {
+  const here = creditIds(accounts);
+  const counted = new Set(Object.keys(cards).filter((m) => here.every((id) => cards[m].with?.includes(id))));
+  if (!counted.size) return transactions;
+  const partners = transferPartners(transactions);
+  return transactions.map((t) => (t.category === 'Transfer' && counted.has(t.aliasOf || t.merchant) && !overrides[t.id]
+    && !String(t.categorySource || '').startsWith('rule:') && !here.includes(t.accountId)
+    && !partners.has(t.id) && isCardPaymentSent(t.description, t.amount)
+    ? { ...t, category: 'Card bills', categorySource: 'card' } : t));
+}
+
 /**
  * Cards paid from an account here that aren't here themselves. The payment is
  * a transfer, so what was bought with the card is counted nowhere: checking
@@ -152,8 +174,9 @@ export function transferPartners(transactions) {
  * A payment to a card that is here meets its other half on the card, so one
  * that never has is to another card, as long as the cards here have rows from
  * both sides of it, and list their payments at all. When they don't, it can't
- * be told, and nothing is said.
- * @returns {Array<{merchant: string, amount: number, date: string}>}
+ * be told, and nothing is said. Two cards from one bank are paid in the same
+ * words, so where some meet and two or more don't, one of them isn't here.
+ * @returns {Array<{key: string, merchant: string, amount: number, date: string}>} `key` is the merchant as the bank writes it
  */
 export function cardsNotHere(transactions, accounts, asOf) {
   const cards = new Map(accounts.filter((a) => normalizeAccount(a).kind === 'credit').map((a) => [a.id, { from: '9999', to: '', paid: false }]));
@@ -164,19 +187,20 @@ export function cardsNotHere(transactions, accounts, asOf) {
     if (t.date > c.to) c.to = t.date;
     if (t.amount > 0 && filed(t)) c.paid = true;
   }
+  const couldTell = (date) => [...cards.values()].every((c) => c.paid && c.from <= addDays(date, -WINDOW_DAYS) && c.to >= addDays(date, WINDOW_DAYS));
   const partners = transferPartners(transactions);
   const paid = new Map();
   for (const t of transactions) {
     if (cards.has(t.accountId) || !filed(t) || !isCardPaymentSent(t.description, t.amount)) continue;
-    const cur = paid.get(t.merchant) || { here: false, date: '' };
-    if (partners.has(t.id)) cur.here = true;
-    if (t.date >= cur.date) Object.assign(cur, { merchant: t.merchant, amount: round2(-t.amount), date: t.date });
+    const cur = paid.get(t.merchant) || { key: t.aliasOf || t.merchant, here: false, alone: 0, date: '' };
     paid.set(t.merchant, cur);
+    if (partners.has(t.id)) { cur.here = true; continue; }
+    if (couldTell(t.date)) cur.alone++;
+    if (t.date >= cur.date) Object.assign(cur, { merchant: t.merchant, amount: round2(-t.amount), date: t.date });
   }
-  const couldTell = (date) => [...cards.values()].every((c) => c.paid && c.from <= addDays(date, -WINDOW_DAYS) && c.to >= addDays(date, WINDOW_DAYS));
   return [...paid.values()]
-    .filter((p) => !p.here && diffDays(asOf, p.date) <= 45 && couldTell(p.date))
-    .map(({ merchant, amount, date }) => ({ merchant, amount, date }));
+    .filter((p) => p.date && (!p.here || p.alone >= 2) && diffDays(asOf, p.date) <= 45 && couldTell(p.date))
+    .map(({ key, merchant, amount, date }) => ({ key, merchant, amount, date }));
 }
 
 /**

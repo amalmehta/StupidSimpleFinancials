@@ -138,7 +138,7 @@ export function buildRunAlerts(runs, report, settings = {}, asOf = today()) {
             ? `Spread across ${run.merchants.map((m) => `${say(m.merchant)} ${about(m.total)}`).join(', ')}.`
             : '',
         run.shareOfAllowance
-          ? `The extra alone is ${Math.round(run.shareOfAllowance)}% of a month's spending money.`
+          ? `The extra alone is ${Math.round(run.shareOfAllowance)}% of what a month has for extras.`
           : run.essential
             ? `It's an essential, so this is only for you to know.`
             : '',
@@ -351,8 +351,8 @@ export function coachFor(alert, ctx) {
 
     case 'card_missing': {
       return [
-        `Download that card's transactions from its bank, and add the file under Accounts & data. The payment itself won't be counted twice.`,
-        `Already added it, or rather leave it out? Dismiss this.`,
+        `Best: download that card's transactions from its bank and add the file here. Each purchase shows, and the payment isn't counted twice.`,
+        `Or count its bill: each payment to it becomes spending, as one amount. Add the card later and its purchases take over.`,
       ];
     }
 

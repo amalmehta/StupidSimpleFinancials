@@ -1,7 +1,7 @@
 // The transaction list and everything you can change about a row: its
 // category, notes, whether it counts, the rules that sort it, and undo.
 
-import { CATEGORIES, categorize, matchesSearch, merchantNames, withName } from '../analysis/categorize.js';
+import { CATEGORIES, PICKABLE, categorize, matchesSearch, merchantNames, withName } from '../analysis/categorize.js';
 import { buildLearning, recordCorrection } from '../analysis/learn.js';
 import { spendDate, spendOf } from '../analysis/report.js';
 import { personOf } from '../analysis/people.js';
@@ -152,7 +152,7 @@ export default {
     };
   },
 
-  'GET /api/categories': async () => ({ categories: Object.keys(CATEGORIES) }),
+  'GET /api/categories': async () => ({ categories: PICKABLE }),
 
   'POST /api/transactions/meta': async (req) => {
     const { id, ...patch } = await readJSON(req);
@@ -290,6 +290,18 @@ export default {
     return store.mutate(() => {
       const undo = offerUndo(keepEntries('moves', [key]));
       store.setMove(key, moved);
+      return { ok: true, undo, dashboard: buildDashboard(store) };
+    });
+  },
+
+  /** Count the bill of a card that isn't here as spending, or (null) stop. */
+  'POST /api/cards/answer': async (req) => {
+    const { merchant, count } = await readJSON(req);
+    if (typeof merchant !== 'string' || !merchant || merchant.length > 200) throw badRequest('Missing the card this is about.');
+    if (count !== null && count !== true) throw badRequest('Say whether to count it.');
+    return store.mutate(() => {
+      const undo = offerUndo(keepEntries('cards', [merchant]));
+      store.setCard(merchant, count);
       return { ok: true, undo, dashboard: buildDashboard(store) };
     });
   },

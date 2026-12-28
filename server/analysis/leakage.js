@@ -314,9 +314,10 @@ export function findLeakage(txns, recurring, bloat, settings = {}, asOf = today(
 
   const totals = {
     subscriptions: round2(bloat?.totals?.identifiedAnnual || 0),
-    habits: sumMoney(habits, (h) => h.saving),
-    delivery: delivery ? delivery.saving : 0,
-    watchlist: sumMoney(avoid, (a) => a.saving),
+    // In whole dollars, as each is shown, so the rows add up to the total.
+    habits: sumMoney(habits, (h) => Math.round(h.saving)),
+    delivery: delivery ? Math.round(delivery.saving) : 0,
+    watchlist: sumMoney(avoid, (a) => Math.round(a.saving)),
   };
   totals.annual = round2(totals.subscriptions + totals.habits + totals.delivery + totals.watchlist);
   totals.monthly = round2(totals.annual / 12);

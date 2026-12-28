@@ -120,7 +120,7 @@ export function renderCleanup() {
   $('#cleanup-body').className = '';
   const of = (...status) => b.items.filter((i) => status.includes(i.status));
   const open = of('open'), queued = of('queued'), watching = of('cancelled'), kept = of('kept');
-  const yearly = (items) => `${money(items.reduce((n, i) => n + i.annualSaving, 0))} a year`;
+  const yearly = (items) => `${money(items.reduce((n, i) => n + Math.round(i.annualSaving), 0))} a year`;
   $('#cleanup-note').textContent = t.realizedAnnual > 0 ? `${money(t.realizedAnnual)} a year already saved by what you cancelled` : '';
 
   // The first few, as in Worth a look, and the rest behind one line saying
@@ -174,7 +174,7 @@ export function renderCleanup() {
   const review = b.review.filter((r) => !gone.has(r.merchant));
   const reviewList = review.length ? `
     <details class="flag-more quiet" data-key="cleanup-review">
-      <summary>${review.length} subscription${review.length === 1 ? '' : 's'} only you can judge, ${money(review.reduce((n, r) => n + r.annualCost, 0))} a year</summary>
+      <summary>${review.length} subscription${review.length === 1 ? '' : 's'} only you can judge, ${money(review.reduce((n, r) => n + Math.round(r.annualCost), 0))} a year</summary>
       <p class="chart-note">A bank statement can't show whether you watch, listen or read. Haven't opened one in a month? Say so, and it joins the list above.</p>
       <div class="rows">
         ${review.map((r) => `

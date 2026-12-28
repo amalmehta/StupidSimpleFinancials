@@ -24,7 +24,7 @@ const cardName = (merchant) => say(merchant).replace(/(?:\s+(?:online|web|auto|e
 /** A card you pay that isn't here: what was bought with it is counted nowhere. */
 export function buildCardAlerts(cards, asOf = today()) {
   return cards.map((c) => alert({
-    // One id for the card, not one a month: dismissed, it stays dismissed.
+    // One id for the card, not one a month.
     id: hashId('card_missing', c.merchant),
     type: 'card_missing',
     date: c.date,
@@ -33,7 +33,7 @@ export function buildCardAlerts(cards, asOf = today()) {
     title: "You pay a card that isn't here",
     body: `${money(c.amount)} went to ${cardName(c.merchant)} on ${dateText(c.date, asOf)}. What you bought with that card isn't counted, so you've spent more than this says.`,
     amount: -c.amount,
-    evidence: { merchant: c.merchant },
+    evidence: { merchant: c.merchant, card: c.key },
   }));
 }
 
@@ -92,7 +92,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
         severity: 'critical',
         // Plain words throughout: "extras" for what you choose to buy, "spending
         // money" for what there is for them. Not "discretionary", not "allowance".
-        title: `You've gone ${about(Math.abs(aff.remaining))} over your spending money`,
+        title: `You've gone ${about(Math.abs(aff.remaining))} over what you had for extras`,
         body: `${about(aff.discretionaryMTD)} on extras this month, with ${about(aff.allowance)} to spend on them and ${report.daysRemaining} day${report.daysRemaining === 1 ? '' : 's'} left. Anything more comes out of savings or the money for your bills.`,
         amount: aff.remaining,
         evidence: { allowance: aff.allowance, spent: aff.discretionaryMTD, daysRemaining: report.daysRemaining },
@@ -114,7 +114,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
         title: timesUsual(Math.round((aff.pace - 1) * 100))
           ? `You're spending ${timesUsual(Math.round((aff.pace - 1) * 100))} as fast as usual this month`
           : `You're spending ${Math.round((aff.pace - 1) * 100)}% faster than usual this month`,
-        body: `By day ${report.elapsedDays} you'd usually have spent ${about(aff.expectedByNow)} on extras; you've spent ${about(aff.discretionaryMTD)}, ${about(over)} more. At this rate the month ends near ${about(aff.projectedDiscretionary)}, with ${about(aff.allowance)} of spending money.`,
+        body: `By day ${report.elapsedDays} you'd usually have spent ${about(aff.expectedByNow)} on extras; you've spent ${about(aff.discretionaryMTD)}, ${about(over)} more. At this rate the month ends near ${about(aff.projectedDiscretionary)}, with ${about(aff.allowance)} for them.`,
         amount: over,
         evidence: { pace: aff.pace, expected: aff.expectedByNow, actual: aff.discretionaryMTD, projected: aff.projectedDiscretionary },
       }));
@@ -126,7 +126,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
         key: month,
         date: asOf,
         severity: 'warn',
-        title: `At this pace your spending money lasts about ${aff.runwayDays} more day${aff.runwayDays === 1 ? '' : 's'}`,
+        title: `At this pace what you have for extras lasts about ${aff.runwayDays} more day${aff.runwayDays === 1 ? '' : 's'}`,
         body: `${about(aff.remaining)} is left for ${report.daysRemaining} days, and you've been spending ${about(aff.perDay)} a day.`,
         amount: aff.remaining,
         evidence: { remaining: aff.remaining, daysRemaining: report.daysRemaining, safePerDay: aff.safeToSpendPerDay },
@@ -153,7 +153,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
       severity: eatsBudget ? 'critical' : 'warn',
       title: `${money(amt)} at ${say(t.merchant)}`,
       body: eatsBudget
-        ? `That one purchase is ${Math.round((amt / aff.allowance) * 100)}% of a whole month's spending money (${about(aff.allowance)}). ${aff.remaining >= 0 ? `${about(aff.remaining)} of it is left.` : `You're ${about(Math.abs(aff.remaining))} over for the month.`}`
+        ? `That one purchase is ${Math.round((amt / aff.allowance) * 100)}% of what a whole month has for extras (${about(aff.allowance)}). ${aff.remaining >= 0 ? `${about(aff.remaining)} of it is left.` : `You're ${about(Math.abs(aff.remaining))} over for the month.`}`
         : `Any one purchase over ${about(report.largePurchaseThreshold)} is pointed out, in case it wasn't meant. This one was in ${t.category}.`,
       amount: -amt,
       category: t.category,
@@ -287,8 +287,8 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
       key: month,
       date: asOf,
       severity: 'warn',
-      title: `Subscriptions take ${Math.round((subsMonthly / aff.allowance) * 100)}% of your spending money`,
-      body: `${subs.length} subscriptions come to ${about(subsMonthly)} a month, ${about(subsMonthly * 12)} a year, against ${about(aff.allowance)} of spending money a month.`,
+      title: `Subscriptions take ${Math.round((subsMonthly / aff.allowance) * 100)}% of what you have for extras`,
+      body: `${subs.length} subscriptions come to ${about(subsMonthly)} a month, ${about(subsMonthly * 12)} a year, out of ${about(aff.allowance)} a month for extras.`,
       amount: -subsMonthly,
       evidence: { count: subs.length, monthly: subsMonthly, allowance: aff.allowance, members: subs.map((r) => r.merchant) },
     }));

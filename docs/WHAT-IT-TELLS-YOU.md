@@ -73,12 +73,12 @@ once (rules version 7), and names you've given the merchant follow.
 | `price_increase` / `trial_converted` | a recurring charge went up |
 | `new_recurring` / `annual_renewal` | a new commitment, or one about to renew; a new one that costs more a year than a single purchase it takes to be flagged as large is raised as worth checking |
 | `overlapping_subscriptions` | two or more services of the same kind, leaving out any you've marked cancelled |
-| `subscription_load` | subscriptions have taken over too much of your spending money |
+| `subscription_load` | subscriptions have taken over too much of what you have for extras |
 | `duplicate_charge` | identical same-day charges — usually a double-bill |
 | `new_merchant` | a first-ever charge, large enough to be worth recognising |
 | `fees_charged` | bank fees this month (usually refundable if you ask) |
 | `income_missing` | a paycheck that lands on a regular cadence hasn't, in rows from after the day it was due (an import that stops before payday says nothing) |
-| `card_missing` | an account here pays a credit card that isn't here, so what was bought with it is counted nowhere. While it stands, the Overview shows what's been spent rather than what's safe to spend, and Reports doesn't say "kept". Not said when it can't be told: the cards here don't have rows from both sides of the payment, or don't list payments |
+| `card_missing` | an account here pays a credit card that isn't here, so what was bought with it is counted nowhere. It asks you to add the card or to count its bill instead, and can't be dismissed: dismissed, it left "$1,150 a day safe to spend" beside a $1,705 bill no total showed. Counted, each payment to that card is spending under *Card bills*, until another card is added and its purchases can count instead. While it stands, the Overview shows what's been spent rather than what's safe to spend, and Reports doesn't say "kept". Not said when it can't be told: the cards here don't have rows from both sides of the payment, or don't list payments |
 | `spending_streak` | a category has run well above its own normal for a fortnight |
 
 **Investments** — if a brokerage or retirement account is connected, the
@@ -143,8 +143,8 @@ a charge next week in January reads "Jan 4", on every page and in the alerts, wh
 had read "2026-12-18". Schedules read "every 2 weeks" and "twice a month" in
 the alerts too ("Charged every month, that's $24 more a year", not "At its
 monthly cadence"). The page avoids finance words: *extras* for what
-you choose to buy (not "discretionary"), *spending money* for what there is
-for them each month (not "allowance"), *a usual month* (not "your 3-month
+you choose to buy (not "discretionary"), *what you have for extras* for what
+there is for them each month (not "allowance"), *a usual month* (not "your 3-month
 norm"), *how often: every 2 weeks* (not "Cadence: biweekly"). A flag reads
 "You've spent 5× your usual on shopping this month", then "$436 so far this
 month. A usual month is about $88 all told (going by your last 3 months)",
@@ -252,8 +252,12 @@ twelve-month chart labels every third month there.
 
 **Overview** — one figure for the month, what to act on, where it went and
 what's coming up. The figure is what's safe to spend a day, or what you've
-spent once you're over; how it is worked out, and where the month should
-land, open under it. The biggest ways to save, month by month and recent
+spent on extras once you're over, beside what you had for them; the whole sum
+opens under it, a step to a line: what comes in, what essentials and savings
+take, what that leaves, and what is spent. Figures said together add up as
+they are shown ($3,205 out of $1,171 is $2,034 over), and an account's balance
+is given to the cent, to hold against the bank's. Money sent to people this
+month isn't counted until you say what it was, and the figure says how much. The biggest ways to save, month by month and recent
 activity wait behind one line at the foot, which stays open if you leave it
 open. When
 nothing has been imported for a week or more, the month's figure says so. With
@@ -418,7 +422,7 @@ counts it, so the two agree over the same months: a refund comes off what it
 came back to, and a return counts in its purchase's month (it had added
 purchases only, $45.20 more than the chart for one Amazon refund). What was
 kept says how much of it went into savings or investments ("you kept $21,449,
-$3,500 of it in savings or investments"). The five largest categories show,
+$3,500 of it in savings or investments", or "all of it"). The five largest categories show,
 and the rest open from one line. Its "biggest one-off" leaves out bills, subscriptions and
 anywhere charged in three or more months of the whole history, so it names the
 television rather than the rent, even in a year the history only has two
@@ -527,7 +531,8 @@ Income and living expenses are inferred from your own history (median of the
 last three months, so one strange month doesn't move them) until you set them
 explicitly under **Settings**. So is the savings target: left at 0, it is
 what you already move into savings in a typical recent month, to the nearest
-$10 ("$544 of $2,892 allowance, after $500 saved"). Until December 2026 an
+$10 ("$500 is put aside for savings, as you usually do"). Chase's "ONLINE TRANSFER
+TO SAV ...7788" counts as moving money to savings. Until December 2026 an
 unset target held back nothing, so the $500 a month that leaves for Fidelity
 whatever you spend was counted as spendable, and safe to spend read $259 a
 day instead of $213. A target you set wins. Essentials — housing, utilities, groceries,
@@ -726,7 +731,7 @@ the first section that counts it, so no dollar is counted twice.
 The browser polls once a minute and pops a notification for anything new that's
 worth interrupting you for (`warn` and `critical` only). When more are due
 than it shows, one summary line follows, counting flags the way the page
-does: "December 2026: $5,606 spent · $680 over your spending money · 8 things to look at, 10
+does: "December 2026: $5,606 spent · $680 over what you had for extras · 8 things to look at, 10
 more under Ways to save". Each alert has a stable
 id, so a 3-day gap stops the same thing nagging you repeatedly. Dismissed alerts never notify again. Turn the whole
 thing off with the *Alerts* button; in-app flags still work.

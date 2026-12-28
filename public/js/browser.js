@@ -1,5 +1,5 @@
 // The Transactions screen.
-import { $, CATEGORIES, data, dt, esc, money, monthName } from './base.js';
+import { $, CATEGORIES, choices, data, dt, esc, money, monthName } from './base.js';
 import { dayText } from '../views.js';
 import { catIcon } from './icons.js';
 import { api, apply } from './load.js';
@@ -114,7 +114,7 @@ export function renderBrowser() {
       <div class="bfilters${filtersOpen ? ' open' : ''}" id="bfilters">
       <select id="bcat" aria-label="Filter by category">
         <option value="">All categories</option>
-        ${(CATEGORIES || []).map((c) => `<option value="${esc(c)}"${c === browser.category ? ' selected' : ''}>${esc(c)}</option>`).join('')}
+        ${choices(browser.category).map((c) => `<option value="${esc(c)}"${c === browser.category ? ' selected' : ''}>${esc(c)}</option>`).join('')}
       </select>
       <select id="bmonth" aria-label="Filter by month">${monthOptions()}</select>
       ${accounts.length > 1 ? `<select id="bacct" aria-label="Filter by account">
@@ -352,7 +352,7 @@ export function paintBrowser() {
       const row = browser.rows.find((t) => t.id === btn.dataset.recat);
       const pick = document.createElement('select');
       pick.setAttribute('aria-label', `Category for ${row.description}`);
-      pick.innerHTML = (CATEGORIES || []).map((c) => `<option value="${esc(c)}"${c === row.category ? ' selected' : ''}>${esc(c)}</option>`).join('');
+      pick.innerHTML = choices(row.category).map((c) => `<option value="${esc(c)}"${c === row.category ? ' selected' : ''}>${esc(c)}</option>`).join('');
       btn.replaceWith(pick);
       pick.focus();
       pick.onblur = () => paintBrowser();

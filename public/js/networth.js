@@ -1,5 +1,5 @@
 // The Net worth screen.
-import { $, ACCOUNT_KINDS, ageText, data, dt, esc, money, monthName } from './base.js';
+import { $, ACCOUNT_KINDS, ageText, data, dt, esc, money, monthName, rest } from './base.js';
 import { api, apply } from './load.js';
 import { cardGap, chartWidth, labelEvery, markAttrs, wireReadout } from './overview.js';
 import { ADD_FIRST } from './render.js';
@@ -11,7 +11,7 @@ function ownOwe(nw, uncounted, partial) {
   const owed = nw.debts ? money(nw.debts) : '';
   // "Owe nothing" is only what these accounts say: a card paid from one of
   // them may not be here.
-  if (!partial && cardGap()) return `You own ${money(nw.assets)}${owed ? ` and owe ${owed}` : ''}, without what you owe on the card that isn't here.`;
+  if (!partial && (cardGap() || data.cardsCounted)) return `You own ${money(nw.assets)}${owed ? ` and owe ${owed}` : ''}, without what you owe on a card that isn't here.`;
   if (!partial) return `You own ${money(nw.assets)} and owe ${owed || 'nothing'}.`;
   const unknown = uncounted.length ? ` What you owe on ${esc(uncounted.length === 1 ? uncounted[0] : `${uncounted.length} accounts`)} isn't known yet.` : '';
   return `Counted so far: ${money(nw.assets)} owned${owed ? ` and ${owed} owed` : ''}.${unknown}`;
@@ -63,14 +63,14 @@ export function renderNetWorth() {
   const blind = !nw.groups.length && nw.unknown.length > 0;
   $('#nw-body').innerHTML = none ? `<div class="empty"><strong>Nothing to add up yet</strong>${ADD_FIRST} and its balance shows here, or add something by hand below: a house, a pension, a loan.</div>` : `
     ${blind ? '' : `<div class="nw-head">
-      <div class="nw-stat"><div class="n">${bound ? `<span class="bound">${bound}</span>` : ''}${money(nw.net)}</div><div class="k">net worth${leftOut.length ? `, without ${esc(allWithout)}` : ''}</div></div>
+      <div class="nw-stat"><div class="n">${bound ? `<span class="bound">${bound}</span>` : ''}${money(rest(nw.assets, nw.debts))}</div><div class="k">net worth${leftOut.length ? `, without ${esc(allWithout)}` : ''}</div></div>
       <p class="nw-said">${ownOwe(nw, uncounted, leftOut.length)}</p>
     </div>`}
     ${checklist}
     ${blind ? '' : `<div id="nw-chart">${netWorthChart(nw.history, chartWidth($('#nw-body')), nw.noPay)}</div>`}
     ${nw.groups.map((g) => `
       <div class="nw-group">
-        <div class="table-title">${esc(g.group)}${g.accounts.length > 1 ? `<span class="amt">${money(g.total)}</span>` : ''}</div>
+        <div class="table-title">${esc(g.group)}${g.accounts.length > 1 ? `<span class="amt">${money(g.total, { cents: true })}</span>` : ''}</div>
         <div class="rows">
           ${g.accounts.map((a) => `
             <div class="row">
@@ -78,7 +78,7 @@ export function renderNetWorth() {
                 <div class="meta">${esc(a.kindLabel || a.kind)}${a.manual ? ' · tracked by hand' : ''}${a.inCredit ? ' · in credit: the card owes you' : ''}${a.byHand
                   ? ` · <span class="${a.stale ? 'stale-figure' : ''}">${a.typed ? `${money(a.typed.amount)} you entered on ${esc(dt(a.typed.on))}, with ${a.typed.rows} transaction${a.typed.rows === 1 ? '' : 's'} since` : `you entered it ${esc(ageText(a.ageDays))}`}</span> · <button class="linkish" data-set-balance="${esc(a.id)}" data-liability="${a.liability ? 1 : ''}" data-name="${esc(a.name)}">change</button>`
                   : a.updatedAt ? ` · ${a.stale ? `<span class="stale-figure" title="A figure typed in by hand; update it below if it has moved">set ${esc(ageText(a.ageDays))}</span>` : esc(dt(a.updatedAt))}` : ''}</div></div>
-              <div class="amt">${money(a.signed)}</div>
+              <div class="amt">${money(a.signed, { cents: true })}</div>
             </div>`).join('')}
         </div>
       </div>`).join('')}
@@ -95,7 +95,7 @@ export function renderNetWorth() {
               <div class="meta">${d.monthsToClear ? `clear around ${esc(dt(d.payoffDate))} at ${money(d.monthlyPayoff)} a month`
                 : d.paidInFull ? 'paid in full each month: this is this month\'s bill, not debt to clear'
                 : 'no repayment observed yet'}</div></div>
-            <div class="amt">${money(d.balance)}</div>
+            <div class="amt">${money(d.balance, { cents: true })}</div>
           </div>`).join('')}</div>
       </div>` : ''}`;
   wireReadout($('#nw-chart'));

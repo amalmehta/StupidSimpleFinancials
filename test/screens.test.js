@@ -167,14 +167,25 @@ test('a file let go of anywhere on the window is added, once', { skip }, async (
   await run(`$('#data-dialog').close();`);
   // Checking alone pays a Citi card that isn't here: no figure to spend from,
   // and no "you kept", until its spending is counted too.
-  assert.match(await text('#hero'), /a card that isn't here/);
+  assert.match(await text('#hero'), /a card you pay isn't here/);
   assert.doesNotMatch(await text('#hero'), /a day/);
   await goto('reports');
   await until(`/isn't here/.test($('#rep-note').textContent)`, 'Reports to say what is missing');
   await goto('dashboard');
+  // The card may never be added: its bill can count instead, and does until it is.
+  const short = (await dashboard()).report.totals.spendMTD;
+  await click('#hero [data-count-card]');
+  await until(`!/isn't here/.test($('#hero').textContent)`, 'the bill to count');
+  const counted = await dashboard();
+  assert.equal(counted.cardsCounted, 1);
+  assert.ok(counted.report.monthly.reduce((n, m) => n + (m.byCategory['Card bills'] || 0), 0) > 0);
+  assert.ok(counted.report.totals.spendMTD >= short);
+  assert.match(await run(`const { api } = await import('/js/load.js'); return (await api('/api/told')).told.filter((t) => t.kind === 'card').map((t) => t.said + ' ' + t.count).join();`), /^its bill counts as spending [1-9]/, 'and it can be taken back in Settings');
+  await clearToasts();
   await choose({ 'Citi Custom Cash.csv': citi });
   await until(`/2 accounts/.test($('#subtitle').textContent)`, 'both accounts');
   await until(`!/isn't here/.test($('#hero').textContent)`, 'the card to be found');
+  assert.equal((await dashboard()).cardsCounted, 0, 'its purchases count now, so its bills do not');
   assert.equal((await dashboard()).imports.filter((i) => i.added > 0).length, 2);
   await clearToasts();
 });

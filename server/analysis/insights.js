@@ -277,7 +277,7 @@ export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = 
  * @param {object} opts  largeAt: the large-purchase threshold, 0 for none
  */
 // Spending whose day a due date sets, not you.
-const DUE_ON_A_DATE = new Set(['Housing', 'Utilities', 'Insurance', 'Debt', 'Childcare', 'Fees', 'Subscriptions']);
+const DUE_ON_A_DATE = new Set(['Housing', 'Utilities', 'Insurance', 'Debt', 'Card bills', 'Childcare', 'Fees', 'Subscriptions']);
 
 export function buildWeekdayPattern(txns, months = 6, asOf = today(), { largeAt = 0 } = {}) {
   const since = addDays(asOf, -months * 30);

@@ -321,7 +321,7 @@ export function activeRecurring(recurring) {
 
 // What a bill is by its category, whatever the amount does: the power bill
 // varies and is still a bill.
-const BILL_CATEGORIES = new Set(['Housing', 'Utilities', 'Insurance', 'Debt', 'Childcare', 'Fees']);
+const BILL_CATEGORIES = new Set(['Housing', 'Utilities', 'Insurance', 'Debt', 'Card bills', 'Childcare', 'Fees']);
 // Essential, but bought rather than billed: a steady $60 of gas is still a fill-up.
 const PURCHASE_CATEGORIES = new Set(['Groceries', 'Fuel']);
 

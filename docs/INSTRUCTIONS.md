@@ -243,9 +243,15 @@ they were for, so the Overview asks once per person. Pick a category, or
 worded so vaguely that it reads as spending and income, the Overview asks **Did
 you move this money yourself?** Yes makes it neither, this time and after.
 
+**A card that isn't here** — when your bank account pays a card you haven't
+added, what you bought with it is missing, so the Overview says you've spent at
+least so much and gives no safe-to-spend figure. **Add the card** is best. If
+you won't, **Count its bill instead** makes each payment to it spending. Add the
+card later and its purchases take over, so nothing is counted twice.
+
 **Changing your mind** — *Settings* → **What you've told it** lists every rule
 and answer you've given: shops always filed one way, people, checks, moves,
-names, things that aren't bills. **Forget** takes one back, and Undo puts it
+cards, names, things that aren't bills. **Forget** takes one back, and Undo puts it
 back again.
 
 **Not a bill** — at the foot of Bills, **Something here isn't a bill?** puts a
@@ -324,7 +330,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 562 tests, around 30s on an idle machine (26 of them drive
+npm test     # 564 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```

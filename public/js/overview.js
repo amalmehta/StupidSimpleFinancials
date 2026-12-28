@@ -1,6 +1,6 @@
 // The Overview: the month's one figure, Worth a look, where it went and what's coming up, then the ways to save and the trend for whoever asks. And the Bills screen's list.
 import { howOften } from '../views.js';
-import { $, data, dt, esc, money, monthName, nameOf, relDate } from './base.js';
+import { $, data, dt, esc, money, monthName, nameOf, relDate, rest } from './base.js';
 import { catIcon } from './icons.js';
 import { api, apply } from './load.js';
 import { couldKeep, waysToSave } from './save.js';
@@ -24,9 +24,16 @@ export function monthInWords(d) {
   const month = String(r.monthLabel).split(' ')[0];
   const days = r.daysRemaining > 0 ? `${r.daysRemaining} day${r.daysRemaining === 1 ? '' : 's'} to go` : 'the last day';
   if (d.dataBehind && d.mode !== 'demo') return `Nothing has been added since ${dt(d.dataBehind.through)}, so ${month} can't be judged yet.`;
-  if (a.allowance <= 0 || a.provisional || cardGap(d)) return `You've spent ${money(r.totals.spendMTD)} so far in ${month}, with ${days}.`;
-  if (a.remaining < 0) return `You're ${money(Math.abs(a.remaining))} over ${month}'s spending money, with ${days}.`;
-  return `You have ${money(a.remaining)} left to spend in ${month}, with ${days}.`;
+  if (a.allowance <= 0 || a.provisional || cardGap(d)) return `You've spent ${cardGap(d) ? 'at least ' : ''}${money(r.totals.spendMTD)} so far in ${month}, with ${days}.`;
+  const { left } = extras(a);
+  if (a.remaining < 0) return `You're ${money(-left)} over what you had for extras in ${month}, with ${days}.`;
+  return `You have ${money(left)} left for extras in ${month}, with ${days}.`;
+}
+
+/** What there is for extras this month, what has gone on them, and what is left: three figures that add up as shown. */
+export function extras(a) {
+  const had = Math.round(a.allowance);
+  return { had, used: Math.round(a.discretionaryMTD), left: rest(had, a.discretionaryMTD) };
 }
 
 // ------------------------------------------------------------- early days
@@ -37,9 +44,10 @@ export const OLDER = '<button class="linkish" data-open-accounts>Add older state
 
 // ------------------------------------------------------------------ hero
 /** A card is paid from here and isn't here, so its spending is missing. */
-export const cardGap = (d = data) => (d.alerts || []).some((a) => a.type === 'card_missing' && !a.dismissed);
+const cardsMissing = (d) => (d.alerts || []).filter((a) => a.type === 'card_missing');
+export const cardGap = (d = data) => cardsMissing(d).length > 0;
 
-/** Past the month's spending money, on figures good enough to say so. */
+/** Past what the month had for extras, on figures good enough to say so. */
 const isOver = (d) => {
   const a = d.report.affordability;
   return a.allowance > 0 && !a.provisional && a.remaining < 0 && !(d.dataBehind && d.mode !== 'demo');
@@ -76,21 +84,30 @@ export function renderHero() {
   const note = behind
     ? `Nothing imported after ${esc(dt(behind.through))}, ${behind.days} days ago. <button class="linkish" data-open-accounts>Bring it up to date</button> to see what's safe to spend.`
     : gap
-      ? `Without what you buy on a card that isn't here. <button class="linkish" data-open-accounts>Add it</button> to see what's safe to spend.`
+      ? `You've spent more than this: a card you pay isn't here. <button class="linkish" data-open-accounts>Add the card</button>${cardsMissing(data).length === 1 ? ` or <button class="linkish" data-count-card="${esc(cardsMissing(data)[0].evidence.card)}">count its bill instead</button>` : ''} to see what's safe to spend.`
     : unsure
       ? a.allowance > 0
         ? `About ${money(a.safeToSpendPerDay)} a day looks safe, going by this month alone. ${budget('Set your budget')} for a surer figure.`
         : `${budget('Set your income and living expenses')} to see what's safe to spend each day.`
+    // Payments to people count as nothing until you say, which makes this too high.
+    : daily && data.people?.thisMonth > 0
+      ? `${money(data.people.thisMonth)} you sent to people this month isn't counted yet. <button class="linkish" data-open-people>Say if it was spending</button>.`
       : '';
 
   const change = a.projectedSpend - r.totals.spendLastMonth;
   const against = !(r.totals.spendLastMonth > 0) ? ''
     : Math.abs(change) < Math.max(20, r.totals.spendLastMonth * 0.02) ? ', about the same as last month'
     : `, ${money(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than last month`;
+  // The whole sum, a step to a line, so anyone can check it.
+  const x = extras(a);
+  const known = a.allowance > 0 && !behind && !gap;
+  const essentials = rest(r.totals.spendMTD, a.discretionaryMTD);
   const workings = [
-    `You've spent ${money(r.totals.spendMTD)} so far: ${money(a.essentialMTD)} on essentials and ${money(a.discretionaryMTD)} on extras.`,
-    a.allowance > 0 && !behind && !gap && `Spending money is for the extras: what's left of your income after essentials${a.savingsTarget ? ` and ${money(a.savingsTarget)} a month for savings${a.savingsTargetInferred ? ', which is what you already move there' : ''}` : ''}. By this day you'd usually have used ${money(a.expectedByNow)} of it.`,
-    !behind && `${month} should land near ${money(a.projectedSpend)}${against}.`,
+    known && `About ${money(a.income)} comes in each month. ${money(a.fixedExpenses)} goes on essentials, ${data.cardsCounted ? 'like housing, groceries and the card bills you pay' : 'like housing, groceries, bills and getting around'}${a.savingsTarget ? `, and ${money(a.savingsTarget)} is put aside for savings${a.savingsTargetInferred ? ', as you usually do' : ''}` : ''}. That leaves ${money(x.had)} for everything else: your extras.`,
+    known && (x.left < 0 ? `You've spent ${money(x.used)} on extras so far, ${money(-x.left)} more than that.`
+      : `You've spent ${money(x.used)} on extras so far, so ${money(x.left)} is left${r.daysRemaining > 0 ? `: ${money(a.safeToSpendPerDay)} a day for ${r.daysRemaining === 1 ? 'one more day' : `${r.daysRemaining} more days`}` : ''}.`),
+    `${money(r.totals.spendMTD)} has been spent in all: ${money(essentials)} on essentials and ${money(x.used)} on extras.`,
+    !behind && !gap && `${month} should come to about ${money(a.projectedSpend)}${against}.`,
   ].filter(Boolean);
   // Being over is said above, so what would help is here rather than in an
   // alert that says it a second time.
@@ -116,18 +133,18 @@ export function renderHero() {
 
   $('#hero').innerHTML = `
     <div class="stat">
-      <div class="label">${daily ? 'Safe to spend' : `Spent in ${esc(month)}`}</div>
-      <div class="value">${daily ? `${money(a.safeToSpendPerDay)}<span class="per"> a day</span>` : money(r.totals.spendMTD)}</div>
+      <div class="label">${daily ? 'Safe to spend' : over ? `Spent on extras in ${esc(month)}` : `Spent in ${esc(month)}`}</div>
+      <div class="value">${daily ? `${money(a.safeToSpendPerDay)}<span class="per"> a day</span>` : money(over ? x.used : r.totals.spendMTD)}</div>
       ${note ? `<div class="sub${behind ? ' stale-figure' : ''}">${note}</div>` : ''}
       ${missing ? `<div class="sub stale-figure">${missing}</div>` : ''}
       ${a.allowance > 0 && !behind && !gap ? `
       <div class="meter"><span class="used" style="width:${spentPct}%"></span><span class="over" style="width:${overPct}%"></span></div>
       <div class="meter-legend">${over
-        ? `${money(a.discretionaryMTD)} on extras, out of ${money(a.allowance)} spending money`
-        : `${money(a.discretionaryMTD)} of ${money(a.allowance)} spending money used`}</div>` : ''}
+        ? `${money(-x.left)} more than the ${money(x.had)} you had. Extras are anything but housing, groceries, bills and getting around.`
+        : `${money(x.used)} spent of the ${money(x.had)} you have for extras this month`}</div>` : ''}
       <details class="flag-more quiet" data-key="month-workings">
         <summary>${help ? 'What would help' : 'How this is worked out'}</summary>
-        ${help ? coachBlock(help) : ''}
+        ${help ? `${coachBlock(help)}<p><strong>How this is worked out</strong></p>` : ''}
         ${workings.map((t) => `<p>${esc(t)}</p>`).join('')}
       </details>
     </div>`;
@@ -151,7 +168,24 @@ export function renderHero() {
 // it was drawn.
 document.addEventListener('click', (e) => {
   if (e.target.closest?.('[data-open-accounts]')) $('#open-data').click();
+  if (e.target.closest?.('[data-open-people]')) {
+    $('#people-card').open = true;
+    $('#people-card').scrollIntoView({ block: 'center' });
+    $('#people-card summary').focus({ preventScroll: true });
+  }
+  const card = e.target.closest?.('[data-count-card]');
+  if (card) countCard(card);
 });
+
+/** A card that won't be added: its bill counts as spending, whole, so the month isn't short by it. */
+async function countCard(btn) {
+  btn.disabled = true;
+  try {
+    const res = await api('/api/cards/answer', { merchant: btn.dataset.countCard, count: true });
+    apply(res);
+    toast('info', 'Counted as spending', "Each bill you pay on that card, so far and from now on. Add the card later and its purchases count instead.", null, { undo: res.undo });
+  } catch (err) { btn.disabled = false; toast('warn', "Couldn't save that", err.message); }
+}
 
 /**
  * The "and what do I do about it" half of a flag.
@@ -241,8 +275,10 @@ export function renderFlags() {
       <div class="flag-body">
         <div class="flag-text">${esc(a.body)}</div>
         ${coachBlock(a)}
-        <div class="flag-foot">
-          <button class="btn tiny" data-dismiss="${esc(a.id)}" data-state="${a.dismissed ? 'restore' : 'dismiss'}">${a.dismissed ? 'Restore' : 'Dismiss'}</button>
+        <div class="flag-foot">${a.type === 'card_missing' ? `
+          <button class="btn tiny primary" data-open-accounts>Add the card</button>
+          <button class="btn tiny" data-count-card="${esc(a.evidence.card)}">Count its bill instead</button>` : `
+          <button class="btn tiny" data-dismiss="${esc(a.id)}" data-state="${a.dismissed ? 'restore' : 'dismiss'}">${a.dismissed ? 'Restore' : 'Dismiss'}</button>`}
         </div>
       </div>
     </details>`;
@@ -380,7 +416,7 @@ export function renderTrend() {
     let figY = y(m.spend) - 6;
     if (m.income > 0 && Math.abs(figY - 4 - y(m.income)) < 9) figY = y(m.income) - 6;
     figY = Math.max(12, figY);
-    const said = `${monthName(m.key)}${isCurrent ? ' so far' : ''}: ${money(m.spend)} spent (${money(m.essential)} on essentials, ${money(m.discretionary)} on extras)${anyIncome ? `, ${money(m.income)} came in` : ''}`;
+    const said = `${monthName(m.key)}${isCurrent ? ' so far' : ''}: ${money(m.spend)} spent (${money(rest(m.spend, m.discretionary))} on essentials, ${money(m.discretionary)} on extras)${anyIncome ? `, ${money(m.income)} came in` : ''}`;
     return `
       <g ${markAttrs(said)} opacity="${isCurrent ? 1 : 0.92}">
         <rect class="band" x="${pad.l + slot * i + 2}" y="2" width="${slot - 4}" height="${H - 4}" rx="6"/>
@@ -511,7 +547,7 @@ export function renderComingUp() {
   }
   $('#coming-body').innerHTML = `${paydayLine()}
     ${next.length ? `<div class="rows">${next.map(dueRow).join('')}</div>` : '<p class="quiet-line">Nothing due in the next 30 days.</p>'}
-    <div class="card-foot"><button class="linkish" data-go-view="bills">${fixed.length === 1 ? 'See it in Bills' : `All ${fixed.length} bills and subscriptions`}</button></div>`;
+    <div class="card-foot"><button class="linkish" data-go-view="bills">${fixed.length === 1 ? 'See it in Bills' : fixed.length === 2 ? 'See both in Bills' : `All ${fixed.length} bills and subscriptions`}</button></div>`;
 }
 
 /**

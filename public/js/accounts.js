@@ -81,7 +81,7 @@ export function renderAccounts() {
           </div>
           <div class="acct-side">
             ${a.balance != null
-              ? `<span class="amt" title="Account balance">${money(a.balance)}</span>`
+              ? `<span class="amt" title="Account balance">${money(a.balance, { cents: true })}</span>`
               : `<span class="meta" title="The file carried no balance. Add one under Net worth${/^fidelity-/.test(a.id) ? ', or drop Fidelity\'s Positions download' : ''}.">balance not known</span>`}
             <button class="btn tiny" data-edit-account="${esc(a.id)}" aria-label="Rename, check or remove ${esc(a.name)}">Edit</button>
           </div>

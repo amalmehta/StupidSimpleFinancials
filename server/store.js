@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { applyChecks, nameChecks } from './analysis/checks.js';
 import { joinAccounts } from './analysis/join.js';
 import { applyPeople } from './analysis/people.js';
-import { applyMoves } from './analysis/transfers.js';
+import { applyCards, applyMoves, creditIds } from './analysis/transfers.js';
 import { DEFAULT_SETTINGS, matchReturns } from './analysis/report.js';
 import { generateDemoData } from './ingest/demo.js';
 import { assignStableIds, today } from './util.js';
@@ -56,7 +56,7 @@ export const DATA_DIR = dataDirFor(process.env.SSF_MODE === 'demo' ? 'demo' : 'l
 
 const ID_VERSION = 2;       // content-addressed transaction ids
 const SYNC_SCHEMA = 2;      // SimpleFIN ids scoped by connection
-const RULES_VERSION = 10;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income
+const RULES_VERSION = 11;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income. 11: Chase's transfer to savings is savings
 const BACKUP_KEEP = 30;     // daily snapshots retained
 const ALERT_TTL_DAYS = 90;  // how long an untouched alert record is kept
 const UNDOABLE_IMPORTS = 5; // how many imports keep their row ids for undo
@@ -140,7 +140,7 @@ export function backupProblem(b) {
     || !/^\d{4}-\d{2}-\d{2}$/.test(t.date) || !Number.isFinite(t.amount));
   if (bad >= 0) return `Transaction ${bad + 1} in that backup has no usable date or amount, so nothing was changed.`;
   const isMap = (v) => v == null || (typeof v === 'object' && !Array.isArray(v));
-  for (const k of ['settings', 'overrides', 'txnMeta', 'aliases', 'cleanup', 'alertState', 'corrections', 'people', 'moves', 'notBills', 'checks', 'rates', 'costBasis']) {
+  for (const k of ['settings', 'overrides', 'txnMeta', 'aliases', 'cleanup', 'alertState', 'corrections', 'people', 'moves', 'cards', 'notBills', 'checks', 'rates', 'costBasis']) {
     if (!isMap(b[k])) return `The "${k}" part of that backup can't be read, so nothing was changed.`;
   }
   for (const k of ['rules', 'budgets', 'goals', 'manualAccounts', 'snapshots', 'imports', 'seenFiles']) {
@@ -176,6 +176,7 @@ function emptyState(mode) {
     corrections: {},// merchant -> how often you moved it to each category
     people: {},     // person paid by Venmo or Zelle, or a repeating check -> the category you said, or Transfer
     moves: {},      // two accounts and wordings -> whether it was your own money moving
+    cards: {},      // a card that isn't here, by how its payment reads -> the cards that were here when you said to count its bill
     notBills: {},   // merchants you said aren't a bill, though they repeat
     checks: {},     // account -> the last statement it was checked against
     seenFiles: [],  // hashes of files added or turned down, newest first
@@ -502,6 +503,7 @@ export class Store {
     let reread = 0;
     let card = 0;
     let contributions = 0;
+    let saved = 0;
     for (const t of this.state.transactions) {
       // Names: only ones the app derived itself, under any earlier rules; a
       // name that differs from all of them was chosen, and stays.
@@ -578,6 +580,11 @@ export class Store {
         t.trade = true;
         contributions++;
       }
+      // 11: "ONLINE TRANSFER TO SAV ...7788" was a transfer to nowhere in particular.
+      if (from < 11 && t.category === 'Transfer' && t.amount < 0 && categorize(t.description, t.amount).category === 'Savings') {
+        t.category = 'Savings';
+        saved++;
+      }
     }
     if (renamed.size) {
       const rename = (m) => renamed.get(m) || m;
@@ -607,6 +614,7 @@ export class Store {
       reread && `${reread} rows re-read (store numbers as gas, autopay as a loan, Fidelity transfers)`,
       card && `${card} card rows re-read (Amazon, restaurants, Uber Eats, Costco gas, flights)`,
       contributions && `${contributions} retirement contributions no longer counted as income`,
+      saved && `${saved} transfers to savings counted as savings`,
     ].filter(Boolean);
     if (said.length) console.log(`[store] rules updated: ${said.join(', ')}`);
   }
@@ -654,11 +662,11 @@ export class Store {
   get transactions() {
     if (this._derivedRev !== this.state.revision) {
       this._derived = matchReturns(applyTransactionMeta(
-        applyMoves(applyPeople(applyChecks(applyUserCategories(
+        applyCards(applyMoves(applyPeople(applyChecks(applyUserCategories(
           nameChecks(this.state.transactions),
           compileRules(this.state.rules),
           this.state.overrides,
-        ), this.state.people), this.state.people, this.state.overrides), this.state.moves, this.state.overrides),
+        ), this.state.people), this.state.people, this.state.overrides), this.state.moves, this.state.overrides), this.state.cards, this.state.accounts, this.state.overrides),
         this.state.txnMeta,
         this.state.aliases,
       ));
@@ -1165,6 +1173,12 @@ export class Store {
   setMove(key, moved) {
     this.state.moves ||= {};
     if (moved === null) delete this.state.moves[key]; else this.state.moves[key] = !!moved; // null asks again
+    this.touch();
+  }
+
+  setCard(merchant, count) {
+    this.state.cards ||= {};
+    if (count) this.state.cards[merchant] = { with: creditIds(this.state.accounts) }; else delete this.state.cards[merchant];
     this.touch();
   }
 

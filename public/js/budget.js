@@ -1,5 +1,5 @@
 // The Budget screen and goals.
-import { $, CATEGORIES, data, esc, money, monthName } from './base.js';
+import { $, CATEGORIES, data, esc, money, monthName, rest } from './base.js';
 import { catIcon } from './icons.js';
 import { api, apply } from './load.js';
 import { ADD_FIRST, goalMonths } from './render.js';
@@ -75,7 +75,7 @@ export function renderBudget() {
   body.innerHTML = `
     <div class="budget-sum${over ? ' over' : ''}">
       <div class="budget-sum-top">
-        <div><div class="n">${money(Math.abs(t.remaining))} ${over ? 'over' : 'left'}</div>
+        <div><div class="n">${money(Math.abs(rest(t.available, t.spent)))} ${over ? 'over' : 'left'}</div>
           <div class="k">${money(t.spent)} spent of the ${money(t.available)} planned${t.overspentCategories ? ` · ${t.overspentCategories} categor${t.overspentCategories === 1 ? 'y' : 'ies'} over` : ''}</div></div>
         <button class="btn tiny" id="budget-edit" aria-pressed="${budgetEditing}">${budgetEditing ? 'Done' : 'Change amounts'}</button>
       </div>

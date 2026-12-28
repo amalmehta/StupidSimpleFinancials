@@ -30,7 +30,7 @@ function whatIsHere() {
     <div class="card rows">
       ${rows.map((a) => `<div class="row"><div><div class="name">${esc(a.name)}</div>
         <div class="meta">${known.includes(a) ? esc(a.kindLabel || a.kind) : `${counts.get(a.id) ? `${counts.get(a.id)} transaction${counts.get(a.id) === 1 ? '' : 's'}, ` : ''}no value yet`}</div></div>
-        ${known.includes(a) ? `<div class="amt">${money(a.signed)}</div>` : '<button class="btn" data-go-view="networth">Add its value</button>'}</div>`).join('')}
+        ${known.includes(a) ? `<div class="amt">${money(a.signed, { cents: true })}</div>` : '<button class="btn" data-go-view="networth">Add its value</button>'}</div>`).join('')}
       ${known.length ? `<div class="card-foot">${data.accounts.some((a) => a.holdings?.length) ? '<button class="linkish" data-go-view="investments">See what you hold</button>' : '<button class="linkish" data-go-view="networth">See net worth</button>'}</div>` : ''}
     </div>`;
 }

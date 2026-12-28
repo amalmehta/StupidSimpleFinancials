@@ -20,6 +20,8 @@ export function setCurrency(c) { CURRENCY = c; }
 export function setLocale(l) { LOCALE = l; }
 export function setPollTimer(t) { pollTimer = t; }
 export function setCategories(c) { CATEGORIES = c; }
+/** The categories to choose from, with the one it has now even when that is never offered. */
+export const choices = (now) => (!now || CATEGORIES.includes(now) ? CATEGORIES : [...CATEGORIES, now]);
 export function setAccountKinds(k) { ACCOUNT_KINDS = k; }
 export function setPendingFiles(f) { pendingFiles = f; }
 export const moneyFormatters = new Map();
@@ -45,6 +47,13 @@ export function moneyFormatter(cents) {
 
 export const money = (n, opts = {}) =>
   `${n < 0 && !opts.noSign ? '\u2212' : ''}${moneyFormatter(!!opts.cents).format(Math.abs(Number(n) || 0))}`;
+
+/**
+ * What is left of one figure once another is taken from it, to the dollar both
+ * are shown in. $3,205 out of $1,170 was "$2,034 over": right to the cent, and
+ * wrong to anyone who checked it.
+ */
+export const rest = (total, ...parts) => parts.reduce((n, p) => n - Math.round(p), Math.round(total));
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

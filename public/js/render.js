@@ -1,5 +1,5 @@
 // Recent activity and the redraw of the whole page.
-import { $, CATEGORIES, CURRENCY, LOCALE, data, dt, esc, money, moneyFormatters, setCurrency, setLocale } from './base.js';
+import { $, choices, CURRENCY, LOCALE, data, dt, esc, money, moneyFormatters, setCurrency, setLocale } from './base.js';
 import { api, apply, captureUiState, restoreUiState } from './load.js';
 import { renderCategories, renderFlags, renderHero, renderComingUp, renderSaveCard, renderTrend } from './overview.js';
 import { renderAsks } from './asks.js';
@@ -37,7 +37,7 @@ export function renderTxns() {
   // and the fix belongs here rather than in a source file.
   const picker = (t) => `
     <select class="cat-pick" data-txn="${esc(t.id)}" aria-label="Category for ${esc(t.description)}">
-      ${(CATEGORIES.length ? CATEGORIES : [t.category]).map((c) =>
+      ${choices(t.category).map((c) =>
         `<option value="${esc(c)}"${c === t.category ? ' selected' : ''}>${esc(c)}</option>`).join('')}
     </select>`;
 

@@ -45,7 +45,7 @@ export const showCard = (view, sel) => { setView(view); $(sel)?.scrollIntoView({
 // "Switch theme"; "export", not "Save as a spreadsheet". They found nothing.
 export const PALETTE_ACTIONS = [
   { label: 'Overview', kind: 'Go to', run: () => setView('dashboard'), words: ['home', 'dashboard', 'summary', 'safe to spend', 'this month'] },
-  { label: 'Budget', kind: 'Go to', run: () => setView('budget'), words: ['plan', 'limits', 'spending money'] },
+  { label: 'Budget', kind: 'Go to', run: () => setView('budget'), words: ['plan', 'limits', 'extras', 'spending money'] },
   { label: 'Bills and subscriptions', kind: 'Go to', run: () => setView('bills'), words: ['recurring', 'rent', 'monthly', 'netflix', 'spotify', 'coming up', 'due'] },
   { label: 'Goals', kind: 'Go to', run: () => showCard('budget', '#goals-body'), words: ['saving', 'savings', 'target', 'emergency fund', 'vacation'] },
   { label: 'Transactions', kind: 'Go to', run: () => setView('transactions'), words: ['purchases', 'payments', 'charges', 'history', 'activity'] },

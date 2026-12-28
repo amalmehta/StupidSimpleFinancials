@@ -48,8 +48,8 @@ export function fillSettings() {
     const changed = held !== (a.savingsTarget || 0);
     const next = Math.max(0, (a.income || 0) - (a.fixedExpenses || 0) - held);
     const allowance = changed
-      ? `Spending money after that: ${money(next)} a month${held ? `, with ${money(held)} put aside` : ''}.`
-      : `Spending money: ${money(a.allowance)} a month${a.savingsTarget ? `, with ${money(a.savingsTarget)} put aside for savings` : ''}.`;
+      ? `Left for extras after that: ${money(next)} a month${held ? `, with ${money(held)} put aside` : ''}.`
+      : `Left for extras: ${money(a.allowance)} a month${a.savingsTarget ? `, with ${money(a.savingsTarget)} put aside for savings` : ''}.`;
     $('#settings-note').textContent = a.provisional
       ? `Only ${a.historyMonths} full month${a.historyMonths === 1 ? '' : 's'} of history so far. Setting these makes the alerts more accurate.`
       : a.incomeInferred
@@ -75,6 +75,7 @@ const FORGET = {
   person: (t) => ['/api/people/answer', { key: t.key, category: null }, `${t.what}: you'll be asked again on the Overview.`],
   check: (t) => ['/api/people/answer', { key: t.key, category: null }, `${t.what}: you'll be asked again on the Overview.`],
   move: (t) => ['/api/moves/answer', { key: t.key, moved: null }, `${t.what}: you'll be asked again on the Overview.`],
+  card: (t) => ['/api/cards/answer', { merchant: t.key, count: null }, `${t.what}: its bill no longer counts as spending.`],
   bill: (t) => ['/api/bills/not', { merchant: t.key, notBill: false }, `${t.what} can show under Bills again.`],
   name: (t) => ['/api/merchants/alias', { merchant: t.key, name: '' }, `${t.what} goes by the bank's name again.`],
 };
@@ -166,7 +167,7 @@ $('#save-settings').onclick = async (e) => {
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
   const budget = changed.some((k) => BUDGET_SETTINGS.has(k));
   toast('info', budget ? 'Budget updated' : 'Settings saved',
-    `Changed ${list}.${budget ? ' Spending money and alerts now go by the new figures.' : ''}`);
+    `Changed ${list}.${budget ? ' What you have for extras, and alerts, now go by the new figures.' : ''}`);
 };
 
 // The line under the switch said "Off, nothing pops up or is sent" with the

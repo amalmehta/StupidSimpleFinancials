@@ -414,7 +414,7 @@ export function renderCategories() {
   $('#cat-note').textContent = `${money(r.totals.spendMTD)} so far in ${month}${used === 2 ? '; usual is your last 2 months' : used === 1 ? '; usual is last month alone' : ''}`;
   $('#categories').hidden = !cats.length && notInYet(r.currentMonth, 0);
   if (!cats.length) {
-    $('#cat-body').innerHTML = `<p class="quiet-line">No spending recorded this month yet.</p>`;
+    $('#cat-body').innerHTML = `<p class="quiet-line">No spending recorded this month yet.</p>${lastMonthLine()}`;
     return;
   }
   const max = Math.max(...cats.map((c) => c.amount));
@@ -433,7 +433,28 @@ export function renderCategories() {
   const SHOWN = 5;
   const later = cats.length > SHOWN + 1 ? cats.slice(SHOWN) : [];
   $('#cat-body').innerHTML = `<div class="rows bar-rows">${cats.slice(0, cats.length - later.length).map(row).join('')}</div>${later.length
-    ? `<details class="flag-more quiet" data-key="more-categories"><summary>${later.length} more, ${money(later.reduce((n, c) => n + c.amount, 0))} between them</summary><div class="rows bar-rows">${later.map(row).join('')}</div></details>` : ''}`;
+    ? `<details class="flag-more quiet" data-key="more-categories"><summary>${later.length} more, ${money(later.reduce((n, c) => n + c.amount, 0))} between them</summary><div class="rows bar-rows">${later.map(row).join('')}</div></details>` : ''}${lastMonthLine()}`;
+}
+
+/** The first week of a month, when the one just finished is still the one worth looking at. */
+export const newMonth = (d = data) => Number(String(d.asOf).slice(8, 10)) <= 7;
+
+/**
+ * How last month ended, for the first week of this one: on the 1st, every
+ * figure starts again at nothing and the month just lived was nowhere.
+ */
+export function lastMonthLine(d = data) {
+  const r = d.report;
+  const m = r.lastMonth;
+  if (!newMonth(d) || d.dataBehind || !(r.totals.spendLastMonth > 0)) return '';
+  const name = monthName(m.key).split(' ')[0];
+  // The last charges of a month post in the first days of the next.
+  const soFar = String(d.dateRange?.to || '').slice(0, 7) <= m.key || (d.accountsBehind || []).length > 0;
+  const kept = !(m.income > 0) || cardGap(d) ? '' : m.net >= 0 ? ` and ${money(m.net)} kept` : `, ${money(-m.net)} more than came in`;
+  const year = m.key.endsWith('-12') ? m.key.slice(0, 4) : '';
+  return `<p class="card-foot last-month">${name}: ${money(m.spend)} spent${kept}${soFar ? ' so far' : ''}. ${year
+    ? `<button class="linkish" data-go-view="reports">Look back on ${year}</button>`
+    : `<a class="drill" href="#transactions" data-drill-month="${esc(m.key)}">See ${name}</a>`}</p>`;
 }
 
 /**
@@ -507,11 +528,11 @@ export function paydayLine(d = data) {
   }
   const until = r.nextIncome ? 'before payday' : 'in the next 30 days';
   const short = r.shortfall > 0;
-  const by = r.nextIncome ? (r.daysToIncome === 0 ? 'payday, today' : `payday, ${day}`) : 'a month from now';
+  const by = r.nextIncome ? `payday, ${day}` : 'a month from now';
   const uses = [r.billsBefore > 0 && `${money(r.billsBefore)} of bills`, r.variableBefore > 0 && `about ${money(r.variableBefore)} of everyday spending`].filter(Boolean).join(' and ');
   return `<div class="payday${short ? ' short' : ''}">
       <div class="name">${short ? `About ${money(r.shortfall)} short ${until}${day ? `, ${esc(day)}` : ''}` : `About ${money(r.projected)} left by ${esc(by)}`}</div>
-      <div class="meta">${money(r.available)} in checking and savings${uses ? `, less ${uses}` : ''}.${r.owedOnCards > 0 ? ` You also owe ${money(r.owedOnCards)} on cards.` : r.cardsUnknown ? ' What you owe on cards comes out of that too.' : ''}</div>
+      <div class="meta">${money(r.available)} in checking and savings${r.incomeToday > 0 ? ` and ${money(r.incomeToday)} of pay due today` : ''}${uses ? `, less ${uses}` : ''}.${r.owedOnCards > 0 ? ` You also owe ${money(r.owedOnCards)} on cards.` : r.cardsUnknown ? ' What you owe on cards comes out of that too.' : ''}</div>
     </div>`;
 }
 

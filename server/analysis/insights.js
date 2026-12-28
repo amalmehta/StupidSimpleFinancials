@@ -121,7 +121,12 @@ export function buildComparison(txns, month, asOf = today()) {
 
   const now = bucket(month);
   const prior = bucket(priorKey);
-  if (!prior.count) return { available: false, month, priorKey, throughDay };
+  // Whether last year's month is here to compare with. History that starts
+  // partway through it is not the whole month; and a month that is here, with
+  // nothing bought in its first days, is not missing.
+  const first = txns.reduce((min, t) => (!min || t.date < min ? t.date : min), null);
+  const reached = !!first && first <= `${priorKey}-${String(Math.min(throughDay, 7)).padStart(2, '0')}`;
+  if (!prior.count || !reached) return { available: false, month, priorKey, throughDay, reached };
 
   const categories = [...new Set([...now.byCategory.keys(), ...prior.byCategory.keys()])]
     .map((category) => {
@@ -205,15 +210,19 @@ export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = 
     .filter((a) => Number.isFinite(a.balance));
   const available = sumMoney(liquid, (a) => a.balance);
 
-  const nextIncome = incomeRecurring
-    .map((r) => r.nextExpected)
-    .filter((d) => d && d >= asOf)
-    .sort()[0] || null;
+  // Pay due today and not in yet is counted, and the question becomes the
+  // payday after it: "left by payday, today" was only today's balance, with
+  // tomorrow's rent left out.
+  const dueToday = incomeRecurring.filter((r) => r.nextExpected === asOf);
+  const incomeToday = sumMoney(dueToday, (r) => r.typicalAmount || 0);
+  const paydays = incomeRecurring
+    .map((r) => ({ on: r.nextExpected === asOf ? nextOnCadence(r, asOf) : r.nextExpected, amount: r.typicalAmount ?? 0 }))
+    .filter((p) => p.on && p.on > asOf)
+    .sort((a, b) => (a.on < b.on ? -1 : 1));
+  const nextIncome = paydays[0]?.on || null;
 
   const daysToIncome = nextIncome ? diffDays(nextIncome, asOf) : null;
-  const expectedIncome = nextIncome
-    ? (incomeRecurring.find((r) => r.nextExpected === nextIncome)?.typicalAmount ?? 0)
-    : 0;
+  const expectedIncome = paydays[0]?.amount ?? 0;
 
   // Day-to-day spending: a usual month, less the bills counted by date below.
   // It was the non-essentials alone, which left out groceries and gas and
@@ -229,7 +238,7 @@ export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = 
     (i) => i.amount,
   );
   const variableBefore = round2(dailyVariable * horizonDays);
-  const projected = round2(available - billsBefore - variableBefore);
+  const projected = round2(available + incomeToday - billsBefore - variableBefore);
 
   // A card's balance is spent already, and usually paid out of the same money.
   const cards = accounts.filter((a) => /credit/i.test(String(a.kind || a.type || '')));
@@ -242,6 +251,7 @@ export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = 
     cardsUnknown: cards.some((a) => !Number.isFinite(a.balance)),
     nextIncome,
     daysToIncome,
+    incomeToday,
     expectedIncome: round2(expectedIncome),
     billsBefore,
     variableBefore,

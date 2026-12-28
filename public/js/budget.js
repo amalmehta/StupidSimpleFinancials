@@ -76,7 +76,7 @@ export function renderBudget() {
     <div class="budget-sum${over ? ' over' : ''}">
       <div class="budget-sum-top">
         <div><div class="n">${money(Math.abs(t.remaining))} ${over ? 'over' : 'left'}</div>
-          <div class="k">${money(t.spent)} ${b.unbudgetedTotal > 0 ? 'spent in budgeted categories' : 'spent'} of the ${money(t.available)} planned${t.overspentCategories ? ` · ${t.overspentCategories} categor${t.overspentCategories === 1 ? 'y' : 'ies'} over` : ''}</div></div>
+          <div class="k">${money(t.spent)} spent of the ${money(t.available)} planned${t.overspentCategories ? ` · ${t.overspentCategories} categor${t.overspentCategories === 1 ? 'y' : 'ies'} over` : ''}</div></div>
         <button class="btn tiny" id="budget-edit" aria-pressed="${budgetEditing}">${budgetEditing ? 'Done' : 'Change amounts'}</button>
       </div>
       <div class="env-track"><div class="env-fill ${over ? 'over' : used > 90 ? 'tight' : 'ok'}" style="width:${used}%"></div></div>
@@ -159,6 +159,14 @@ export function envelopeLeft(e, over) {
   return `${money(e.remaining)} left${e.safePerDay >= 1 ? ` · ${money(e.safePerDay)}/day` : ''}${e.rollover ? `, the rest carries into ${nextMonthName()}` : ''}`;
 }
 
+/** What last month left behind, said as what happened: "-$362 carried in" was a ledger's way to put it. */
+function carriedIn(e) {
+  const n = Math.round(e.broughtForward || 0);
+  if (!n) return '';
+  const last = monthName(data.report.lastMonth.key).split(' ')[0];
+  return n > 0 ? ` · includes ${money(n)} left from ${last}` : ` · ${money(e.budgeted)} less the ${money(-n)} ${last} went over`;
+}
+
 export function envelopeRow(e) {
   const pct = e.available > 0 ? Math.min(100, (e.spent / e.available) * 100) : (e.spent > 0 ? 100 : 0);
   const over = e.remaining < 0;
@@ -171,7 +179,7 @@ export function envelopeRow(e) {
       <div class="env-meta">
         <span${over ? ' class="over"' : ''}>
           ${envelopeLeft(e, over)}
-          ${e.broughtForward ? ` · ${e.broughtForward > 0 ? '+' : ''}${money(e.broughtForward)} carried in` : ''}
+          ${carriedIn(e)}
         </span>
         <span class="env-edit">
           <span class="cur-field"><input type="number" step="any" min="0" value="${e.budgeted}" data-budget-for="${esc(e.category)}" aria-label="Budget for ${esc(e.category)}"></span>

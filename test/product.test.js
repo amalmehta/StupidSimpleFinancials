@@ -421,6 +421,21 @@ test('comparing with last year compares the same part of the month', () => {
   assert.equal(cmp.pct, 35);
 });
 
+test('last year\'s month is called missing only when it is', () => {
+  const rent = (d) => txn(d, 'RENT OAKWOOD PROPERTY MGMT', -1800);
+  const all = ['2025-11-03', '2025-12-03', '2026-01-03', '2026-02-03', '2026-12-03'].map(rent);
+  // Nothing was bought on January 1 last year: that isn't a gap in the history.
+  const first = buildComparison(all, '2027-01', '2027-01-01');
+  assert.deepEqual([first.available, first.reached], [false, true]);
+  // History that starts halfway through last December can't be compared with all of this one.
+  const late = [txn('2025-12-20', 'CHIPOTLE 2281', -20), rent('2026-12-03')];
+  const part = buildComparison(late, '2026-12', '2027-01-02');
+  assert.deepEqual([part.available, part.reached], [false, false]);
+  // A month that is over is compared whole.
+  const dec = buildComparison([...all, txn('2025-12-30', 'BEST BUY 1129', -900)], '2026-12', '2027-01-02');
+  assert.deepEqual([dec.available, dec.now.spend, dec.then.spend], [true, 1800, 2700]);
+});
+
 // ---------------------------------------------------------------- forecast
 const RECURRING = [
   { merchant: 'RENT', category: 'Housing', typicalAmount: 2000, cadence: 'monthly', cadenceDays: 30,
@@ -461,6 +476,20 @@ test('the payday forecast takes off the bills due by then and a usual few days o
   assert.equal(r.projected, 506.7);
   assert.equal(r.shortfall, 0);
   assert.equal(at([{ id: 'chk', kind: 'checking', balance: 2500 }]).shortfall, 493.3);
+});
+
+test('on payday the question is the next one, with today\'s pay counted', () => {
+  const report = { baseline: { spend: 1000, discretionary: 500 } };
+  const rent = { merchant: 'RENT', category: 'Bills', typicalAmount: 1850, monthlyCost: 1850, cadence: 'monthly', cadenceDays: 30, nextExpected: '2027-01-02', essential: true, flags: [] };
+  const up = buildUpcoming([rent], '2027-01-01', 30);
+  const pay = (over) => ({ merchant: 'PAYROLL', typicalAmount: 2650, cadence: 'biweekly', cadenceDays: 15, daysOfMonth: [1, 15], nextExpected: '2027-01-01', ...over });
+  const at = (income) => buildRunway([{ id: 'chk', kind: 'checking', balance: 1000 }], up, report, income, '2027-01-01', [rent]);
+  const r = at([pay()]);
+  assert.equal(r.nextIncome, '2027-01-15', 'not "payday, today"');
+  assert.equal(r.incomeToday, 2650);
+  assert.equal(r.projected, 1800, 'the rent due tomorrow is taken off, and the pay due today is in');
+  // Once it has landed it is in the balance, and is not counted again.
+  assert.equal(at([pay({ nextExpected: '2027-01-15' })]).incomeToday, 0);
 });
 
 test('runway says it does not know rather than implying zero', () => {

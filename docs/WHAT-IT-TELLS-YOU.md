@@ -451,7 +451,15 @@ sum: what's in checking and savings, less the bills due before then and a usual
 month's everyday spending (all of it, groceries included, less the bills
 already counted) for the days between. What you owe on cards is mentioned, not
 taken off, because when you pay it is up to you. With no balance known, or no
-regular payday, there is no such line rather than a guess.
+regular payday, there is no such line rather than a guess. On payday itself, pay
+that is due and not in yet is counted, and the line looks to the payday after it.
+
+*The first week of a month.* Every figure starts again on the 1st, so for seven
+days **Where it went** also says how the last month ended ("December: $4,021
+spent and $1,279 kept", with "so far" while its last charges may still be
+arriving), and **Compared with last year** in Reports compares all of that month
+instead of the first few days of this one. In January, **Year in review** comes
+first in Reports, and opens on the year just finished.
 
 Monthly, quarterly and yearly charges are expected on their own day of the
 month (the median of the last three), not a fixed 30.4 days later. Counting in

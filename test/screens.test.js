@@ -379,6 +379,22 @@ test('Coming up says whether the money lasts until payday', { skip }, async () =
   assert.match(said, /in checking and savings, less .*everyday spending/);
 });
 
+test('the first week of a month says how the last one ended', { skip }, async () => {
+  const said = (over) => run(`const { lastMonthLine } = await import('/js/overview.js');
+    const d = await fetch('/api/dashboard').then((r) => r.json());
+    const o = ${JSON.stringify(over)};
+    const p = document.createElement('div');
+    p.innerHTML = lastMonthLine({ ...d, alerts: [], accountsBehind: [], dataBehind: null, asOf: '2027-01-02', dateRange: { from: '2026-01-01', to: o.to || '2027-01-02' }, ...o.d,
+      report: { ...d.report, lastMonth: { ...d.report.lastMonth, key: '2026-12', spend: 4021, income: 5300, net: 1279, ...o.m }, totals: { ...d.report.totals, spendLastMonth: o.spend ?? 4021 } } });
+    return p.textContent.trim();`);
+  assert.equal(await said({}), 'December: $4,021 spent and $1,279 kept. Look back on 2026');
+  assert.equal(await said({ to: '2026-12-30' }), 'December: $4,021 spent and $1,279 kept so far. Look back on 2026');
+  assert.equal(await said({ m: { key: '2026-11', net: -200 } }), 'November: $4,021 spent, $200 more than came in. See November');
+  assert.equal(await said({ m: { income: 0, net: -4021 } }), 'December: $4,021 spent. Look back on 2026', 'a card alone shows no pay');
+  assert.equal(await said({ d: { asOf: '2027-01-08' } }), '', 'only for the first week');
+  assert.equal(await said({ spend: 0 }), '', 'not a month the history starts partway through');
+});
+
 test('something that repeats but isn\'t a bill comes off the list, and goes back on', { skip }, async () => {
   await goto('bills');
   await until(`$('#bills-tidy')`, 'the Bills screen');

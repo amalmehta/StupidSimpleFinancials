@@ -4,14 +4,19 @@ import { catIcon } from './icons.js';
 import { api, apply, load } from './load.js';
 import { authStatus, gate, showRecoveryKey, showUnlock } from './gate.js';
 import { ADD_FIRST } from './render.js';
-import { cardGap, chartWidth, labelEvery, markAttrs, notInYet, wireReadout } from './overview.js';
+import { cardGap, chartWidth, labelEvery, markAttrs, newMonth, notInYet, wireReadout } from './overview.js';
 import { ask, toast, typedAmount } from './notifications.js';
 
 // ---------------------------------------------------------------- reports
 export async function renderReports() {
+  // Three days into a month, "the first 3 days of each" compares two rents.
+  // For its first week, the month just finished is compared instead.
+  const fresh = newMonth();
+  const cmpMonth = fresh ? data.report.lastMonth.key : data.report.currentMonth;
+  const behind = data.mode !== 'demo' && data.dataBehind;
   const [cf, cmp, wd, merch, year] = await Promise.all([
     api('/api/reports/cashflow?months=12'),
-    api(`/api/reports/comparison?month=${data.report.currentMonth}`),
+    api(`/api/reports/comparison?month=${cmpMonth}`),
     api('/api/reports/weekday?months=6'),
     api('/api/reports/merchants?months=6&limit=12'),
     api(`/api/reports/year${reportYear ? `?year=${reportYear}` : ''}`),
@@ -76,18 +81,27 @@ export async function renderReports() {
   }
 
   // --- same month last year
-  if (!cmp.available) {
+  $('#cmp-note').textContent = '';
+  const cmpName = monthName(cmpMonth).split(' ')[0];
+  if (behind && fresh) {
+    $('#cmp-body').innerHTML = `<p class="quiet-line">Nothing is in after ${esc(dt(behind.through))}, so ${esc(cmpName)} can't be compared yet. <button class="linkish" data-open-accounts>Add what's new</button></p>`;
+  } else if (!cmp.available && cmp.reached) {
+    $('#cmp-body').innerHTML = `<p class="quiet-line">Nothing was spent in the first ${cmp.throughDay} days of ${esc(monthName(cmp.priorKey))}, so there's nothing to compare yet.</p>`;
+  } else if (!cmp.available) {
     // It used to say to come back in a year, but waiting
     // never brings last December: only an older download does.
     const prior = cmp.priorKey ? monthName(cmp.priorKey) : 'the same month last year';
     $('#cmp-note').textContent = `needs ${prior}`;
-    $('#cmp-body').innerHTML = `<p class="quiet-line">${esc(prior)} isn't in your history yet; a download from your bank that reaches back that far fills this in. <button class="linkish" data-open-accounts>Add one</button></p>`;
+    $('#cmp-body').innerHTML = `<p class="quiet-line">${esc(prior)} isn't all in your history yet; a download from your bank that reaches back that far fills this in. <button class="linkish" data-open-accounts>Add one</button></p>`;
   } else {
-    $('#cmp-note').textContent = `the first ${cmp.throughDay} days of each`;
+    $('#cmp-note').textContent = fresh ? `all of ${cmpName}` : `the first ${cmp.throughDay} days of each`;
+    const apart = Math.round(Math.abs(cmp.now.spend - cmp.then.spend));
+    // To the dollar, as it is shown: rent that didn't move read "$0 less".
+    const moved = cmp.categories.filter((c) => Math.round(Math.abs(c.delta)) > 0).slice(0, 4);
     $('#cmp-body').innerHTML = `
-      <div class="big-line"><span class="n">${money(Math.abs(cmp.now.spend - cmp.then.spend))}</span> ${cmp.now.spend >= cmp.then.spend ? 'more' : 'less'} than ${esc(cmp.then.label)}</div>
-      <p class="lead">${money(cmp.now.spend)} spent, against ${money(cmp.then.spend)} then. What changed most:</p>
-      <div class="rows">${cmp.categories.slice(0, 4).map((c) => `
+      <div class="big-line">${apart ? `<span class="n">${money(apart)}</span> ${cmp.now.spend >= cmp.then.spend ? 'more' : 'less'} than ${esc(cmp.then.label)}` : `The same as ${esc(cmp.then.label)}`}</div>
+      <p class="lead">${money(cmp.now.spend)} spent${fresh ? ` in ${esc(cmpName)}` : ''}, against ${money(cmp.then.spend)} then.${moved.length ? ' What changed most:' : ''}</p>
+      <div class="rows">${moved.map((c) => `
         <div class="row with-ico">
           ${catIcon(c.category)}
           <div class="name">${esc(c.category)}</div>
@@ -130,7 +144,11 @@ export async function renderReports() {
       ? `<details class="flag-more quiet" data-key="more-places"><summary>${later.length} more places</summary><div class="rows">${later.map(shop).join('')}</div></details>` : ''}`;
   }
 
-  // --- year
+  // --- year: first on the page in January, when it is the one to look back on
+  const card = $('#year-review');
+  const home = card.parentElement;
+  if (data.report.currentMonth.endsWith('-01')) home.insertBefore(card, $('#cash-flow'));
+  else home.append(card);
   paintYear(year);
 }
 
@@ -175,7 +193,8 @@ export function paintYear(year) {
     $('#year-body').innerHTML = `<p class="quiet-line">No spending recorded in ${esc(year.year)}.</p>`;
   } else {
     const c = year.coverage || {};
-    $('#year-note').innerHTML = `${esc(yearCoverage(year))} ${pick}`;
+    // The picker names the year; words are for a year that isn't all here.
+    $('#year-note').innerHTML = pick && year.coverage?.whole ? pick : `${esc(yearCoverage(year))} ${pick}`;
     $('#year-body').innerHTML = `
       <div class="big-line"><span class="n">${money(year.total)}</span> spent${year.perMonthMonths > 1 ? `, about ${money(year.perMonth)} a month` : ''}</div>
       <p class="lead">

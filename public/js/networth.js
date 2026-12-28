@@ -21,7 +21,7 @@ export function renderNetWorth() {
   const nw = data.netWorth;
   const away = data.mode !== 'demo' && data.dataBehind;
   $('#nw-note').textContent = away && nw.groups.length ? `as of ${dt(away.through)}` : nw.change
-    ? `${nw.change.amount >= 0 ? 'up' : 'down'} ${money(Math.abs(nw.change.amount))} since ${nw.change.since}${nw.change.estimated ? ', estimated' : ''}`
+    ? `${Math.round(Math.abs(nw.change.amount)) ? `${nw.change.amount >= 0 ? 'up' : 'down'} ${money(Math.abs(nw.change.amount))}` : 'no change'} since ${nw.change.since}${nw.change.estimated ? ', estimated' : ''}`
     : nw.groups.length ? 'tracking from today' : (nw.unknown || []).length ? 'needs a balance to start from' : 'nothing yet';
 
   // A card with no balance is not a card with nothing owed on it.

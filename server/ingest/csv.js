@@ -2,6 +2,7 @@
 // delimiter, maps headers by synonym, and works out which sign means "money
 // out" — then reports what it decided so the UI can show its work.
 
+import { readBalances } from '../analysis/adds-up.js';
 import { assignStableIds, round2, toISO } from '../util.js';
 import { categorize } from '../analysis/categorize.js';
 
@@ -431,6 +432,14 @@ export function parseCSV(text, opts = {}) {
     };
   });
 
+  // Whether those amounts, read this way, move the file's own balance as it says.
+  const balances = withBalance.length ? readBalances(raw.map((r, i) => ({ date: r.date, amount: transactions[i].amount, balance: r.balance }))) : null;
+  if (balances && !balances.owed) {
+    const { to, close } = balances.list.at(-1);
+    if (to === balance.asOf) balance.amount = close;
+    signNote = null; // no guess about which way is out: the balance settles it
+  }
+
   transactions.sort((a, b) => (a.date < b.date ? -1 : 1));
   assignStableIds(transactions, accountId);
   return {
@@ -448,6 +457,7 @@ export function parseCSV(text, opts = {}) {
       pending,
       parsed: transactions.length,
       balance,
+      balances,
       accountType,
     },
   };

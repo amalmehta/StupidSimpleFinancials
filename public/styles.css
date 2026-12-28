@@ -267,6 +267,7 @@ main { max-width: 1040px; margin: 0 auto; padding: 36px clamp(20px, 3.4vw, 44px)
 .stat .value { font-size: 40px; font-weight: 600; line-height: 1.1; letter-spacing: -.025em; margin: 8px 0 6px; font-variant-numeric: lining-nums tabular-nums; }
 .stat .value .per { font-size: 16px; font-weight: 500; letter-spacing: 0; color: var(--muted); margin-left: 2px; }
 .stat .sub { font-size: 13px; color: var(--muted); }
+.stat .sub + .sub { margin-top: 6px; }
 
 .meter { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin: 16px 0 10px; display: flex; }
 .meter span { display: block; height: 100%; }

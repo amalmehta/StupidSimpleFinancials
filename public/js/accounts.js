@@ -61,12 +61,32 @@ export function renderImportHistory() {
   }
 }
 
+/** Whether the rows move the bank's own balance the way it says, where its files gave one. */
+function addsUpLine(a) {
+  if (!a.addsUp) return '';
+  if (a.addsUp.ok) return " · adds up to the bank's balance";
+  const [one, more] = a.addsUp.problems;
+  return more ? " · <strong>doesn't add up to the bank's balance</strong>"
+    : ` · <strong>something missing</strong> between ${esc(dt(one.from))} and ${esc(dt(one.to))}`;
+}
+
 /** Two accounts with one number: the one with less in it asks, not both. */
 function asksToJoin(a, list) {
   const other = a.sameAs && list.find((x) => x.id === a.sameAs);
   if (!other) return false;
   return other.sameAs !== a.id || a.count < other.count || (a.count === other.count && list.indexOf(a) > list.indexOf(other));
 }
+
+/** Close an account's form if one is open. The list waits while it is, so nothing typed is lost. */
+function closeEdit() {
+  const form = $('#accounts-list .account-edit');
+  if (!form) return;
+  form.classList.remove('account-edit');
+  renderAccounts();
+}
+// Left open when the window closed, it kept the list from ever showing a new account.
+// The news of closing comes late: opened again by then, the form is a new one.
+$('#data-dialog').addEventListener('close', () => { if (!$('#data-dialog').open) closeEdit(); });
 
 export function renderAccounts() {
   const list = data.accounts;
@@ -77,7 +97,7 @@ export function renderAccounts() {
             <div class="name">${esc(a.name)}</div>
             <div class="meta">${esc(accountTypeLabel(a))}${a.originalName ? ` · was ${esc(a.originalName)}` : ''} · ${accountActivity(a)}${a.stale ? ' · <span title="Nothing new from this account in over a week">not updated lately</span>' : ''}${
               asksToJoin(a, list) ? ` · <button class="linkish" data-join="${esc(a.id)}">same as ${esc(list.find((x) => x.id === a.sameAs)?.name || 'another')}?</button>` : ''}${
-              a.holdingsValue ? ` · ${a.holdings.length} holdings worth ${money(a.holdingsValue)}` : ''}${a.check ? ` · ${checkedLine(a.check)}` : ''}</div>
+              a.holdingsValue ? ` · ${a.holdings.length} holdings worth ${money(a.holdingsValue)}` : ''}${addsUpLine(a)}${a.check ? ` · ${checkedLine(a.check)}` : ''}</div>
           </div>
           <div class="acct-side">
             ${a.balance != null
@@ -331,6 +351,12 @@ function wireImportActions(el, res, name, again) {
     el.innerHTML = `<div class="note">Undone: ${back.removed} transactions from ${esc(name)} removed.</div>`;
     toast('info', 'Import undone', `${back.removed} transactions removed.`);
   };
+  const compare = el.querySelector('[data-check-new]');
+  if (compare) compare.onclick = () => {
+    closeEdit();
+    checkAccount(data.accounts.find((a) => a.id === res.account.id));
+    document.querySelector('.check-form')?.scrollIntoView({ block: 'center' });
+  };
   const force = el.querySelector('[data-force-import]');
   if (force) force.onclick = async () => {
     force.disabled = true;
@@ -506,14 +532,17 @@ export function showImported(name, res, again) {
         m.categoriesKeptAsTags.length ? ` · ${m.categoriesKeptAsTags.length} of their categories kept as tags (${m.categoriesKeptAsTags.slice(0, 3).map((c) => esc(c.name)).join(', ')})` : ''}${
         m.accounts.length > 1 ? ` · split across ${m.accounts.length} accounts` : ''}`
     : '';
-  note.innerHTML = `<div class="note ok"><strong>${esc(name)}</strong><br>
+  note.innerHTML = `<div class="note${res.adds?.ok === false ? '' : ' ok'}"><strong>${esc(name)}</strong><br>
     ${!res.added && res.duplicates
       ? `Nothing new: all ${res.duplicates} row${res.duplicates === 1 ? ' was' : 's were'} already here${res.account ? ` in <strong>${esc(res.account.name)}</strong>` : ''}.`
       : `${res.added} added${res.account ? ` to ${res.account.created ? 'a new account, ' : ''}<strong>${esc(res.account.name)}</strong>` : ''}${res.duplicates ? `, ${res.duplicates} already here` : ''}.`}
     ${res.elsewhere ? `<button class="linkish" data-other-account>From a different ${res.elsewhere.kind}?</button>` : ''}
     ${res.capped ? `<br><strong>Exactly ${res.capped.rows.toLocaleString()} rows</strong>, the most Chase and Citi put in one download, so anything before ${esc(dt(res.capped.earliest))} was probably left out. Download the dates before it separately and drop that file here too.` : ''}
     ${res.gap ? `<br><strong>Nothing between ${esc(dt(res.gap.from))} and ${esc(dt(res.gap.to))}</strong>${res.gap.account ? ` in ${esc(res.gap.account)}` : ''}, ${res.gap.days} days, longer than this account has gone quiet before. To fill it, download ${esc(dt(res.gap.from))} to ${esc(dt(res.gap.to))} from the bank and drop it here; rows already here are skipped.` : ''}
-    ${res.meta.balance ? `Balance ${money(res.meta.balance.amount, { cents: true })} as of ${esc(dt(res.meta.balance.asOf))}, from the file.` : ''}
+    ${res.adds?.ok ? `<br><strong>It all adds up.</strong> ${res.adds.count === 1 ? 'The transaction matches' : `All ${res.adds.count.toLocaleString()} transactions match`} the bank's own balance, to the cent: ${money(res.adds.balance, { cents: true })} on ${esc(dt(res.adds.to))}.`
+      : res.adds ? `<br><strong>Something is missing.</strong> ${res.adds.said.map(esc).join(' ')} Download those days again and drop the file here. What's already here isn't counted twice.`
+      : res.account?.created && res.meta.delimiter && !res.meta.balance ? `<br>This file gives no balance, so the app can't check it by itself. <button class="linkish" data-check-new>Compare it with a statement</button>`
+      : res.meta.balance ? `Balance ${money(res.meta.balance.amount, { cents: true })} as of ${esc(dt(res.meta.balance.asOf))}, from the file.` : ''}
     ${migrationNote}
     ${res.meta.signNote ? esc(res.meta.signNote) : ''}
     ${res.meta.headerless ? '<br>The file has no header row, so its columns were read by what they hold: the date, the amount, and the longest text as the description.' : ''}
@@ -523,8 +552,9 @@ export function showImported(name, res, again) {
     ${res.added ? '<div style="margin-top:8px"><button class="btn tiny" data-undo-file>Undo this import</button></div>' : ''}
   </div>`;
   wireImportActions(note, res, name, again);
-  if (outside && (res.nearDuplicateCount || res.gap || res.capped)) show();
-  else toast('info', res.added ? 'Statement imported' : 'Nothing new in it', `${res.added} transaction${res.added === 1 ? '' : 's'} from ${name}.`, outside ? show : null);
+  const to = res.account ? ` added to ${res.account.name}` : ` added from ${name}`;
+  if (outside && (res.nearDuplicateCount || res.gap || res.capped || res.adds?.ok === false)) show();
+  else toast('info', res.added ? `${res.added.toLocaleString()} transaction${res.added === 1 ? '' : 's'}${to}` : 'Nothing new in it', res.adds?.ok ? "They add up to the bank's own balance, to the cent." : res.added ? `From ${name}.` : `Everything in ${name} was already here.`, outside ? show : null);
 }
 
 export function renderSync() {

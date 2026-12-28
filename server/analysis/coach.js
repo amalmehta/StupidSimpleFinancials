@@ -22,7 +22,7 @@
 import { isEssential, say } from './categorize.js';
 import { isRefund, isSpend, spendDate } from './report.js';
 import { nextOnCadence } from './recurring.js';
-import { aboutMoney, addDays, diffDays, fmtMoney, hashId, round2, timesUsual, today } from '../util.js';
+import { aboutMoney, addDays, dateText, diffDays, fmtMoney, hashId, round2, timesUsual, today } from '../util.js';
 
 const money = fmtMoney; // a charge you could look up
 const about = aboutMoney; // everything else
@@ -353,6 +353,14 @@ export function coachFor(alert, ctx) {
       return [
         `Best: download that card's transactions from its bank and add the file here. Each purchase shows, and the payment isn't counted twice.`,
         `Or count its bill: each payment to it becomes spending, as one amount. Add the card later and its purchases take over.`,
+      ];
+    }
+
+    case 'missing_rows': {
+      const { from, to } = alert.evidence;
+      return [
+        `Download ${dateText(from, asOf)} to ${dateText(to, asOf)} again from your bank, and add the file here. What's already here isn't counted twice.`,
+        `This goes away by itself once it adds up.`,
       ];
     }
 

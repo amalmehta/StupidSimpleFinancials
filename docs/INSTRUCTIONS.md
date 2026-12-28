@@ -142,6 +142,11 @@ Tick **Look in my Downloads folder for new bank files** and the next one is
 offered on the Overview when you open the app, with **Add it**. Nothing is
 added until you press it.
 
+If the file gives a balance after every row, as Chase checking does, the app
+adds everything up against it and says **It all adds up**, or between which
+days something is missing. Download those days again and add the file: nothing
+is counted twice.
+
 **Edit** beside an account renames it, says what it is, or removes it. **Check
 against a statement**, in the same place, compares the two: type the dates and
 the money-out total from its first page, and it says whether they match, or
@@ -330,7 +335,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 564 tests, around 30s on an idle machine (26 of them drive
+npm test     # 570 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```

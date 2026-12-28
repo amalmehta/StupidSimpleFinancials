@@ -284,6 +284,38 @@ test('a card export with no balance is named in net worth, and a balance can be 
   await post('/api/import/undo', { importId: imp.body.importId });
 });
 
+test("a bank's own balance says whether anything is missing between two files, and undoing a file puts the balance back", async () => {
+  const head = 'Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #\n';
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`; };
+  const row = (n, what, amount, balance) => `DEBIT,${day(n)},${what},${amount.toFixed(2)},ACH_DEBIT,${balance.toFixed(2)},,\n`;
+  const send = (name, rows) => post('/api/import', { filename: `Chase7777_Activity_${name}.csv`, content: head + rows });
+  const chase = (d) => d.accounts.find((a) => /7777/.test(a.name));
+  const flag = (d) => d.alerts.find((a) => a.type === 'missing_rows');
+
+  const one = (await send('a', row(40, 'ADDSUP PEARS', -10, 890) + row(42, 'ADDSUP PLUMS', -100, 900))).body;
+  assert.equal(one.adds.ok, true);
+  assert.equal(chase(one.dashboard).addsUp.ok, true);
+
+  // A quiet month is no gap when the balance carries straight on.
+  const quiet = (await send('b', row(9, 'ADDSUP FIGS', -40, 850))).body;
+  assert.equal(quiet.adds.ok, true);
+  assert.equal(quiet.gap, null, 'nothing was missed, and the balance proves it');
+  const back = (await post('/api/import/undo', { importId: quiet.importId })).body.dashboard;
+  assert.deepEqual([chase(back).balance, chase(back).addsUp.ok, chase(back).count], [890, true, 2], 'the balance goes back with the rows');
+
+  const short = (await send('c', row(9, 'ADDSUP FIGS', -40, 775.5))).body;
+  assert.equal(short.adds.ok, false);
+  assert.match(short.adds.said[0], /the bank's balance fell \$74\.50 more than the transactions here explain/);
+  assert.match(flag(short.dashboard).title, /Something is missing from Chase/);
+  assert.ok(!short.dashboard.imports.some((i) => i.before), 'what undo needs stays in the store');
+
+  const filled = (await send('d', row(9, 'ADDSUP FIGS', -40, 775.5) + row(20, 'ADDSUP LIMES', -74.5, 815.5) + row(40, 'ADDSUP PEARS', -10, 890))).body;
+  assert.equal(filled.added, 1);
+  assert.equal(filled.adds.ok, true);
+  assert.equal(flag(filled.dashboard), undefined, 'and the flag goes by itself');
+  await post('/api/accounts/remove', { accountId: chase(filled.dashboard).id });
+});
+
 test('transactions can be listed for one account, with that account\'s totals', async () => {
   const card = 'Status,Date,Description,Debit,Credit,Member Name\nCleared,08/11/2026,"SPOTIFY USA",11.99,,A MEMBER\nCleared,08/15/2026,"ONLINE PAYMENT, THANK YOU",,-200.00,A MEMBER\n';
   const imp = await post('/api/import', { filename: 'Citi Filter Test.csv', content: card });

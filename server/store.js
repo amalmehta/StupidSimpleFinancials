@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { joinBalances } from './analysis/adds-up.js';
 import { applyChecks, nameChecks } from './analysis/checks.js';
 import { joinAccounts } from './analysis/join.js';
 import { applyPeople } from './analysis/people.js';
@@ -60,6 +61,8 @@ const RULES_VERSION = 11;    // 2: refunds, dividends, no towns. 3: housing as w
 const BACKUP_KEEP = 30;     // daily snapshots retained
 const ALERT_TTL_DAYS = 90;  // how long an untouched alert record is kept
 const UNDOABLE_IMPORTS = 5; // how many imports keep their row ids for undo
+/** What importing a file changes on the account it goes to, besides its rows. */
+const BALANCE_KEYS = ['balance', 'balanceDate', 'balanceByHand', 'balances'];
 
 /**
  * A split divides one charge across categories — the supermarket run that was
@@ -832,6 +835,19 @@ export class Store {
       const stillUsed = this.state.transactions.some((t) => t.accountId === entry.accountId);
       if (!stillUsed) this.state.accounts = this.state.accounts.filter((a) => a.id !== entry.accountId);
     }
+    // Its balance goes with it: undone, the newer file's $900 stayed on an
+    // account whose rows came to $940. If another file came after, that one's
+    // balance stands, and what it would go back to is what this one had.
+    if (entry.before) {
+      const newer = this.state.imports.slice(0, idx).filter((i) => i.accountId === entry.accountId && i.before).at(-1);
+      const account = this.state.accounts.find((a) => a.id === entry.accountId);
+      if (newer) newer.before = entry.before;
+      else if (account) {
+        // One you typed since is yours, and stays.
+        const typed = account.balanceByHand && !entry.before.balanceByHand;
+        for (const k of typed ? ['balances'] : BALANCE_KEYS) if (k in entry.before) account[k] = entry.before[k]; else delete account[k];
+      }
+    }
     this.state.imports.splice(idx, 1);
     this.pruneOverrides();
     this.touch();
@@ -1050,6 +1066,20 @@ export class Store {
     delete account.balanceByHand;
     this.touch();
     return true;
+  }
+
+  /** What an account's balance rests on, so that undoing a file can put it back. */
+  balanceOf(accountId) {
+    const a = this.state.accounts.find((x) => x.id === accountId);
+    return a ? structuredClone(Object.fromEntries(BALANCE_KEYS.filter((k) => k in a).map((k) => [k, a[k]]))) : null;
+  }
+
+  /** The balances a file gave, day by day, joined to what earlier files gave. */
+  keepBalances(accountId, list) {
+    const account = this.state.accounts.find((a) => a.id === accountId);
+    if (!account) return;
+    account.balances = joinBalances(account.balances, list);
+    this.touch();
   }
 
   /**

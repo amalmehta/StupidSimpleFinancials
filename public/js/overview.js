@@ -131,12 +131,17 @@ export function renderHero() {
   const short = !behind && data.mode !== 'demo' ? data.accountsBehind || [] : [];
   const missing = short.length ? `${short.length === 1 ? `${esc(short[0].name)} is only here up to ${esc(dt(short[0].through))}` : `${short.length} accounts are missing their latest weeks`}. <button class="linkish" data-open-accounts>Add what's new</button>, or this month may be short.` : '';
 
+  // Money the bank says left this month and nothing here shows: the figure is too kind.
+  const unlisted = behind ? [] : data.alerts.filter((x) => x.type === 'missing_rows' && !x.dismissed && x.evidence.outThisMonth > 0);
+  const gone = unlisted.length ? `${money(unlisted.reduce((s, x) => s + x.evidence.outThisMonth, 0), { cents: true })} more left ${unlisted.length === 1 ? esc(unlisted[0].evidence.name) : 'your accounts'} than is listed here, so ${daily ? 'less may be safe to spend' : 'you may have spent more'} than this says. <button class="linkish" data-open-accounts>Add what's missing</button>.` : '';
+
   $('#hero').innerHTML = `
     <div class="stat">
       <div class="label">${daily ? 'Safe to spend' : over ? `Spent on extras in ${esc(month)}` : `Spent in ${esc(month)}`}</div>
       <div class="value">${daily ? `${money(a.safeToSpendPerDay)}<span class="per"> a day</span>` : money(over ? x.used : r.totals.spendMTD)}</div>
       ${note ? `<div class="sub${behind ? ' stale-figure' : ''}">${note}</div>` : ''}
       ${missing ? `<div class="sub stale-figure">${missing}</div>` : ''}
+      ${gone ? `<div class="sub stale-figure">${gone}</div>` : ''}
       ${a.allowance > 0 && !behind && !gap ? `
       <div class="meter"><span class="used" style="width:${spentPct}%"></span><span class="over" style="width:${overPct}%"></span></div>
       <div class="meter-legend">${over
@@ -278,6 +283,7 @@ export function renderFlags() {
         <div class="flag-foot">${a.type === 'card_missing' ? `
           <button class="btn tiny primary" data-open-accounts>Add the card</button>
           <button class="btn tiny" data-count-card="${esc(a.evidence.card)}">Count its bill instead</button>` : `
+          ${a.type === 'missing_rows' ? '<button class="btn tiny primary" data-open-accounts>Add those days</button>' : ''}
           <button class="btn tiny" data-dismiss="${esc(a.id)}" data-state="${a.dismissed ? 'restore' : 'dismiss'}">${a.dismissed ? 'Restore' : 'Dismiss'}</button>`}
         </div>
       </div>

@@ -79,6 +79,10 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   the bills it expects and a usual month's everyday spending for the days
   between. A bill it hasn't seen three times yet isn't in it, and what you owe
   on cards is mentioned beside it, not taken off.
+- **Only a file with balances can be checked by itself.** Chase checking gives
+  one after every row. Citi's and most cards' downloads don't, so for those the
+  statement is the check. It says by how much and between which days, not
+  what: several missing rows show as one net amount.
 - **A statement check compares totals.** It can name the one charge that
   explains a difference; two or three that add up to it, it can't.
 - **A transfer is matched by amount and date.** With vague wording on both

@@ -79,6 +79,7 @@ once (rules version 7), and names you've given the merchant follow.
 | `fees_charged` | bank fees this month (usually refundable if you ask) |
 | `income_missing` | a paycheck that lands on a regular cadence hasn't, in rows from after the day it was due (an import that stops before payday says nothing) |
 | `card_missing` | an account here pays a credit card that isn't here, so what was bought with it is counted nowhere. It asks you to add the card or to count its bill instead, and can't be dismissed: dismissed, it left "$1,150 a day safe to spend" beside a $1,705 bill no total showed. Counted, each payment to that card is spending under *Card bills*, until another card is added and its purchases can count instead. While it stands, the Overview shows what's been spent rather than what's safe to spend, and Reports doesn't say "kept". Not said when it can't be told: the cards here don't have rows from both sides of the payment, or don't list payments |
+| `missing_rows` | a bank file gives a balance after every row (Chase checking does), and in the last hundred days that balance moved more than the rows here explain. It says between which days and by how much, and goes by itself once those days are added. Money that left this month is said beside the main figure too. An account a bank connection fills isn't held to this |
 | `spending_streak` | a category has run well above its own normal for a fortnight |
 
 **Investments** — if a brokerage or retirement account is connected, the
@@ -725,6 +726,19 @@ don't, because one big purchase is a decision, not a leak.
 **One total.** Subscriptions and fees, plus habits, delivery and the watch list.
 Merchants the first half already lists are left out, and each transaction is claimed by
 the first section that counts it, so no dollar is counted twice.
+
+## Whether it all adds up
+
+A bank file with a balance after every row carries the bank's own answer to
+whether anything was left out or misread: each day's rows have to move
+yesterday's balance to today's. Adding one says so ("It all adds up. All 85
+transactions match the bank's own balance, to the cent: $26,824.94 on Dec
+27"), and so does the account's line in Accounts & data. The balances are kept,
+so a hole between two files is found to the cent, a row in twice is caught, and
+a quiet month between two files is no longer mistaken for a gap. A column that
+can't be followed as a balance is left alone. A file without one says it can't
+be checked that way and offers to compare it with a statement. Undoing a file
+puts the account's balance back as well; it had kept the newer one.
 
 ## Notifications
 

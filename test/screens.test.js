@@ -279,7 +279,7 @@ test('a bank file in Downloads is offered on the Overview, and added with one pr
   assert.match(await text('#found-card'), /A new bank file in your Downloads Chase1234_Activity_new\.CSV from Chase/);
   assert.doesNotMatch(await text('#found-card'), /guests/);
   await click('[data-found-add]');
-  await until(`$('#found-card').hidden && $$('.toast').some((t) => /1 transactions? from/.test(t.textContent))`, 'the file added');
+  await until(`$('#found-card').hidden && $$('.toast').some((t) => /1 transaction added to/.test(t.textContent))`, 'the file added');
   assert.equal(await run(`return $('#data-dialog').open;`), false, 'with nothing to settle, it stays out of the way');
   await clearToasts();
 });
@@ -626,6 +626,28 @@ test('a full backup dropped on the page asks before it replaces anything, and Un
 });
 
 // ------------------------------------------------------ search and the lock
+test('money missing from a bank file is said on the Overview, and goes once those days are added', { skip }, async () => {
+  const file = (...rows) => `Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #\n${rows.map(([d, what, amount, balance]) => `DEBIT,${us(daysAgo(d))},${what},${amount},ACH_DEBIT,${balance},,`).join('\n')}\n`;
+  const whole = [[0, 'HOLE PEARS', -5, 380], [1, 'HOLE PLUMS', -10, 385], [2, 'HOLE FIGS', -100, 395], [3, 'HOLE LIMES', -5, 495], [9, 'HOLE KIWIS', -20, 500]];
+  await goto('dashboard');
+  await click('#open-data');
+  await choose({ 'Chase6060_Activity_1.csv': file(...whole.filter((r) => r[1] !== 'HOLE FIGS')) });
+  await until(`/Something is missing/.test($('#import-note').innerText)`, 'the file to be found short');
+  assert.match(await text('#import-note'), /the bank's balance fell \$100\.00 more than the transactions here explain/);
+  assert.match(await run(`return $$('#accounts-list .row').find((r) => /6060/.test(r.innerText)).innerText;`), /something missing between/);
+  await run(`$('#data-dialog').close();`);
+  const flag = `$$('#flags-body details.flag').find((d) => /Something is missing from Chase/.test(d.textContent))`;
+  assert.ok(await run(`return !!(${flag})?.querySelector('[data-open-accounts]');`), 'with the way to add it');
+  await click('#open-data');
+  await choose({ 'Chase6060_Activity_2.csv': file(...whole) });
+  await until(`/It all adds up/.test($('#import-note').innerText)`, 'the same days, whole');
+  assert.match(await text('#import-note'), /1 added.*4 already here.*All 5 transactions match the bank's own balance, to the cent: \$380\.00/s);
+  assert.equal(await run(`return !!(${flag});`), false);
+  const { id } = (await dashboard()).accounts.find((a) => /6060/.test(a.name));
+  await run(`const { api, apply } = await import('/js/load.js'); apply(await api('/api/accounts/remove', { accountId: '${id}' })); $('#data-dialog').close();`);
+  await clearToasts();
+});
+
 test('search understands everyday words, not only shops', { skip }, async () => {
   for (const word of ['dark', 'export', 'password', 'import', 'cancel', 'goal']) {
     await click('#open-search');

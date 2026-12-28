@@ -1,3 +1,4 @@
+import { addsUp, joinBalances, readBalances } from '../server/analysis/adds-up.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -1073,4 +1074,65 @@ test('the notification says what is left only when the page would', () => {
   assert.doesNotMatch(digest(d({ provisional: true })), /left/);
   assert.doesNotMatch(digest({ ...d(), openAlerts: [{ type: 'card_missing' }] }), /left/);
   assert.doesNotMatch(digest({ ...d(), dataBehind: { days: 9 } }), /left/);
+});
+
+// ---- the bank's own balance, given after every row
+const CHASE = 'Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #';
+const chaseRows = [
+  'DEBIT,12/20/2026,SHELL OIL,-40.00,ACH,2360.00,,', 'DEBIT,12/18/2026,TRADER JOE S,-60.00,ACH,2400.00,,',
+  'DEBIT,12/15/2026,CORNER CAFE,-5.00,ACH,2460.00,,', 'CREDIT,12/15/2026,ACME PAYROLL,1500.00,ACH,2465.00,,',
+  'DEBIT,12/10/2026,COMCAST,-35.00,ACH,965.00,,', 'DEBIT,12/05/2026,SAFEWAY,-100.00,ACH,1000.00,,',
+];
+const readChase = (rows) => parseCSV([CHASE, ...rows].join('\n'), { accountId: 'c' });
+
+test('a file whose rows move its balance as it says adds up, in either order and any order within a day', () => {
+  const swapped = [chaseRows[0], chaseRows[1], chaseRows[3], chaseRows[2], chaseRows[4], chaseRows[5]];
+  for (const rows of [chaseRows, [...chaseRows].reverse(), swapped]) {
+    const { transactions, meta } = readChase(rows);
+    const r = addsUp(transactions, meta.balances.list);
+    assert.deepEqual([r.ok, r.count, r.balance, r.from, r.to], [true, 6, 2360, '2026-12-05', '2026-12-20']);
+    assert.equal(meta.balance.amount, 2360);
+  }
+});
+
+test('a row left out of a file, or between two files, is found to the cent, and filling it clears it', () => {
+  const cut = readChase(chaseRows.filter((r) => !r.includes('TRADER')));
+  assert.deepEqual(addsUp(cut.transactions, cut.meta.balances.list).problems, [{ from: '2026-12-15', to: '2026-12-20', off: -60 }]);
+
+  const older = readChase(chaseRows.slice(4));
+  const newer = readChase(chaseRows.slice(0, 2));
+  const both = [...older.transactions, ...newer.transactions];
+  const held = joinBalances(older.meta.balances.list, newer.meta.balances.list);
+  assert.deepEqual(addsUp(both, held).problems, [{ from: '2026-12-10', to: '2026-12-18', off: 1495 }], 'pay less the coffee');
+  const all = readChase(chaseRows);
+  assert.equal(addsUp(all.transactions, joinBalances(held, all.meta.balances.list)).ok, true);
+
+  const twice = [...all.transactions, { ...all.transactions[0], id: 'again' }];
+  assert.equal(addsUp(twice, all.meta.balances.list).ok, false, 'a row in twice is caught as well');
+});
+
+test('charges with no balance yet are left out of the check, not called missing', () => {
+  const waiting = 'DEBIT,12/21/2026,SHELL OIL,-12.00,ACH,,,';
+  const settled = 'DEBIT,12/21/2026,WALGREENS,-8.00,ACH,2352.00,,';
+  const { transactions, meta } = readChase([waiting, settled, ...chaseRows]);
+  const r = addsUp(transactions, meta.balances.list);
+  assert.deepEqual([r.ok, r.to, r.balance], [true, '2026-12-20', 2360]);
+  assert.equal(meta.balance.asOf, '2026-12-21');
+  // On a day of their own as well, at the end or just before a settled one.
+  for (const rows of [[waiting, ...chaseRows], ['DEBIT,12/22/2026,WALGREENS,-8.00,ACH,2352.00,,', waiting, ...chaseRows]]) {
+    const t = readChase(rows);
+    assert.deepEqual([addsUp(t.transactions, t.meta.balances.list).ok, t.meta.balances.list.at(-1).to], [true, '2026-12-20']);
+  }
+  // Scattered through the file, they mean the column can't be relied on.
+  assert.equal(readChase([...chaseRows, 'DEBIT,12/10/2026,ODDSHOP,-9.00,ACH,,,']).meta.balances, null);
+});
+
+test('a balance column that cannot be followed says nothing, and one that goes up with spending is what is owed', () => {
+  const junk = chaseRows.map((r, i) => { const f = r.split(','); f[5] = String(100 + i * i * 37); return f.join(','); });
+  assert.equal(readChase(junk).meta.balances, null);
+  const card = readBalances([{ date: '2026-12-03', amount: -20, balance: 70 }, { date: '2026-12-02', amount: -50, balance: 50 }]);
+  assert.equal(card.owed, true);
+  // A bank connection words and dates its rows its own way: no alarm from that.
+  const { transactions, meta } = readChase(chaseRows);
+  assert.equal(addsUp(transactions.slice(1).map((t) => ({ ...t, source: 'simplefin' })), meta.balances.list), null);
 });

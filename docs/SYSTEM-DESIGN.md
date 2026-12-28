@@ -36,7 +36,7 @@ flowchart TB
             Cat["categorize · learn"]
             Rep["report · budget · networth · portfolio"]
             Flags["alerts · bloat · recurring · usage"]
-            Asked["people · statement-check"]
+            Asked["people · adds-up · statement-check"]
             Ins["insights · transfers"]
         end
 
@@ -125,9 +125,10 @@ These are pure functions over the effective transaction array.
 | `join.js` | Joins one account into another. A row's id is made from its account, so each moved row gets the id it would have had there, or the next download would add it again; overrides, notes, splits, dismissed flags, goals and imports follow. The old name is kept (`alsoNamed`), so later files under it come here. Not from an account a sync or Fidelity's numbering would make again. |
 | `checks.js` | A bank gives a check a number, not a payee. One for the same amount in two months or more becomes a merchant of its own, a bill rather than a subscription, and Housing from $400 up until you answer (`state.people`, by amount). |
 | `people.js` | Reads the person out of a Venmo, Zelle or Cash App row and applies your answer for them (`state.people`) on read, below a per-row override. |
+| `adds-up.js` | Follows a file's balance column day by day (`readBalances`, called by `csv.js`), keeps what it shows on the account as stretches of `{from, to, open, close}` (`account.balances`, joined where files overlap), and holds the account's rows against them on every build (`addsUp`). The import log keeps the balance from before each file, for Undo. |
 | `statement-check.js` | Compares an account's money out between two dates with a typed total, and names what would explain the difference. |
 | `recurring.js` | Detects cadence (weekly to annual) and price steps. |
-| `alerts.js` | Flag engine with 16 alert types: over budget, a card you pay that isn't here, pace, runway, large purchase, category spike, price increase, trial converted, new recurring, annual renewal, overlapping subscriptions, duplicate charge, new merchant, fees, missing income, and more. |
+| `alerts.js` | Flag engine with 17 alert types: over budget, a card you pay that isn't here, rows missing by the bank's own balance, pace, runway, large purchase, category spike, price increase, trial converted, new recurring, annual renewal, overlapping subscriptions, duplicate charge, new merchant, fees, missing income, and more. |
 | `bloat.js` / `usage.js` | Waste detection, the cleanup queue, cancellation routes, "zombie" charges that continue after cancellation, and the user's own used/unused answers for subscriptions bank data can't judge (stored in the cleanup map under a `judge` id). |
 | `leakage.js` | Habits (frequent small discretionary purchases), the delivery premium against the user's own eat-out tickets, the opt-in watch list (`settings.avoidGroups`), and one leak total. Runs after `bloat.js` and skips every merchant Cleanup already lists, and claims transaction ids as it goes, so nothing is counted twice. |
 | `report.js` | Default settings, monthly buckets, affordability. |
@@ -441,7 +442,7 @@ User settings live in the state document (defaults in `analysis/report.js`).
 - Losing both the passphrase and the recovery key loses the data.
 
 ## 1.7 Build, test, deploy
-- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 564 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
+- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 570 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
 - Setting it up and using it: [INSTRUCTIONS.md](INSTRUCTIONS.md). What's in which file: [FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 - **Docker:** `node:24-alpine`, non-root `ssf` user, `/data` volume, `SSF_HOST=0.0.0.0`, healthcheck on `/api/health`. Recommended run: `-p 127.0.0.1:4173:4173`. No TLS or reverse-proxy setup.
 - **CI** (GitHub Actions, push and PR) has four jobs:

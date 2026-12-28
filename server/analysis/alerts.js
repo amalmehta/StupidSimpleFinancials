@@ -37,10 +37,15 @@ export function buildCardAlerts(cards, asOf = today()) {
   }));
 }
 
-/** Most serious first, then most recent. */
+/** What isn't here changes every other figure, so it comes before flags as serious. */
+const NOT_HERE = new Set(['card_missing', 'missing_rows']);
+
+/** Most serious first, then what's missing, then most recent. */
 export function sortAlerts(list) {
   return list.sort((a, b) =>
-    (SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]) || (a.date < b.date ? 1 : -1));
+    (SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
+    || (NOT_HERE.has(b.type) - NOT_HERE.has(a.type))
+    || (a.date < b.date ? 1 : -1));
 }
 
 const money = fmtMoney;

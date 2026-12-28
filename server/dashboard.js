@@ -18,6 +18,7 @@ import { buildUpcoming, buildRunway } from './analysis/insights.js';
 import { cardsNotHere, findTransferPairs, movesToAsk, paidInto, transferPartners } from './analysis/transfers.js';
 import { attachCoaching, buildRunAlerts, findSpendingRuns } from './analysis/coach.js';
 import { findLeakage } from './analysis/leakage.js';
+import { addsUp, buildAddsUpAlerts } from './analysis/adds-up.js';
 import { checksToAsk } from './analysis/checks.js';
 import { joinable } from './analysis/join.js';
 import { peopleToAsk } from './analysis/people.js';
@@ -113,8 +114,10 @@ function compute(store, asOf) {
 
   const awayCards = cardsNotHere(transactions, accounts, asOf);
   const countedCards = [...new Set(transactions.filter((t) => t.categorySource === 'card').map((t) => t.merchant))];
+  const adding = new Map(accounts.filter((a) => a.balances).map((a) => [a.id, addsUp(store.rawTransactions.filter((t) => t.accountId === a.id), a.balances)]));
   const allAlerts = sortAlerts([
     ...alerts,
+    ...buildAddsUpAlerts(accounts.map((a) => ({ id: a.id, name: a.name, addsUp: adding.get(a.id) })), asOf),
     ...runAlerts,
     ...buildCardAlerts(awayCards, asOf),
     ...buildBloatAlerts(bloat, asOf),
@@ -181,7 +184,7 @@ function compute(store, asOf) {
       const summary = accountSummary(accounts, transactions, asOf);
       const paid = paidInto(transfers.pairs, summary);
       const checks = store.state.checks || {};
-      return summary.map((a) => ({ ...a, ...joinable(accounts, store.rawTransactions, a), paidFrom: paid.get(a.id) || null, check: checks[a.id] || null }));
+      return summary.map((a) => ({ ...a, ...joinable(accounts, store.rawTransactions, a), paidFrom: paid.get(a.id) || null, check: checks[a.id] || null, addsUp: adding.get(a.id) || null }));
     })(),
     manualAccounts: store.manualAccounts,
     report,
@@ -215,7 +218,7 @@ function compute(store, asOf) {
     imports: store.state.imports
       .filter((i) => ['simplefin', 'plaid', 'holdings'].includes(i.accountId)
         || [i.accountId, ...(i.accountIds || [])].some((id) => store.accounts.some((a) => a.id === id)))
-      .map(({ addedIds, meta, ...rest }) => ({ ...rest, source: meta?.source })),
+      .map(({ addedIds, before, meta, ...rest }) => ({ ...rest, source: meta?.source })),
     transactionCount: transactions.length,
     // False with only a brokerage in: $0 spent would describe a card never added.
     everyday: transactions.some((t) => isSpend(t) || isEarning(t) || isRefund(t)),

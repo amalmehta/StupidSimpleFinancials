@@ -1,6 +1,7 @@
 // Getting data in and out: reading a bank's file, undoing an import, and
 // saving a copy.
 
+import { addsUp, sayProblem } from '../analysis/adds-up.js';
 import { withName } from '../analysis/categorize.js';
 import { fileHash, findDownloads, readDownload } from '../ingest/downloads.js';
 import { buildDashboard } from '../dashboard.js';
@@ -113,6 +114,9 @@ export function cappedDownload(meta = {}, transactions = []) {
   return { rows, earliest: transactions.map((t) => t.date).sort()[0] };
 }
 
+/** The balances through a file are kept on its account, not in the history as well. */
+const forHistory = (meta) => { if (!meta) return meta; const { balances, ...rest } = meta; return rest; };
+
 const slug = (s, fallback) =>
   String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || fallback;
 
@@ -197,6 +201,7 @@ async function importContent({ filename = 'upload.csv', content = '', accountNam
   }
 
   return store.mutate(() => {
+    const before = store.balanceOf(accountId);
     store.keepKnownIds(parsed.transactions);
     // Per account the file fills: Fidelity gives about 90 days at a time, so
     // its downloads are where a hole between files is likeliest, and a
@@ -249,6 +254,16 @@ async function importContent({ filename = 'upload.csv', content = '', accountNam
     // unless an older statement is being imported after a newer one.
     const bal = !migrated && parsed.meta?.balance;
     if (bal) store.updateAccountBalance(accountId, bal.amount, bal.asOf);
+    // And the balances through the file say whether anything is missing, here
+    // or between it and the files before it.
+    const held = store.accounts.find((a) => a.id === accountId);
+    const shown = !migrated && parsed.meta?.balances;
+    // Going up as money goes out is right for a card and nothing else.
+    const onCard = /credit|card/i.test(`${held?.kind || ''} ${held?.type || ''}`);
+    if (shown && (!shown.owed || onCard)) store.keepBalances(accountId, shown.list);
+    const adds = shown && held?.balances ? addsUp(store.rawTransactions.filter((t) => t.accountId === accountId), held.balances) : null;
+    // The balance knows; the dates only guess.
+    const known = adds && gap && held.balances[0].from <= gap.from;
     // Under the accounts the rows went to: a Fidelity or Mint file names its
     // own, and logged under the file's name it was listed nowhere and
     // couldn't be undone from Recent imports.
@@ -264,7 +279,8 @@ async function importContent({ filename = 'upload.csv', content = '', accountNam
       addedIds: result.addedIds,
       accountCreated: result.accountCreated,
       undoable: true,
-      meta: parsed.meta,
+      ...(parsed.meta?.balance && before ? { before } : {}),
+      meta: forHistory(parsed.meta),
     });
     // Carry across whatever the other app knew about these rows.
     if (migrated?.txnMeta) {
@@ -289,10 +305,11 @@ async function importContent({ filename = 'upload.csv', content = '', accountNam
         reason: d.reason,
       })),
       nearDuplicateCount: duplicates.length,
-      gap,
+      gap: known ? null : gap,
+      adds: adds && { ...adds, said: adds.problems.slice(0, 3).map((p) => sayProblem(p, today())) },
       capped: migrated ? null : cappedDownload(parsed.meta, parsed.transactions),
       importId: entry.at,
-      meta: parsed.meta,
+      meta: forHistory(parsed.meta),
       dashboard: buildDashboard(store),
     };
   });

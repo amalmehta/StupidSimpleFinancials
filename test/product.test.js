@@ -348,11 +348,37 @@ test('a past month is what the bank held, and money sent to an account that is n
   // Savings and Fidelity here with a balance and no rows: the money only changed place.
   const quiet = [{ id: 'sav', name: 'Savings', type: 'savings', balance: 900 }, { id: 'fid', name: 'Fidelity', type: 'investment', balance: 9000 }];
   assert.deepEqual(past([chase, ...quiet]), [6750, 4500, 2250]);
+  assert.deepEqual(past([chase, quiet[1]]), [5850, 3900, 1950], 'what went to savings did not go to Fidelity');
   // With rows of its own the other side says so itself, a contribution too; what it bought doesn't count.
   const fid = ['07', '08', '09', '10'].flatMap((m) => [
     { accountId: 'fid', date: `2026-${m}-11`, description: 'CONTRIBUTIONS', amount: 1000, category: 'Savings', trade: true },
     { accountId: 'fid', date: `2026-${m}-12`, description: 'YOU BOUGHT FXAIX', amount: -1000, category: 'Savings', trade: true }]);
   assert.deepEqual(past([chase, quiet[1]], fid), [5850, 3900, 1950], '$300 a month still goes to savings that is not here');
+});
+
+test('a past month is right when Fidelity gives 90 days and the bank a year', () => {
+  const rows = ['07', '08', '09', '10'].flatMap((m) => [txn(`2026-${m}-01`, 'ACME PAYROLL', 2650),
+    txn(`2026-${m}-05`, 'Online Transfer to SAV ...5678', -400), txn(`2026-${m}-05`, 'Online Transfer from CHK ...1234', 400, { accountId: 'sav' }),
+    txn(`2026-${m}-06`, 'VENMO PAYMENT 1032391827', -40), txn(`2026-${m}-08`, 'FID BKG SVC LLC MONEYLINE', -500),
+    ...(m >= '09' ? [{ id: `f${m}`, accountId: 'fid', date: `2026-${m}-09`, description: 'ELECTRONIC FUNDS TRANSFER RECEIVED', amount: 500, category: 'Transfer' }] : [])]);
+  const nw = buildNetWorth([{ id: 'chk', name: 'Chase', type: 'checking', balance: 9000 }, { id: 'sav', name: 'Savings', type: 'savings', balance: 4000 },
+    { id: 'fid', name: 'Fidelity', type: 'investment', balance: 20000 }], [], ASOF, 12, {}, rows);
+  // $2,650 in and $40 to a friend: $2,610 more each month. The $400 was counted twice before Fidelity's file began.
+  assert.deepEqual(nw.history.filter((h) => h.estimated).map((h) => nw.net - h.net), [7830, 5220, 2610]);
+});
+
+test('payday is pay, not the savings interest that lands before it', () => {
+  const months = ['06', '07', '08', '09', '10'];
+  const at = (deposits, baseline = {}) => buildRunway([{ id: 'c', kind: 'checking', balance: 5000 }],
+    buildUpcoming([{ merchant: 'RENT', cadence: 'monthly', cadenceDays: 30, nextExpected: '2026-11-01', typicalAmount: 2150 }], '2026-10-20', 30),
+    { baseline: { spend: 0, ...baseline } }, detectIncomeRecurring(deposits, '2026-10-20'), '2026-10-20', [{ merchant: 'RENT', cadenceDays: 30, monthlyCost: 0 }]);
+  const pay = months.map((m) => txn(`2026-${m}-15`, 'ACME PAYROLL', 5300));
+  const interest = ['05', ...months.slice(0, 4)].map((m) => txn(`2026-${m}-28`, 'INTEREST PAYMENT', 11.2, { accountId: 'sav' }));
+  const both = at([...pay, ...interest]);
+  assert.deepEqual([both.nextIncome, both.expectedIncome, both.billsBefore, both.projected], ['2026-11-15', 5300, 2150, 2850], 'it said $5,000 left by payday, Oct 28');
+  // Pay that comes at no set time: still not the interest.
+  assert.equal(at(interest, { income: 4000 }).nextIncome, null);
+  assert.equal(at(interest).nextIncome, '2026-10-28', 'all there is');
 });
 
 test('only a transfer to an account that is not here at all is said to be left out', () => {
@@ -1127,6 +1153,13 @@ test('a card balance you typed is carried forward through what you spend and pay
   const untouched = accountSummary([citi], rows.slice(0, 2), '2026-12-21')[0];
   assert.equal(untouched.balance, 1200, 'nothing after it: the figure as typed');
   assert.equal(untouched.typedBalance, undefined);
+});
+
+test('a Chase savings file is savings, by what its transfers are called', async () => {
+  const { accountSummary } = await import('../server/analysis/report.js');
+  const accounts = ['1234', '5678'].map((n) => ({ id: `chase-${n}`, name: `Chase ··${n}`, type: 'checking', balance: 10 }));
+  const rows = [txn('2026-12-05', 'Online Transfer to SAV ...5678 transaction#: 1', -400, { accountId: 'chase-1234' })];
+  assert.deepEqual(accountSummary(accounts, rows, '2026-12-20').map((a) => a.type), ['checking', 'savings']);
 });
 
 test('a card a return has left in credit counts as owed to you, not as debt', async () => {

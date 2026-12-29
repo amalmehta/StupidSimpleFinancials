@@ -11,7 +11,7 @@ StupidSimpleFinancials/
 ├── server/          the Node process: API, store, crypto, ingest, analysis
 ├── public/          the front end, served as-is
 ├── mac/             the Mac app: a native window that runs the same server and page
-├── test/            node --test suites, 592 tests
+├── test/            node --test suites, 595 tests
 ├── scripts/         the one build-time check that is not a test
 ├── docs/            the instructions, the reference docs, the system design, screenshots
 ├── Dockerfile       single-stage image, non-root, /data volume
@@ -99,9 +99,9 @@ StupidSimpleFinancials/
 
 | File | Lines | What it does |
 | --- | --- | --- |
-| [`categorize.js`](../server/analysis/categorize.js) | 503 | Rule-based categorisation. Deliberately boring and readable: you can see exactly why a charge landed where it did |
+| [`categorize.js`](../server/analysis/categorize.js) | 504 | Rule-based categorisation. Deliberately boring and readable: you can see exactly why a charge landed where it did |
 | [`learn.js`](../server/analysis/learn.js) | 203 | Turns repeated manual corrections into proposed rules, so fixing the same merchant twelve times teaches it something |
-| [`report.js`](../server/analysis/report.js) | 518 | Monthly buckets, trends, and the affordability arithmetic behind the single "safe to spend" number |
+| [`report.js`](../server/analysis/report.js) | 521 | Monthly buckets, trends, and the affordability arithmetic behind the single "safe to spend" number |
 | [`budget.js`](../server/analysis/budget.js) | 272 | Per-category budgets with rollover and goals |
 | [`recurring.js`](../server/analysis/recurring.js) | 403 | Recurring-charge detection. Allows one price step — which is exactly what a price rise and a converted trial look like |
 | [`card-payments.js`](../server/analysis/card-payments.js) | 149 | When the next payment to each card leaves the bank, and about how much, from past payments and what was bought; and the transfers you make regularly |
@@ -110,7 +110,7 @@ StupidSimpleFinancials/
 | [`alerts.js`](../server/analysis/alerts.js) | 409 | The flag engine. Every rule answers a question a person would ask, and every alert carries its evidence |
 | [`coach.js`](../server/analysis/coach.js) | 452 | A spending run caught while it can still be changed, plus the arithmetic for changing it |
 | [`leakage.js`](../server/analysis/leakage.js) | 333 | Money that leaves a little at a time: habits, what delivery costs over picking up, the watch list you choose, and one total that counts each transaction once |
-| [`insights.js`](../server/analysis/insights.js) | 541 | Year-level and merchant-level reports, and forward-looking ones |
+| [`insights.js`](../server/analysis/insights.js) | 554 | Year-level and merchant-level reports, and forward-looking ones |
 | [`transfers.js`](../server/analysis/transfers.js) | 224 | Pairs the two halves of a transfer between your own accounts, so moving money isn't counted as spending, and finds the vaguely worded ones to ask about |
 | [`told.js`](../server/analysis/told.js) | 53 | Every rule and answer you've given, in words, for *What you've told it* in Settings |
 | [`join.js`](../server/analysis/join.js) | 154 | Two accounts that are really one: which could be, moving the rows with your categories and notes, and taking it back |
@@ -118,7 +118,7 @@ StupidSimpleFinancials/
 | [`people.js`](../server/analysis/people.js) | 93 | Who a Venmo, Zelle or Cash App payment went to, your answer for them, and who is still to ask about |
 | [`adds-up.js`](../server/analysis/adds-up.js) | 200 | Whether the rows move the bank's own balance the way its files say, and where they don't |
 | [`statement-check.js`](../server/analysis/statement-check.js) | 58 | Compares what is here with a statement's total and says what explains the difference |
-| [`networth.js`](../server/analysis/networth.js) | 356 | Everything you own minus everything you owe, including manually tracked assets, over time |
+| [`networth.js`](../server/analysis/networth.js) | 363 | Everything you own minus everything you owe, including manually tracked assets, over time |
 | [`portfolio.js`](../server/analysis/portfolio.js) | 258 | Holdings combined across accounts, unrealised gain against cost basis, allocation |
 
 ### `server/routes/` — one file per part of the app
@@ -175,7 +175,7 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`Info.plist`](../mac/Info.plist) | 58 | Bundle name, id, icon, finance category, local networking only |
 | [`AppIcon.svg`](../mac/AppIcon.svg) | 17 | The icon on the macOS grid; `build-app.sh` renders it to `.icns` |
 
-## `test/` — 592 tests, `node --test`
+## `test/` — 595 tests, `node --test`
 
 Every suite runs offline against a temporary data directory; nothing touches
 `.data/` or the network.
@@ -187,11 +187,11 @@ Every suite runs offline against a temporary data directory; nothing touches
 | [`security.test.js`](../test/security.test.js) | 985 | One test per critical finding: silent corruption loss, no auth, plaintext at rest, plaintext credentials, no backups, writes lost on exit |
 | [`notify.test.js`](../test/notify.test.js) | 412 | Flags marked sent when delivery failed, 4am pop-ups, forged notification bodies |
 | [`simplefin.test.js`](../test/simplefin.test.js) | 1011 | The whole SimpleFIN protocol surface against an injected `fetch` |
-| [`product.test.js`](../test/product.test.js) | 1254 | Envelopes, goals, net worth, debt payoff, cash flow, forecasting, transfer pairing |
+| [`product.test.js`](../test/product.test.js) | 1287 | Envelopes, goals, net worth, debt payoff, cash flow, forecasting, transfer pairing |
 | [`competing.test.js`](../test/competing.test.js) | 538 | Migration, household sharing, profiles, currency conversion, learned categorisation, investment performance |
 | [`coach.test.js`](../test/coach.test.js) | 360 | That a detected run arrives while it can still be changed, with something to do about it |
 | [`leakage.test.js`](../test/leakage.test.js) | 344 | Habits, delivery, the watch list, that nothing is counted twice, and the "I don't use this" round trip |
-| [`banks.test.js`](../test/banks.test.js) | 846 | Fidelity, Citi, Chase, Bank of America, Wells Fargo, Amex, Discover, Capital One, Apple Card and US Bank exports, parsed and imported end to end |
+| [`banks.test.js`](../test/banks.test.js) | 848 | Fidelity, Citi, Chase, Bank of America, Wells Fargo, Amex, Discover, Capital One, Apple Card and US Bank exports, parsed and imported end to end |
 | [`overview.test.js`](../test/overview.test.js) | 218 | That the Overview says each thing once: a flagged purchase left out of its category's spike, cancelled services out of overlaps, big new commitments raised, flags Cleanup already covers folded into it |
 | [`answers.test.js`](../test/answers.test.js) | 406 | What you tell the app: people, your own money moving, not a bill, renaming, statement checks, Downloads, and a backup that loads back whole |
 | [`screens.test.js`](../test/screens.test.js) | 731 | What you add, answer and change, clicked and typed in a real Chrome |

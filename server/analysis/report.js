@@ -459,10 +459,13 @@ export function accountSummary(accounts, txns, asOf = today()) {
     a.balance = owed ? round2(Math.abs(a.balance) - a.since) : addMoney(a.balance, a.since);
     a.balanceDate = a.lastActivity;
   }
+  // Chase's savings file looks like its checking one. The other account's rows
+  // say which it is: "Online Transfer to SAV ...5678".
+  const saving = new Set(txns.map((t) => /\bSAV \.{3}(\d{4})\b/i.exec(t.description || '')?.[1]).filter(Boolean));
   return [...byAccount.values()].map((a) => ({
     id: a.id,
     name: a.name,
-    type: a.type,
+    type: a.type === 'checking' && a.id.startsWith('chase-') && saving.has(a.id.slice(-4)) ? 'savings' : a.type,
     // A type you chose beats the one guessed from the bank's wording; without
     // it here, net worth would go back to guessing.
     kind: a.kind ?? null,

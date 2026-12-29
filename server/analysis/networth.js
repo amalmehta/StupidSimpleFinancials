@@ -17,6 +17,8 @@ import { addMoney, subMoney, sumMoney } from '../money.js';
 import { convert } from '../currency.js';
 import { CONTRIBUTION_ACTION } from '../ingest/banks.js';
 import { isCardPaymentSent, isTransfer } from './categorize.js';
+import { personOf } from './people.js';
+import { transferPartners } from './transfers.js';
 import { daysInMonth, diffDays, lastMonths, monthKey, monthLabelShort, round2, today } from '../util.js';
 
 /** What a manual account can be. Liabilities are held as positive amounts owed. */
@@ -48,6 +50,9 @@ export function isLiability(kind) {
 
 /** Checking and savings: money that can pay a bill this week. */
 export const hasCash = (a) => ['checking', 'savings', 'cash', 'depository'].includes(String(a.kind || a.type || '').toLowerCase());
+
+/** Could money moved in these words have gone to this account? "TO SAV ...9876" isn't Fidelity. */
+export const couldTake = (a, description) => a.group === 'Cash' || (a.group === 'Investments' && !/\b(SAV|SAVINGS|CHK|CHECKING)\b/i.test(description || ''));
 
 /**
  * Normalize an account from any source into the one shape net worth needs.
@@ -216,9 +221,11 @@ export function estimatePast(transactions, currentNet, asOf = today(), months = 
   if (!starts.length) return new Map();
   const coveredFrom = starts.sort().at(-1);
 
-  // Would the other side of this move show, if it were one of these accounts?
-  const unseen = (t) => counted.some((a) => a.id !== t.accountId && !(first.get(a.id) <= t.date)
-    && (isCardPaymentSent(t.description, t.amount) ? a.kind === 'credit' : invested(a) || a.group === 'Cash'));
+  // Could it have gone to one of these accounts without showing there? Not when
+  // its other side is known, or when it went to a person.
+  const partners = transferPartners(transactions || []);
+  const unseen = (t) => !partners.has(t.id) && !personOf(t.description) && counted.some((a) => a.id !== t.accountId && !(first.get(a.id) <= t.date)
+    && (isCardPaymentSent(t.description, t.amount) ? a.kind === 'credit' : couldTake(a, t.description)));
   const counts = (t) => {
     if (!isTransfer(t.category)) return !t.investment;
     // Inside an investment, only money arriving or leaving; not what it bought or earned.

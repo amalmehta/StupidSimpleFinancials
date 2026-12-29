@@ -8,7 +8,7 @@
 import { isCardPaymentSent, isTransfer } from './categorize.js';
 import { creditIds, transferPartners } from './transfers.js';
 import { buildUpcoming } from './insights.js';
-import { hasCash, normalizeAccount } from './networth.js';
+import { couldTake, hasCash, normalizeAccount } from './networth.js';
 import { detectRecurring, nextOnCadence } from './recurring.js';
 import { addMoney } from '../money.js';
 import { addDays, addMonthsKeepDay, diffDays, median, round2, today } from '../util.js';
@@ -128,7 +128,7 @@ export function regularMoves(transactions, accounts, asOf = today(), seen = new 
     || cash.some((a) => { const last4 = a.id !== t.accountId && String(a.name || '').match(/(\d{4})$/)?.[1]; return last4 && String(t.description || '').includes(last4); });
   // An account here with no rows can't show what arrives, so it may be the one.
   const active = new Set(transactions.map((t) => t.accountId));
-  const quiet = accounts.some((a) => !active.has(a.id) && ['Cash', 'Investments'].includes(normalizeAccount(a).group));
+  const quiet = accounts.filter((a) => !active.has(a.id)).map(normalizeAccount);
   const series = new Map();
   const staying = new Set();
   for (const t of transactions) {
@@ -144,6 +144,6 @@ export function regularMoves(transactions, accounts, asOf = today(), seen = new 
   return buildUpcoming(known, asOf, 30).items.map((i) => {
     const list = series.get(i.merchant);
     const { merchant, category, accountId } = list.at(-1);
-    return { away: !quiet && !list.some((t) => partners.has(t.id)), merchant, category, accountId, amount: i.amount, date: i.date, inDays: i.inDays };
+    return { away: !list.some((t) => partners.has(t.id)) && !quiet.some((a) => couldTake(a, list.at(-1).description)), merchant, category, accountId, amount: i.amount, date: i.date, inDays: i.inDays };
   });
 }

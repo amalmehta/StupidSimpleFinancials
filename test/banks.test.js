@@ -672,6 +672,8 @@ test('everyday Chase checking rows are read as what they are', async () => {
   assert.equal(readableName('Online Transfer to SAV ...9876 transaction#: 20881 12/08'), 'Transfer to savings ··9876');
   assert.equal(readableName('Online Transfer from CHK ...1234 transaction#: 208'), 'Transfer from checking ··1234');
   assert.equal(readableName('FID BKG SVC LLC MONEYLINE PPD ID: 1035141383'), 'Fidelity');
+  assert.equal(readableName('Zelle payment to Golden Gate Properties JPM99b123456'), 'Zelle to Golden Gate Properties');
+  assert.equal(readableName('PGANDE           WEB ONLINE 2912345678 WEB ID: 9421112014'), 'PG&E');
   assert.deepEqual([readableName('ATT*BILL PAYMENT'), categorize('ATT*BILL PAYMENT', -84).category, categorize('HYATT*GRAND', -84).category === 'Utilities'], ['AT&T', 'Utilities', false]);
 });
 

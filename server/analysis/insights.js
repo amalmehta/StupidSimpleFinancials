@@ -204,6 +204,17 @@ export function buildUpcoming(recurring, asOf = today(), days = 30) {
 }
 
 /**
+ * Of what comes in on a rhythm, what is pay. $11 of savings interest on the
+ * 31st made that "payday": the sum stopped there, a day before the rent. Pay is
+ * at least a tenth of what usually comes in, whether that repeats or not.
+ */
+export function paydays(income, report = {}) {
+  const monthly = (r) => (r.typicalAmount || 0) * (30.4 / (r.cadenceDays || 30.4));
+  const usual = Math.max(report.baseline?.income || 0, ...income.map(monthly));
+  return income.filter((r) => monthly(r) >= usual / 10);
+}
+
+/**
  * Will the money last until the next payday?
  *
  * Balance today, minus the bills known to be coming, minus normal day-to-day
@@ -214,8 +225,10 @@ export function buildUpcoming(recurring, asOf = today(), days = 30) {
  *   is bought on those leaves the bank in the payment, so the report, bills and
  *   upcoming given with them are of the other accounts alone.
  * @param {Array} moves  regular transfers out, from regularMoves()
+ * @param {Array} income every deposit that repeats; paydays() says which of them is pay
  */
-export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = today(), bills = [], cards = [], moves = []) {
+export function buildRunway(accounts, upcoming, report, income, asOf = today(), bills = [], cards = [], moves = []) {
+  const pay = paydays(income, report);
   const liquid = accounts
     .filter(hasCash)
     .filter((a) => Number.isFinite(a.balance));
@@ -232,11 +245,11 @@ export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = 
   // Pay due today and not in yet is counted, and the question becomes the
   // payday after it: "left by payday, today" was only today's balance, with
   // tomorrow's rent left out.
-  const dueToday = incomeRecurring.filter((r) => r.nextExpected === asOf);
+  const dueToday = pay.filter((r) => r.nextExpected === asOf);
   const incomeToday = sumMoney(dueToday, (r) => r.typicalAmount || 0);
   // So is pay due since the last download: the bills due since then come off.
   let incomeSince = 0;
-  const paydays = incomeRecurring
+  const ahead = pay
     .map((r) => {
       let on = r.nextExpected;
       while (on && (on === asOf || (r.notIn && on < asOf))) {
@@ -247,10 +260,10 @@ export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = 
     })
     .filter((p) => p.on && p.on > asOf)
     .sort((a, b) => (a.on < b.on ? -1 : 1));
-  const nextIncome = paydays[0]?.on || null;
+  const nextIncome = ahead[0]?.on || null;
 
   const daysToIncome = nextIncome ? diffDays(nextIncome, asOf) : null;
-  const expectedIncome = paydays[0]?.amount ?? 0;
+  const expectedIncome = ahead[0]?.amount ?? 0;
 
   // Day-to-day spending: a usual month, less the bills counted by date below.
   // It was the non-essentials alone, which left out groceries and gas and

@@ -464,6 +464,10 @@ sum: what's in checking and savings, less the bills due before then and a usual
 month's everyday spending (all of it, groceries included, less the bills
 already counted) for the days between.
 
+*Payday is pay.* Of the deposits that repeat, one counts as pay when it comes to at
+least a tenth of a usual month's income, so $11 of savings interest on the 31st
+isn't a payday.
+
 *Regular transfers come off as well.* $1,000 to Fidelity on the 8th isn't
 spending, but it won't be there on payday. The same amount leaving three times on
 a rhythm is expected again, unless it goes to checking or savings that are here.

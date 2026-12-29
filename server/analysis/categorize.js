@@ -351,7 +351,7 @@ function titleWord(w, i) {
 // CALIFORNIA CS 1X", "VERIZON WRLS MYACCT VP".
 const BILLERS = [
   [/^COMCAST\b/, 'Comcast'], [/^(VERIZON|VZWRLSS|VZW)\b/, 'Verizon'], [/^GEICO\b/, 'GEICO'],
-  [/^FID BKG SVC\b/, 'Fidelity'], [/^(AT&T|ATT\b)/, 'AT&T'], [/^PLANET FIT/, 'Planet Fitness'], [/^CVS\b/, 'CVS'],
+  [/^FID BKG SVC\b/, 'Fidelity'], [/^(PGANDE|PG&E)\b/, 'PG&E'], [/^(AT&T|ATT\b)/, 'AT&T'], [/^PLANET FIT/, 'Planet Fitness'], [/^CVS\b/, 'CVS'],
 ];
 
 // Chase's own words for a move between accounts: "Online Transfer to SAV
@@ -371,6 +371,7 @@ export function readableName(description) {
   const star = s.match(/^([^*]{1,14}?)\s?\*\s?(.*)$/);
   if (star) s = PROCESSOR.test(star[1].trim()) ? star[2] : `${star[1]} ${star[2].replace(/^\S*\d\S*/, '')}`;
   s = s.replace(/^(ACH (CREDIT|DEBIT)|POS (PURCHASE|DEBIT)|DEBIT CARD PURCHASE|CHECKCARD|RECURRING PAYMENT|PREAUTHORIZED DEBIT)\s+/, '');
+  s = s.replace(/^ZELLE (PAYMENT|TRANSFER) (TO|FROM)\b/, 'ZELLE $2');
   s = dropLocation(s);
   // Banks drop the apostrophe and keep the space: "TRADER JOE S", "MACY S".
   // Only at the end of the name or before a store number, so "US BANK S CORP"

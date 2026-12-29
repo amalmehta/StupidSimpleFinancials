@@ -128,7 +128,10 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   market rise or fall, a change in a house's value, or a transaction never
   imported is missing from them. They are dashed and labelled, and stop at
   the month the newest-starting account's history begins. A row you've hidden is
-  missing from them too. Money sent to an account that isn't here is outside net
+  missing from them too. Where an account here
+  has a balance but no rows for that month, money sent off is taken to have gone
+  there, unless the bank's words say otherwise ("to SAV ...9876", a Zelle).
+  Money sent to an account that isn't here is outside net
   worth, then and now, until you add that account.
 - **Goals not tied to an account share one pace.** Without an account to
   follow, every such goal is measured against all the money moved into

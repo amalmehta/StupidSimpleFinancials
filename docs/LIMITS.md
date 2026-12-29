@@ -124,10 +124,12 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   America, Wells Fargo, Amex, Discover, Capital One, Apple Card and US Bank,
   tested against samples built from those reports, not real downloads.
 - **Past net worth is an estimate until the app has watched it.** Earlier
-  months are worked back from today through what came in and went out, so a
+  months are worked back from today's balances through each account's own rows, so a
   market rise or fall, a change in a house's value, or a transaction never
   imported is missing from them. They are dashed and labelled, and stop at
-  the month the newest-starting account's history begins.
+  the month the newest-starting account's history begins. A row you've hidden is
+  missing from them too. Money sent to an account that isn't here is outside net
+  worth, then and now, until you add that account.
 - **Goals not tied to an account share one pace.** Without an account to
   follow, every such goal is measured against all the money moved into
   savings, so two goals can each look on track on the same $500. Tie each to

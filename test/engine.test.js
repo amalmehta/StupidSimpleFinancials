@@ -1099,7 +1099,7 @@ test('no past is worked back for net worth from a card alone, with no pay in sig
   const paid = ['2026-05-01', '2026-06-01', '2026-07-01'].map((d) => ({ ...txn(d, 'ACME PAYROLL', 1000), accountId: 'bank' }));
   const both = buildNetWorth([...accounts, { id: 'bank', name: 'Chase', type: 'checking', balance: 900 }], [], '2026-07-20', 12, {}, [...rows, ...paid]);
   assert.equal(both.noPay, false);
-  assert.equal(both.change.amount, 600, 'what came in less what went out');
+  assert.equal(both.change.amount, 1000, 'the bank went up by $1,000; what the card owes is in neither figure');
 });
 
 test('one charge at a new price is a price rise, not an amount that varies', () => {
@@ -1134,9 +1134,12 @@ test('an account is behind by its own habits, whatever the others are', async ()
 test('net worth counts paying a card that is not here as money gone', async () => {
   const { estimatePast } = await import('../server/analysis/networth.js');
   const rows = [txn('2026-07-02', 'ACME PAYROLL', 1000), txn('2026-08-10', 'CITI CARD ONLINE PAYMENT', -842.1), txn('2026-08-12', 'TRADER JOE S #12', -57.9)];
-  const was = (away) => estimatePast(rows, 1000, ASOF, 2, away).get('2026-07').net;
-  assert.equal(was([]), 1057.9, 'the card is here, so its own rows say what was spent');
-  assert.equal(was([rows[1].merchant]), 1900);
+  const bank = { id: 'test', group: 'Cash', kind: 'checking' }, card = { id: 'citi', group: 'Debt', kind: 'credit' };
+  const was = (accounts, more = []) => estimatePast([...rows, ...more], 1000, ASOF, 2, accounts).get('2026-07').net;
+  assert.equal(was([bank]), 1900);
+  assert.equal(was([bank, card]), 1057.9, 'the card is here with no rows: paying it only moved the money');
+  const onCard = [{ ...txn('2026-07-05', 'TARGET', -842.1), accountId: 'citi' }, { ...txn('2026-08-11', 'PAYMENT THANK YOU', 842.1), accountId: 'citi' }];
+  assert.equal(was([bank, card], onCard), 1057.9, 'and with rows, they show it arrive');
 });
 
 test('the notification says what is left only when the page would', () => {

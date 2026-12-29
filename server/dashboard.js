@@ -155,7 +155,7 @@ function compute(store, asOf) {
   const netWorth = buildNetWorth(allAccounts, store.snapshots, asOf, 12, {
     currency: settings.currency || 'USD',
     rates: store.state.rates || {},
-  }, transactions, awayCards.map((c) => c.merchant));
+  }, transactions);
   const goals = buildGoals(store.goals, transactions, asOf, netWorth.groups.flatMap((g) => g.accounts));
   const upcoming = buildUpcoming(recurring, asOf, 30);
   const toCards = cardPayments(transactions, accounts, asOf);

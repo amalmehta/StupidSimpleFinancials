@@ -239,7 +239,7 @@ test('the charts carry their figures, and a tap on a bar or point reads it out u
   assert.ok(ends.includes('start') && ends.includes('end'), 'the line is labelled where it starts and where it is now');
   // One figure, then what makes it up, in words.
   assert.equal(await run(`return $$('#nw-body .nw-stat').length;`), 1);
-  assert.match(await run(`return $('.nw-said').textContent;`), /^(You own \$[\d,]+ and owe (\$[\d,]+|nothing)\.|Counted so far: \$[\d,]+ owned( and \$[\d,]+ owed)?\.( What you owe on .+ isn't known yet\.)?)$/);
+  assert.match(await run(`return $('.nw-said').textContent;`), /^(You own \$[\d,]+ and owe (\$[\d,]+|nothing)\.( This leaves out what you've moved to .+)?|Counted so far: \$[\d,]+ owned( and \$[\d,]+ owed)?\.( What you owe on .+ isn't known yet\.)?)$/);
 });
 
 test('net worth says which way a missing balance would move it, and each one is typed in where it is listed', { skip }, async () => {

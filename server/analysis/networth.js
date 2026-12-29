@@ -10,11 +10,13 @@
 // statement about a moment. Until there are snapshots, though, two years of
 // imported history drew no line at all. Months before the first snapshot are
 // estimated from the transactions instead, and marked as estimates: today's
-// net worth less what was earned and spent since. A snapshot replaces the
+// balances less what came in and went out of each since. A snapshot replaces the
 // estimate for its month as soon as there is one.
 
 import { addMoney, subMoney, sumMoney } from '../money.js';
 import { convert } from '../currency.js';
+import { CONTRIBUTION_ACTION } from '../ingest/banks.js';
+import { isCardPaymentSent, isTransfer } from './categorize.js';
 import { daysInMonth, diffDays, lastMonths, monthKey, monthLabelShort, round2, today } from '../util.js';
 
 /** What a manual account can be. Liabilities are held as positive amounts owed. */
@@ -102,7 +104,7 @@ function inferKind(account) {
  * out of the total rather than counted as zero, which would quietly
  * understate what you have.
  */
-export function buildNetWorth(accounts, snapshots = [], asOf = today(), months = 12, money = {}, transactions = [], cardsAway = []) {
+export function buildNetWorth(accounts, snapshots = [], asOf = today(), months = 12, money = {}, transactions = []) {
   const { currency: display = null, rates = {} } = money;
   const normalized = accounts.map(normalizeAccount).filter((a) => !a.excluded).map((a) => {
     // A pound balance added to a dollar total is a wrong number that looks
@@ -143,7 +145,7 @@ export function buildNetWorth(accounts, snapshots = [], asOf = today(), months =
   // and not the account pay lands in, only the going out shows, and net worth
   // fell every month by whatever the card bought.
   const noPay = transactions.length > 0 && !transactions.some((t) => t.amount > 0 && t.category === 'Income');
-  const estimates = noPay ? new Map() : estimatePast(transactions, net, asOf, months, cardsAway);
+  const estimates = noPay ? new Map() : estimatePast(transactions, net, asOf, months, counted);
   const history = buildHistory(snapshots, net, asOf, months, estimates);
   const previous = history.length > 1 ? history[history.length - 2].net : null;
 
@@ -188,33 +190,44 @@ export function buildNetWorth(accounts, snapshots = [], asOf = today(), months =
   };
 }
 
-// What moved net worth, as far as transactions can say: what came in and what
-// went out. Moving money between your own accounts, or into savings and
-// investments, changes where it is, not how much there is.
-const NOT_EARNED_OR_SPENT = new Set(['Transfer', 'Savings']);
-
 /**
- * Net worth at the end of each past month, estimated: today's figure less
- * everything earned and spent since that month ended. Market moves are not in
- * transactions, so investments count at what was put in, not what it did.
- * Only months the data fully covers: a month-end before every account's
- * first row would miss that account's spending.
+ * Net worth at the end of each past month, estimated: each balance counted
+ * today, less everything its own rows brought in or took out since. That is
+ * the bank's own figure for the day, as long as no row is missing.
  *
- * Paying a card that isn't here (cardsAway, by merchant) is spending as far as
- * these accounts can say: what it bought is nowhere else.
+ * Money sent to an account that isn't here left what this counts, like any
+ * other: it was treated as still yours, and $1,300 a month to savings and
+ * Fidelity drew a bank that held $5,653 in May at -$3,447. Sent to one that is
+ * here with no rows to show it arrive (a balance you typed, a Positions file),
+ * it only changed place.
+ *
+ * Market moves are not in transactions, so an investment counts at what was
+ * put in, not what it did. Only months the data fully covers: a month-end
+ * before an account's first row would miss what it did until then.
+ * @param {Array} counted  the accounts in today's figure, as normalizeAccount gives them
  */
-export function estimatePast(transactions, currentNet, asOf = today(), months = 12, cardsAway = []) {
-  const away = new Set(cardsAway);
-  const rows = (transactions || []).filter((t) => t.date && t.date <= asOf && Number.isFinite(t.amount)
-    && !t.hidden && !t.investment && (!NOT_EARNED_OR_SPENT.has(t.category) || (t.amount < 0 && away.has(t.merchant))));
-  if (!rows.length) return new Map();
-  const firstByAccount = new Map();
-  for (const t of rows) {
-    const k = t.accountId || '';
-    if (!firstByAccount.has(k) || t.date < firstByAccount.get(k)) firstByAccount.set(k, t.date);
-  }
-  const coveredFrom = [...firstByAccount.values()].sort().at(-1);
-  const sorted = [...rows].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+export function estimatePast(transactions, currentNet, asOf = today(), months = 12, counted = []) {
+  const accounts = new Map(counted.map((a) => [a.id, a]));
+  const invested = (a) => a.group === 'Investments';
+  const rows = (transactions || []).filter((t) => accounts.has(t.accountId) && t.date && t.date <= asOf && Number.isFinite(t.amount));
+  const first = new Map();
+  for (const t of rows) if (!first.has(t.accountId) || t.date < first.get(t.accountId)) first.set(t.accountId, t.date);
+  const starts = [...first].filter(([id]) => !invested(accounts.get(id))).map(([, date]) => date);
+  if (!starts.length) return new Map();
+  const coveredFrom = starts.sort().at(-1);
+
+  // Would the other side of this move show, if it were one of these accounts?
+  const unseen = (t) => counted.some((a) => a.id !== t.accountId && !(first.get(a.id) <= t.date)
+    && (isCardPaymentSent(t.description, t.amount) ? a.kind === 'credit' : invested(a) || a.group === 'Cash'));
+  const counts = (t) => {
+    if (!isTransfer(t.category)) return !t.investment;
+    // Inside an investment, only money arriving or leaving; not what it bought or earned.
+    if (invested(accounts.get(t.accountId))) {
+      return (t.category === 'Transfer' && !t.trade && !t.investment) || CONTRIBUTION_ACTION.test(String(t.description || '').toUpperCase());
+    }
+    return !unseen(t);
+  };
+  const moved = rows.filter(counts).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
   const out = new Map();
   const current = monthKey(asOf);
@@ -223,8 +236,8 @@ export function estimatePast(transactions, currentNet, asOf = today(), months = 
     const end = `${m}-${String(daysInMonth(m)).padStart(2, '0')}`;
     if (end < coveredFrom) continue;
     let since = 0;
-    for (let i = sorted.length - 1; i >= 0 && sorted[i].date > end; i--) since += sorted[i].amount;
-    out.set(m, { date: end, net: round2(currentNet - since), estimated: true });
+    for (let i = moved.length - 1; i >= 0 && moved[i].date > end; i--) since = addMoney(since, moved[i].amount);
+    out.set(m, { date: end, net: subMoney(currentNet, since), estimated: true });
   }
   return out;
 }

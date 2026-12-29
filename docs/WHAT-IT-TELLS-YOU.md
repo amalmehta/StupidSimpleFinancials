@@ -361,9 +361,12 @@ With no pay in any account here, the past isn't estimated: only spending would
 show, and net worth would seem to fall every month.
 
 Months before the first snapshot are estimated, so imported history draws a
-line from day one: today's net worth less everything earned and spent since
-each month ended. Transfers between your accounts and money moved into savings
-or investments are left out, since they change where money is, not how much.
+line from day one: each balance counted today, less what its own rows brought in
+and took out since the month ended. With no row missing, that is the bank's own
+closing balance. Money sent to an account that isn't here had left, so it counts
+as gone, and the page names where it went: "This leaves out what you've moved to
+Fidelity, because that account isn't here." Sent to one that is here with only a
+balance (one you typed, or a Positions file), it changed place, and nothing moves.
 Estimated months are dashed, the note says so, and a snapshot replaces the
 estimate for its month. The scale runs over the range net worth moved in, with
 the line labelled where it starts and where it is now, so a rise of a few

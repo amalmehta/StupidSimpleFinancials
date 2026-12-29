@@ -1,5 +1,5 @@
 // The Net worth screen.
-import { $, ACCOUNT_KINDS, ageText, data, dt, esc, money, monthName, rest } from './base.js';
+import { $, ACCOUNT_KINDS, ageText, data, dt, esc, money, monthName, nameOf, rest } from './base.js';
 import { api, apply } from './load.js';
 import { cardGap, chartWidth, labelEvery, markAttrs, wireReadout } from './overview.js';
 import { ADD_FIRST } from './render.js';
@@ -9,12 +9,15 @@ import { ask, toast, typedAmount } from './notifications.js';
 /** The two sides of the figure, in a sentence: what is owned, and what is owed. */
 function ownOwe(nw, uncounted, partial) {
   const owed = nw.debts ? money(nw.debts) : '';
+  // Money sent on a rhythm to an account that isn't here is missing from this.
+  const places = [...new Set((data.regularMoves || []).filter((m) => m.away).map((m) => nameOf(m.merchant).replace(/^Transfer to /, '')))];
+  const elsewhere = places.length ? ` This leaves out what you've moved to ${esc(places.length < 3 ? places.join(' and ') : `${places.length} other accounts`)}, because ${places.length > 1 ? "those accounts aren't" : "that account isn't"} here. <button class="linkish" data-open-accounts>Add ${places.length > 1 ? 'them' : 'it'}</button>` : '';
   // "Owe nothing" is only what these accounts say: a card paid from one of
   // them may not be here.
-  if (!partial && (cardGap() || data.cardsCounted)) return `You own ${money(nw.assets)}${owed ? ` and owe ${owed}` : ''}, without what you owe on a card that isn't here.`;
-  if (!partial) return `You own ${money(nw.assets)} and owe ${owed || 'nothing'}.`;
+  if (!partial && (cardGap() || data.cardsCounted)) return `You own ${money(nw.assets)}${owed ? ` and owe ${owed}` : ''}, without what you owe on a card that isn't here.${elsewhere}`;
+  if (!partial) return `You own ${money(nw.assets)} and owe ${owed || 'nothing'}.${elsewhere}`;
   const unknown = uncounted.length ? ` What you owe on ${esc(uncounted.length === 1 ? uncounted[0] : `${uncounted.length} accounts`)} isn't known yet.` : '';
-  return `Counted so far: ${money(nw.assets)} owned${owed ? ` and ${owed} owed` : ''}.${unknown}`;
+  return `Counted so far: ${money(nw.assets)} owned${owed ? ` and ${owed} owed` : ''}.${unknown}${elsewhere}`;
 }
 
 export function renderNetWorth() {

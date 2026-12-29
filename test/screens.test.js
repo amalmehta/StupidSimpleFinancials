@@ -390,6 +390,20 @@ test('Coming up says whether the money lasts until payday', { skip }, async () =
   assert.match(said, /in checking and savings, less .*everyday spending/);
 });
 
+test('net worth names the accounts you send money to that are not here', { skip }, async () => {
+  const said = (moves) => run(`const base = await import('/js/base.js'); const { renderNetWorth } = await import('/js/networth.js');
+    const was = base.data.regularMoves;
+    base.data.regularMoves = ${JSON.stringify(moves)};
+    renderNetWorth();
+    const said = $('.nw-said').textContent.trim();
+    base.data.regularMoves = was; renderNetWorth();
+    return said;`);
+  const move = (merchant, away = true) => ({ merchant, away, amount: 300, date: '2027-01-08', inDays: 8, category: 'Savings' });
+  assert.match(await said([move('Transfer to savings ··9876'), move('Fidelity')]), / This leaves out what you've moved to savings ··9876 and Fidelity, because those accounts aren't here\. Add them$/);
+  assert.match(await said([move('Fidelity')]), / moved to Fidelity, because that account isn't here\. Add it$/);
+  assert.doesNotMatch(await said([move('Fidelity', false)]), /leaves out/);
+});
+
 test('a card payment is said with the money it comes out of, before payday or after it', { skip }, async () => {
   const said = (cards, runway = {}) => run(`const { paydayLine } = await import('/js/overview.js');
     const d = await fetch('/api/dashboard').then((r) => r.json());

@@ -134,7 +134,7 @@ These are pure functions over the effective transaction array.
 | `leakage.js` | Habits (frequent small discretionary purchases), the delivery premium against the user's own eat-out tickets, the opt-in watch list (`settings.avoidGroups`), and one leak total. Runs after `bloat.js` and skips every merchant Cleanup already lists, and claims transaction ids as it goes, so nothing is counted twice. |
 | `report.js` | Default settings, monthly buckets, affordability. |
 | `budget.js` | Envelopes with rollover, goals, suggested budgets. |
-| `networth.js` / `portfolio.js` | Net worth (FX-converted balances), debt payoff, snapshots; holdings and return against cost basis. |
+| `networth.js` / `portfolio.js` | Net worth (FX-converted balances), its past worked back account by account from their rows, debt payoff, snapshots; holdings and return against cost basis. |
 | `insights.js` / `transfers.js` | Cash flow, comparisons, upcoming bills, runway, merchant trends, year review; pairing of transfers between accounts, and the vaguely worded pairs to ask about (`movesToAsk`; the answers, in `state.moves`, are applied on read by `applyMoves`, below a per-row category). Also the cards paid from here that aren't here (`cardsNotHere`), and counting their bills as spending when you say so (`applyCards`, from `state.cards`): never a payment that meets its other half on a card here, and not once another card is added, so purchases and the bill that paid for them are never both counted. |
 
 ### Front end (`public/`)
@@ -448,7 +448,7 @@ User settings live in the state document (defaults in `analysis/report.js`).
 - Losing both the passphrase and the recovery key loses the data.
 
 ## 1.7 Build, test, deploy
-- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 589 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
+- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 592 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
 - Setting it up and using it: [INSTRUCTIONS.md](INSTRUCTIONS.md). What's in which file: [FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 - **Docker:** `node:24-alpine`, non-root `ssf` user, `/data` volume, `SSF_HOST=0.0.0.0`, healthcheck on `/api/health`. Recommended run: `-p 127.0.0.1:4173:4173`. No TLS or reverse-proxy setup.
 - **CI** (GitHub Actions, push and PR) has four jobs:

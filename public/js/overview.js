@@ -561,9 +561,10 @@ export function renderComingUp() {
     $('#coming-body').innerHTML = paydayLine() + '<p class="quiet-line">Nothing that repeats has turned up yet. Bills and subscriptions show here once each has charged twice.</p>';
     return;
   }
+  const all = fixed.length + cardsDue().length + movesDue().length; // everything the Bills screen lists
   $('#coming-body').innerHTML = `${paydayLine()}
     ${next.length ? `<div class="rows">${next.map(dueRow).join('')}</div>` : '<p class="quiet-line">Nothing due in the next 30 days.</p>'}
-    <div class="card-foot"><button class="linkish" data-go-view="bills">${fixed.length < 2 ? 'See it in Bills' : fixed.length === 2 ? 'See both in Bills' : `All ${fixed.length} bills and subscriptions`}</button></div>`;
+    <div class="card-foot"><button class="linkish" data-go-view="bills">${all < 2 ? 'See it in Bills' : all === 2 ? 'See both in Bills' : `See all ${all} in Bills`}</button></div>`;
 }
 
 /**

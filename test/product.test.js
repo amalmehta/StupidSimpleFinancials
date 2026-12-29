@@ -330,8 +330,37 @@ test('an estimate only reaches back as far as every account has data', () => {
   const est = estimatePast([
     { accountId: 'chk', date: '2026-03-01', amount: 100, category: 'Income' },
     { accountId: 'card', date: '2026-08-15', amount: -50, category: 'Dining' },
-  ], 1000, ASOF);
+  ], 1000, ASOF, 12, [{ id: 'chk', group: 'Cash' }, { id: 'card', group: 'Debt', kind: 'credit' }]);
   assert.deepEqual([...est.keys()].sort()[0], '2026-08', 'the card only starts in August');
+});
+
+test('a past month is what the bank held, and money sent to an account that is not here had left it', () => {
+  const month = (m) => [txn(`2026-${m}-01`, 'ACME PAYROLL', 2650), txn(`2026-${m}-05`, 'TRADER JOE S #12', -400),
+    txn(`2026-${m}-08`, 'ONLINE TRANSFER TO SAV ...9876', -300), txn(`2026-${m}-10`, 'FID BKG SVC LLC MONEYLINE', -1000)];
+  const rows = ['07', '08', '09', '10'].flatMap(month);
+  const chase = { id: 'chk', name: 'Chase', type: 'checking', balance: 5000 };
+  const past = (accounts, extra = []) => {
+    const nw = buildNetWorth(accounts, [], ASOF, 12, {}, [...rows, ...extra]);
+    return nw.history.filter((h) => h.estimated).map((h) => nw.net - h.net);
+  };
+  // Checking gained $950 a month. It read $2,250, and put July $3,900 below what the bank had.
+  assert.deepEqual(past([chase]), [2850, 1900, 950]);
+  // Savings and Fidelity here with a balance and no rows: the money only changed place.
+  const quiet = [{ id: 'sav', name: 'Savings', type: 'savings', balance: 900 }, { id: 'fid', name: 'Fidelity', type: 'investment', balance: 9000 }];
+  assert.deepEqual(past([chase, ...quiet]), [6750, 4500, 2250]);
+  // With rows of its own the other side says so itself, a contribution too; what it bought doesn't count.
+  const fid = ['07', '08', '09', '10'].flatMap((m) => [
+    { accountId: 'fid', date: `2026-${m}-11`, description: 'CONTRIBUTIONS', amount: 1000, category: 'Savings', trade: true },
+    { accountId: 'fid', date: `2026-${m}-12`, description: 'YOU BOUGHT FXAIX', amount: -1000, category: 'Savings', trade: true }]);
+  assert.deepEqual(past([chase, quiet[1]], fid), [5850, 3900, 1950], '$300 a month still goes to savings that is not here');
+});
+
+test('only a transfer to an account that is not here at all is said to be left out', () => {
+  const rows = monthlyMove('FID BKG SVC LLC MONEYLINE', -1000);
+  const away = (accounts, more = []) => regularMoves([...rows, ...more].sort((a, b) => (a.date < b.date ? -1 : 1)), accounts, '2027-01-01').map((m) => m.away);
+  assert.deepEqual(away(BANKS_HERE.slice(0, 1)), [true]);
+  assert.deepEqual(away(BANKS_HERE), [false], 'savings and Fidelity here have no rows, so it may have gone there');
+  assert.deepEqual(away([BANKS_HERE[0], BANKS_HERE[2]], monthlyMove('ELECTRONIC FUNDS TRANSFER RECEIVED', 1000, { accountId: 'fid', category: 'Transfer' })), [false]);
 });
 
 test('a snapshot records every balance once', () => {

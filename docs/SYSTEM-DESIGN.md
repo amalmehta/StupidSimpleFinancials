@@ -105,7 +105,7 @@ flowchart TB
 | Component | Job |
 |---|---|
 | `migrate.js` | Detects Mint, Monarch, YNAB and Copilot exports by header signature. Maps their categories and carries notes, tags and hidden flags across. |
-| `ofx.js` | Tolerant OFX/QFX reader. Uses FITID for ids when present. |
+| `ofx.js` | Tolerant OFX/QFX reader: the accounts in a file, each with its bank, kind, balance and rows. Uses FITID for ids, unless the bank gave one FITID to different rows. |
 | `csv.js` | Generic CSV parser. Sniffs the delimiter, maps header synonyms, infers DD/MM dates, handles European amounts and parenthesised negatives, and infers the sign convention. |
 | `dedupe.js` | Finds near-duplicates across sources: same cents and sign, within ±2 days, matching merchant, different source or account. |
 | `which.js` | Matches a file that doesn't name its account to one that is here. A bank's download holds everything for its dates, so an account with other rows in them is another account; one it repeats is the same. Neither: `importContent` returns `which` and the page asks. |
@@ -281,7 +281,7 @@ flowchart LR
 ### Statement import (`POST /api/import`)
 1. The browser reads the file and POSTs `{filename, content, accountName, signHint, dayFirst, allowDuplicates}` as JSON (25 MB limit).
 2. Parser cascade: `migrate` (known exporters) → `banks` (Fidelity activity and positions) → `ofx` → `csv`. A positions file becomes holdings, not transactions. Each row is categorised with the built-in rules and given a stable id:
-   - OFX: FITID.
+   - OFX: FITID, or the content hash below when the same FITID names different rows, in this file or already stored. A file with several accounts runs steps 2 to 4 once for each and answers with `parts`. The account is found by `ofx` (its last four digits and a short check), then by its last four, then by its rows.
    - Otherwise a content hash of account, date, normalised merchant, amount and occurrence number.
 3. Inside `store.mutate`:
    1. Hold back cross-source near-duplicates unless `allowDuplicates` is set.
@@ -448,7 +448,7 @@ User settings live in the state document (defaults in `analysis/report.js`).
 - Losing both the passphrase and the recovery key loses the data.
 
 ## 1.7 Build, test, deploy
-- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 576 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
+- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 581 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
 - Setting it up and using it: [INSTRUCTIONS.md](INSTRUCTIONS.md). What's in which file: [FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 - **Docker:** `node:24-alpine`, non-root `ssf` user, `/data` volume, `SSF_HOST=0.0.0.0`, healthcheck on `/api/health`. Recommended run: `-p 127.0.0.1:4173:4173`. No TLS or reverse-proxy setup.
 - **CI** (GitHub Actions, push and PR) has four jobs:

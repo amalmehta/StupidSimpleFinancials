@@ -139,11 +139,12 @@ export function joinAccounts(state, fromId, intoId) {
   }
   if (from.balances) into.balances = joinBalances(into.balances, from.balances);
   into.alsoNamed = [...new Set([...(into.alsoNamed || []), from.name, from.originalName, ...(from.alsoNamed || [])].filter(Boolean))];
+  if (from.ofx) into.ofx = [...new Set([...(into.ofx || []), ...from.ofx])];
   if (!into.bank && from.bank) into.bank = from.bank;
   state.accounts = state.accounts.filter((a) => a !== from);
   back.push(() => {
     const here = state.accounts.find((a) => a.id === intoId);
-    if (here) { for (const k of ['balance', 'balanceDate', 'balanceByHand', 'balances', 'alsoNamed', 'bank']) if (k in before) here[k] = before[k]; else delete here[k]; }
+    if (here) { for (const k of ['balance', 'balanceDate', 'balanceByHand', 'balances', 'alsoNamed', 'bank', 'ofx']) if (k in before) here[k] = before[k]; else delete here[k]; }
     if (!state.accounts.some((a) => a.id === fromId)) state.accounts.splice(Math.min(at, state.accounts.length), 0, from);
   });
 

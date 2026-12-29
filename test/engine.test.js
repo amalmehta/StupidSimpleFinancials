@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parseCSV, parseAmount, parseDate } from '../server/ingest/csv.js';
-import { parseOFX } from '../server/ingest/ofx.js';
+import { apartFrom, ofxAccounts, ofxLabel, parseOFX } from '../server/ingest/ofx.js';
 import { categorize, serviceGroup, isEssential, readableName, withName, merchantNames, setMerchantNames, say } from '../server/analysis/categorize.js';
 import { detectRecurring, findOverlaps, subscriptionsOnly, committedBills, regularSpending } from '../server/analysis/recurring.js';
 import { buildReport, buildMonthly, accountSummary } from '../server/analysis/report.js';
@@ -113,6 +113,43 @@ test('parseOFX reads STMTTRN blocks', () => {
   assert.equal(transactions[0].amount, -42.1);
   assert.equal(transactions[0].category, 'Dining');
   assert.equal(transactions[1].category, 'Income');
+});
+
+const row = (date, amount, fitid, name, memo) => `<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>${date}120000[0:GMT]<TRNAMT>${amount}<FITID>${fitid}<NAME>${name}${memo ? `<MEMO>${memo}` : ''}</STMTTRN>`;
+
+test('every row of a Quicken file is read, or counted as left out', () => {
+  const { transactions: t, meta } = parseOFX(`<OFX><STMTRS><BANKACCTFROM><BANKID>1<ACCTID>55501<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST>
+    ${row('20261201', '-1,234.56', '0', 'ROOFER')}${row('20261202', '-20.00', '0', 'SHOE SHOP')}${row('20261203', '-45,20', '0', 'BOOK SHOP')}
+    ${row('20261204', '-9.00', 'A1', 'AT&amp;T *PAYMENT')}${row('20261205', '-7.00', 'A2', 'WHOLEFDS MKT 10382 SAN JOSE', 'WHOLEFDS MKT 10382 SAN JOSE CA 95112')}
+    ${row('20261306', '-5.00', 'A3', 'NO SUCH MONTH')}${row('20261207', '', 'A4', 'NO AMOUNT')}${row('20261208', '0.00', 'A5', 'CARD CHECK')}
+  </BANKTRANLIST></STMTRS></OFX>`);
+  assert.deepEqual(t.map((x) => x.amount), [-1234.56, -20, -45.2, -9, -7], 'a comma lost the roofer, and one id for all left only the last');
+  assert.equal(new Set(t.map((x) => x.id)).size, 5);
+  assert.equal(meta.skipped, 2, 'said, not dropped');
+  assert.equal(t[3].description, 'AT&T *PAYMENT');
+  assert.equal(t[4].description, 'WHOLEFDS MKT 10382 SAN JOSE CA 95112', 'the longer wording once, not both');
+});
+
+test('rows a bank numbers afresh in every file do not take the place of earlier ones', () => {
+  const file = (...rows) => parseOFX(`<OFX><STMTRS><ACCTID>777<BANKTRANLIST>${rows.join('')}</BANKTRANLIST></STMTRS></OFX>`, { accountId: 'a' }).transactions;
+  const jan = file(row('20260105', '-10.00', '1', 'SHOE SHOP'), row('20260109', '-40.00', '2', 'CAFE LUNA'));
+  const feb = apartFrom(jan, file(row('20260205', '-99.00', '1', 'ROOFER'), row('20260110', '-46.00', '2', 'CAFE LUNA')));
+  assert.notEqual(feb.find((t) => t.amount === -99).id, jan[0].id);
+  assert.equal(feb.find((t) => t.amount === -46).id, jan[1].id, 'a tip added a day later is still the same charge');
+});
+
+test('a Quicken file says whose it is, what kind of account, and the balance', () => {
+  const card = `<OFX><FI><ORG>B1<FID>10898</FI><CCSTMTRS><CURDEF>USD<CCACCTFROM><ACCTID>XXXXXXXXXXXX4821</CCACCTFROM><BANKTRANLIST>${row('20261203', '-12.00', 'C1', 'CAFE')}</BANKTRANLIST><LEDGERBAL><BALAMT>640.10<DTASOF>20261215</LEDGERBAL><AVAILBAL><BALAMT>9000<DTASOF>20261215</AVAILBAL></CCSTMTRS></OFX>`;
+  const [a] = ofxAccounts(card);
+  assert.deepEqual([a.institution, a.accountType, a.last4, ofxLabel(a)], ['Chase', 'credit', '4821', 'Chase card ··4821']);
+  const [whole] = ofxAccounts(card.replace('XXXXXXXXXXXX4821', '5555444433334821'));
+  assert.match(whole.key, /^credit-4821-.{2}$/, 'the last four and a short check, never the number');
+  assert.deepEqual(parseOFX(card).meta.balance, { amount: -640.1, asOf: '2026-12-15' }, 'owed, whichever sign the bank used, and not the credit left');
+  assert.equal(ofxAccounts('Date,Description,Amount'), null);
+  for (const [text, says] of [['<OFX><STMTRS><ACCTID>1</STMTRS></OFX>', /no transactions in this file/], ['<OFX><INVSTMTRS><ACCTID>1</INVSTMTRS></OFX>', /Download the CSV/]]) {
+    assert.match(parseOFX(text).errors[0], says);
+    assert.doesNotMatch(parseOFX(text).errors[0], /STMTTRN|OFX|QFX/);
+  }
 });
 
 // ------------------------------------------------------------ categorizing

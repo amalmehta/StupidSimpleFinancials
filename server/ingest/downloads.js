@@ -9,7 +9,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { detectAndParse } from './ofx.js';
+import { ofxAccounts } from './ofx.js';
 import { parseBankExport } from './banks.js';
 import { sniffInstitution } from './csv.js';
 
@@ -26,7 +26,8 @@ export const fileHash = (content) => crypto.createHash('sha256').update(content)
 /** Whose file it is, or null for a CSV that isn't a bank's. */
 export function bankFile(content, filename) {
   try {
-    if (/\.(ofx|qfx)$/i.test(filename) && detectAndParse(content, { accountId: 'x' })) return 'your bank';
+    const quicken = /\.(ofx|qfx)$/i.test(filename) && ofxAccounts(content);
+    if (quicken) return quicken[0].institution || 'your bank';
     const own = parseBankExport(content, { accountId: 'x', filename, accountName: 'x' });
     if (own && !own.errors?.length) return own.summary?.formatName?.split(' ')[0] || 'Fidelity';
     return sniffInstitution(content)?.institution || sniffInstitution(content)?.name || null;

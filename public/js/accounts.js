@@ -494,6 +494,11 @@ export async function importFiles(files) {
  * @param {(more: object) => Promise} again  the same file once more, with other options
  */
 export function showImported(name, res, again) {
+  // A file with several accounts in it: each has its own result, and its own Undo.
+  if (res.parts) {
+    res.parts.forEach((p, part) => showImported(name, p, (more) => again({ ...more, part })));
+    return;
+  }
   const note = importSlot('');
   const outside = !$('#data-dialog').open;
   const show = () => { if (!$('#data-dialog').open) $('#open-data').click(); note.scrollIntoView({ block: 'nearest' }); };
@@ -532,8 +537,10 @@ export function showImported(name, res, again) {
         m.categoriesKeptAsTags.length ? ` · ${m.categoriesKeptAsTags.length} of their categories kept as tags (${m.categoriesKeptAsTags.slice(0, 3).map((c) => esc(c.name)).join(', ')})` : ''}${
         m.accounts.length > 1 ? ` · split across ${m.accounts.length} accounts` : ''}`
     : '';
+  // An account in the file that had nothing happen in it, only a balance.
+  const quiet = !res.added && !res.duplicates && !res.nearDuplicateCount && res.account;
   note.innerHTML = `<div class="note${res.adds?.ok === false ? '' : ' ok'}"><strong>${esc(name)}</strong><br>
-    ${!res.added && res.duplicates
+    ${quiet ? `No transactions for ${res.account.created ? 'a new account, ' : ''}<strong>${esc(res.account.name)}</strong> in this file, only its balance.` : !res.added && res.duplicates
       ? `Nothing new: all ${res.duplicates} row${res.duplicates === 1 ? ' was' : 's were'} already here${res.account ? ` in <strong>${esc(res.account.name)}</strong>` : ''}.`
       : `${res.added} added${res.account ? ` to ${res.account.created ? 'a new account, ' : ''}<strong>${esc(res.account.name)}</strong>` : ''}${res.duplicates ? `, ${res.duplicates} already here` : ''}.`}
     ${res.elsewhere ? `<button class="linkish" data-other-account>From a different ${res.elsewhere.kind}?</button>` : ''}
@@ -542,11 +549,11 @@ export function showImported(name, res, again) {
     ${res.adds?.ok ? `<br><strong>It all adds up.</strong> ${res.adds.count === 1 ? 'The transaction matches' : `All ${res.adds.count.toLocaleString()} transactions match`} the bank's own balance, to the cent: ${money(res.adds.balance, { cents: true })} on ${esc(dt(res.adds.to))}.`
       : res.adds ? `<br><strong>Something is missing.</strong> ${res.adds.said.map(esc).join(' ')} Download those days again and drop the file here. What's already here isn't counted twice.`
       : res.account?.created && res.meta.delimiter && !res.meta.balance ? `<br>This file gives no balance, so the app can't check it by itself. <button class="linkish" data-check-new>Compare it with a statement</button>`
-      : res.meta.balance ? `Balance ${money(res.meta.balance.amount, { cents: true })} as of ${esc(dt(res.meta.balance.asOf))}, from the file.` : ''}
+      : res.meta.balance ? `<br>${res.meta.accountType === 'credit' ? `You owed ${money(Math.abs(res.meta.balance.amount), { cents: true })}` : `Balance ${money(res.meta.balance.amount, { cents: true })}`} on ${esc(dt(res.meta.balance.asOf))}, by the bank's own figure.` : ''}
     ${migrationNote}
     ${res.meta.signNote ? esc(res.meta.signNote) : ''}
     ${res.meta.headerless ? '<br>The file has no header row, so its columns were read by what they hold: the date, the amount, and the longest text as the description.' : ''}
-    ${res.meta.skipped ? `<br>${res.meta.skipped} row${res.meta.skipped === 1 ? '' : 's'} skipped (no usable date or amount).` : ''}
+    ${res.meta.skipped ? `<br>${res.meta.skipped} row${res.meta.skipped === 1 ? '' : 's'} left out: the date or amount couldn't be read.` : ''}
     ${res.meta.pending ? `<br>${res.meta.pending} pending charge${res.meta.pending === 1 ? '' : 's'} left for your next export, once settled.` : ''}
     ${dupeNote}
     ${res.added ? '<div style="margin-top:8px"><button class="btn tiny" data-undo-file>Undo this import</button></div>' : ''}
@@ -554,7 +561,7 @@ export function showImported(name, res, again) {
   wireImportActions(note, res, name, again);
   const to = res.account ? ` added to ${res.account.name}` : ` added from ${name}`;
   if (outside && (res.nearDuplicateCount || res.gap || res.capped || res.adds?.ok === false)) show();
-  else toast('info', res.added ? `${res.added.toLocaleString()} transaction${res.added === 1 ? '' : 's'}${to}` : 'Nothing new in it', res.adds?.ok ? "They add up to the bank's own balance, to the cent." : res.added ? `From ${name}.` : `Everything in ${name} was already here.`, outside ? show : null);
+  else toast('info', res.added ? `${res.added.toLocaleString()} transaction${res.added === 1 ? '' : 's'}${to}` : quiet ? `Balance updated for ${res.account.name}` : 'Nothing new in it', res.adds?.ok ? "They add up to the bank's own balance, to the cent." : res.added || quiet ? `From ${name}.` : `Everything in ${name} was already here.`, outside ? show : null);
 }
 
 export function renderSync() {

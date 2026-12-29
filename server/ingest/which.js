@@ -84,7 +84,7 @@ export function sameNumber(label, sniffed = {}, accounts = []) {
   const found = accounts.filter((a) => [a.name, a.originalName].some((n) => {
     const name = String(n || '').toLowerCase();
     return name.includes(`··${digits}`) && name.includes(bank);
-  }) && (!sniffed.accountType || !a.type || a.type === sniffed.accountType));
+  }) && (!sniffed.accountType || !a.type || a.type === 'imported' || a.type === sniffed.accountType));
   return found.length === 1 ? found[0] : null;
 }
 

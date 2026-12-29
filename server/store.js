@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { joinBalances } from './analysis/adds-up.js';
+import { plain } from './ingest/ofx.js';
 import { applyChecks, nameChecks } from './analysis/checks.js';
 import { joinAccounts } from './analysis/join.js';
 import { applyPeople } from './analysis/people.js';
@@ -57,7 +58,7 @@ export const DATA_DIR = dataDirFor(process.env.SSF_MODE === 'demo' ? 'demo' : 'l
 
 const ID_VERSION = 2;       // content-addressed transaction ids
 const SYNC_SCHEMA = 2;      // SimpleFIN ids scoped by connection
-const RULES_VERSION = 11;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income. 11: Chase's transfer to savings is savings
+const RULES_VERSION = 12;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income. 11: Chase's transfer to savings is savings. 12: "AT&amp;T" from a QFX file is AT&T
 const BACKUP_KEEP = 30;     // daily snapshots retained
 const ALERT_TTL_DAYS = 90;  // how long an untouched alert record is kept
 const UNDOABLE_IMPORTS = 5; // how many imports keep their row ids for undo
@@ -508,6 +509,16 @@ export class Store {
     let contributions = 0;
     let saved = 0;
     for (const t of this.state.transactions) {
+      // 12: a QFX file writes AT&T as "AT&amp;T", and that is how it was kept.
+      if (from < 12 && t.source === 'ofx' && plain(t.description || '') !== t.description) {
+        const ownName = t.merchant !== merchantName(t.description);
+        t.description = plain(t.description || '');
+        if (!ownName) {
+          renamed.set(t.merchant, merchantName(t.description));
+          t.merchant = merchantName(t.description);
+        }
+        if (!this.state.overrides?.[t.id]) t.category = categorize(t.description, t.amount).category;
+      }
       // Names: only ones the app derived itself, under any earlier rules; a
       // name that differs from all of them was chosen, and stays.
       if (t.merchant && t.description) {
@@ -810,7 +821,10 @@ export class Store {
     // nothing to reverse — and leaving it "undoable" meant Undo targeted an
     // empty no-op instead of the import the user meant.
     const undoable = !!entry.addedIds?.length;
-    this.state.imports.unshift({ at: new Date().toISOString(), ...entry, undoable });
+    // `at` is how one is undone. Two accounts from one file can go in within a millisecond.
+    let at = Date.now();
+    while (this.state.imports.some((i) => i.at === new Date(at).toISOString())) at++;
+    this.state.imports.unshift({ at: new Date(at).toISOString(), ...entry, undoable });
     // Only the most recent imports keep their row ids, which is all undo needs.
     this.state.imports = this.state.imports.slice(0, 25).map((imp, i) =>
       (i < UNDOABLE_IMPORTS ? imp : { ...imp, addedIds: undefined, undoable: false }));

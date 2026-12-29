@@ -325,3 +325,52 @@ test('a file dropped by hand, or turned down, is not offered; an old one never i
 test('a folder that cannot be read says so instead of failing', async () => {
   assert.deepEqual(await findDownloads([], { dir: path.join(TMP, 'nope') }), { ok: false, reason: 'missing', files: [] });
 });
+
+test('a Quicken card file joins the card a CSV made, and once moved elsewhere the next one follows', async () => {
+  const { store } = await import('../server/index.js');
+  const kept = structuredClone(store.state);
+  const csv = ['Status,Date,Description,Debit,Credit', 'Cleared,08/03/2026,SHOE SHOP,41.00,', 'Cleared,08/05/2026,CAFE LUNA,12.00,', 'Cleared,08/09/2026,BOOK SHOP,20.00,'].join('\n');
+  const card = (bal, ...rows) => `<OFX><FI><ORG>Citigroup<FID>24909</FI><CCSTMTRS><CURDEF>USD<CCACCTFROM><ACCTID>5555444433334821</CCACCTFROM><BANKTRANLIST>${rows.map(([d, a, n]) => `<STMTTRN><DTPOSTED>${d}<TRNAMT>${a}<FITID>${d}${a}<NAME>${n}</STMTTRN>`).join('')}</BANKTRANLIST><LEDGERBAL><BALAMT>${bal}<DTASOF>20260828</LEDGERBAL></CCSTMTRS></OFX>`;
+  const first = (await post('/api/import', { filename: 'Since Aug 1, 2026.CSV', content: csv })).body;
+  const old = [['20260803', '-41.00', 'SHOE SHOP'], ['20260805', '-12.00', 'CAFE LUNA'], ['20260809', '-20.00', 'BOOK SHOP']];
+  const more = (await post('/api/import', { filename: 'Since Aug 1.QFX', content: card('-90.00', ...old, ['20260820', '-17.00', 'GARDEN SHOP']) })).body;
+  assert.deepEqual([more.account.id, more.added, more.nearDuplicateCount], [first.account.id, 1, 3], 'one card, nothing twice');
+  assert.equal(more.dashboard.accounts.find((a) => a.id === first.account.id).balance, -90);
+
+  await post('/api/import/undo', { importId: more.importId });
+  const moved = (await post('/api/import', { filename: 'Since Aug 1.QFX', content: card('-90.00', ['20260820', '-17.00', 'GARDEN SHOP']), newAccount: 'Other card' })).body;
+  const next = (await post('/api/import', { filename: 'Since Sep 1.QFX', content: card('-99.00', ['20260825', '-9.00', 'CAFE LUNA']) })).body;
+  assert.deepEqual([moved.account.name, next.account.name], ['Other card', 'Other card']);
+  await store.mutate(() => { const { revision } = store.state; store.state = kept; store.state.revision = revision; store.touch(); });
+});
+
+test('a Quicken file with checking and savings fills two accounts, each undone on its own', async () => {
+  const kept = structuredClone(store.state);
+  const st = (id, type, bal, rows) => `<STMTRS><CURDEF>USD<BANKACCTFROM><BANKID>21<ACCTID>${id}<ACCTTYPE>${type}</BANKACCTFROM><BANKTRANLIST>${rows.map(([d, a, n]) => `<STMTTRN><DTPOSTED>${d}<TRNAMT>${a}<FITID>${d}${a}<NAME>${n}</STMTTRN>`).join('')}</BANKTRANLIST><LEDGERBAL><BALAMT>${bal}<DTASOF>20260828</LEDGERBAL></STMTRS>`;
+  const file = (...s) => `<OFX><FI><ORG>B1<FID>10898</FI>${s.join('')}</OFX>`;
+  const checking = st('991234', 'CHECKING', '900.10', [['20260811', '-41.00', 'SHOE SHOP'], ['20260812', '-1,850.00', 'CHECK 104']]);
+  const savings = st('995678', 'SAVINGS', '5000.00', [['20260813', '3.11', 'INTEREST PAYMENT']]);
+
+  const { body } = await post('/api/import', { filename: 'download.qfx', content: file(checking, savings) });
+  assert.deepEqual(body.parts.map((p) => [p.account.name, p.added, p.meta.balance.amount]), [['Chase ··1234', 2, 900.1], ['Chase savings ··5678', 1, 5000]], 'all three went into one account called Imported');
+  const find = (d, name) => d.accounts.find((a) => a.name === name);
+  assert.deepEqual([find(body.dashboard, 'Chase ··1234').balance, find(body.dashboard, 'Chase savings ··5678').balance], [900.1, 5000]);
+  assert.equal(new Set(body.parts.map((p) => p.importId)).size, 2);
+
+  // Renamed, and the next file called something else: the bank's number finds it.
+  await store.mutate(() => { store.accounts.find((a) => a.name === 'Chase ··1234').name = 'Joint'; store.touch(); });
+  const next = await post('/api/import', { filename: 'stmt (3).qfx', content: file(st('991234', 'CHECKING', '880.10', [['20260812', '-1,850.00', 'CHECK 104'], ['20260820', '-20.00', 'BOOK SHOP']])) });
+  assert.deepEqual([next.body.account.name, next.body.added, next.body.duplicates, find(next.body.dashboard, 'Joint').balance], ['Joint', 1, 1, 880.1]);
+  assert.equal(JSON.stringify(store.state).includes('991234'), false, 'the account number is not kept');
+
+  // Savings with nothing in it that month still brings its balance.
+  const quiet = await post('/api/import', { filename: 'download.qfx', content: file(st('991234', 'CHECKING', '870.10', [['20260821', '-10.00', 'CAFE']]), st('995678', 'SAVINGS', '5100.00', [])) });
+  assert.deepEqual(quiet.body.parts.map((p) => [p.account.name, p.added]), [['Joint', 1], ['Chase savings ··5678', 0]]);
+  assert.equal(find(quiet.body.dashboard, 'Chase savings ··5678').balance, 5100);
+
+  const back = await post('/api/import/undo', { importId: body.parts[1].importId });
+  assert.equal(back.body.removed, 1);
+  assert.equal(find(back.body.dashboard, 'Chase savings ··5678'), undefined);
+  assert.ok(find(back.body.dashboard, 'Joint'), 'the other one stays');
+  await store.mutate(() => { const { revision } = store.state; store.state = kept; store.state.revision = revision; store.touch(); });
+});

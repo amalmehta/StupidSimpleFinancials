@@ -26,6 +26,12 @@ two ways:
    nothing from how many are positive. It tells you which convention it
    inferred, so you can correct it.
 
+   Offered a choice, a **QFX or OFX** file (often listed as Quicken or
+   Quicken Web Connect) says more than a CSV: which account it is, whether
+   that is a card, and the bank's own balance. One file can hold several
+   accounts, and each gets its own, with its own Undo. See
+   [Quicken files](#quicken-files).
+
 2. **Automatic sync via SimpleFIN** (optional, ~$15/year). You sign in to your
    banks inside SimpleFIN's own Bridge; it hands you a one-time Setup Token,
    and only a read-only access key ever reaches this machine. Paste the token
@@ -321,6 +327,28 @@ accounts are never silently dropped.
 A Plaid connection was here until December 2026. It needed your own developer
 keys, tokens made outside the app and Plaid's approval for each bank, which is
 not something a person who wants to see their spending should have to do.
+
+## Quicken files
+
+Banks offer `.qfx` and `.ofx` downloads for Quicken, and the app reads them:
+
+- **Each account in the file goes to its own.** A download with checking and
+  savings fills "Chase ··1234" and "Chase savings ··9876". The bank's number
+  for the account decides, so renaming the account here, or the file, changes
+  nothing. Only the last four digits are kept, with a two-letter check on the
+  rest.
+- **The balance comes with it**, dated by the bank. For a card that is what
+  you owed.
+- **A CSV of the same account fits.** Rows both have are counted once.
+- **Every row is read or accounted for.** One whose date or amount can't be
+  read is counted out loud ("1 row left out"), never dropped quietly.
+
+An investment download made for Quicken can't be read. Use the CSV: see
+[Fidelity and Citi](#fidelity-and-citi).
+
+Until December 2026 a file with several accounts put all of them into one,
+called "Imported". If you have one of those, remove it under **Accounts &
+data** and add the file again.
 
 ## Files from your Downloads folder
 

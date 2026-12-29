@@ -29,8 +29,9 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   annual plans (marked *seen only twice so far*). A brand-new subscription won't be
   spotted until it has billed a few times.
 - **Balances are only as good as the source.** An imported statement with a
-  running Balance column (Chase's does) sets the account's balance. Citi's
-  card export and Fidelity's activity download carry none, so those accounts
+  running Balance column (Chase's does) sets the account's balance, and so
+  does a [Quicken file](CONNECTING-ACCOUNTS.md#quicken-files). Citi's
+  card CSV and Fidelity's activity download carry none, so those accounts
   read "balance not known" and net worth names them as left out ("net worth,
   without Citi Custom Cash and Fidelity ····5678") rather than counting them
   as zero. Fidelity's Positions download fills its value in; a card's is
@@ -83,8 +84,8 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   point to, or your usual payment when they don't point to one. The app can't
   see your statement, so go by the bank for the exact amount and due date.
 - **Only a file with balances can be checked by itself.** Chase checking gives
-  one after every row. Citi's and most cards' downloads don't, so for those the
-  statement is the check. It says by how much and between which days, not
+  one after every row. Citi's and most cards' downloads don't, and a Quicken
+  file gives only the latest one, so for those the statement is the check. It says by how much and between which days, not
   what: several missing rows show as one net amount.
 - **A statement check compares totals.** It can name the one charge that
   explains a difference; two or three that add up to it, it can't.

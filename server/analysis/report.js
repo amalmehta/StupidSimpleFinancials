@@ -2,9 +2,7 @@
 // "can I actually afford this?" answerable with one number.
 
 import { isEssential, isIncome, isTransfer } from './categorize.js';
-import {
-  daysInMonth, diffDays, lastMonths, median, monthKey, monthLabel, monthLabelShort, round2, sum, today,
-} from '../util.js';
+import { aDay, daysInMonth, diffDays, lastMonths, median, monthKey, monthLabel, monthLabelShort, round2, sum, today } from '../util.js';
 import { addMoney, sumMoney } from '../money.js';
 import { normalizeAccount } from './networth.js';
 import { activeRecurring, detectRecurring } from './recurring.js';
@@ -213,6 +211,10 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
   const totalDays = daysInMonth(current);
   const elapsedDays = Math.max(1, Number(asOf.slice(8, 10)));
   const daysRemaining = Math.max(0, totalDays - elapsedDays);
+  // Today is still to be spent in. Shared over the days after it, $838 on the
+  // 28th read "$279 a day", which kept to for four days comes to $1,116, and on
+  // the 30th all of it was safe that day and again the next.
+  const daysLeft = daysRemaining + 1;
 
   // A first download often starts late in a month: a card's last 30 days begin
   // on November 27th. Those four days are not a usual November, but they were
@@ -292,7 +294,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
   const expectedByNow = pacedBaseline.monthsUsed >= 2 && pacedBaseline.discretionary > 0
     ? pacedBaseline.discretionary
     : round2(perDay * elapsedDays);
-  const safeToSpendPerDay = daysRemaining > 0 ? round2(Math.max(0, remaining) / daysRemaining) : round2(Math.max(0, remaining));
+  const safeToSpendPerDay = aDay(remaining, daysLeft);
   const runwayDays = perDay > 0 ? Math.floor(Math.max(0, remaining) / perDay) : Infinity;
 
   const pace = expectedByNow > 0 ? round2(discretionaryMTD / expectedByNow) : 0;
@@ -374,6 +376,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
     elapsedDays,
     totalDays,
     daysRemaining,
+    daysLeft,
     since,
     monthly,
     thisMonth,
@@ -401,6 +404,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
       expectedByNow,
       pace,
       perDay: round2(perDay),
+      spentPerDay: round2(discretionaryMTD / elapsedDays),
       safeToSpendPerDay,
       runwayDays: Number.isFinite(runwayDays) ? runwayDays : null,
       projectedDiscretionary,

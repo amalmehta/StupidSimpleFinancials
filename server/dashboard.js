@@ -280,7 +280,7 @@ export function digest(dashboard) {
   const unsure = aff.allowance <= 0 || aff.provisional || dashboard.dataBehind || dashboard.openAlerts.some((a) => a.type === 'card_missing');
   const budget = unsure ? null : aff.remaining < 0
     ? `${fmt(-aff.remaining)} over what you had for extras`
-    : `${fmt(aff.remaining)} left (${fmt(aff.safeToSpendPerDay)}/day)`;
+    : `${fmt(aff.remaining)} left${dashboard.report.daysLeft === 1 ? '' : ` (${fmt(aff.safeToSpendPerDay)}/day)`}`;
   const flags = open ? `${open} thing${open === 1 ? '' : 's'} to look at` : 'nothing to look at';
   return `${dashboard.report.monthLabel}: ${fmt(dashboard.report.totals.spendMTD)} spent${budget ? ` · ${budget}` : ''} · ${flags}${cleanup ? `, ${cleanup} more under Ways to save` : ''}`;
 }

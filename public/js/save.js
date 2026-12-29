@@ -12,8 +12,6 @@ import { OLDER, TOO_SOON, tooSoon } from './overview.js';
 export const CONF_LABEL = { low: 'your call' };
 const CONF_SAID = { low: 'Only you can tell whether this is worth keeping' };
 
-/** "$1,498 by cancelling and $1,644 by cutting back". */
-const list = (parts) => (parts.length < 3 ? parts.join(' and ') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
 
 /**
  * The biggest ways to save, for the Overview's card: a year's saving each,
@@ -30,7 +28,8 @@ export function waysToSave(d = data) {
 /** What could be kept in a year, over cancelling and habits together. */
 export const couldKeep = (d = data) => d.leakage?.totals?.annual ?? d.bloat?.totals?.identifiedAnnual ?? 0;
 
-const habitIcon = (l) => (l.key === 'coffee' ? 'Coffee' : l.category || 'Dining');
+const HABIT_ICONS = { coffee: 'Coffee', short_rides: 'Transport', app_purchases: 'Entertainment', small_orders: 'Shopping', convenience: 'Groceries' };
+const habitIcon = (l) => HABIT_ICONS[l.key] || l.category || 'Dining';
 const iconOf = (item) => (item.kind === 'fee_waste' ? 'Fees' : item.category || 'Subscriptions');
 
 export function renderSave() {
@@ -39,10 +38,9 @@ export function renderSave() {
   // What is left of the rounded total, so the two said beside it add up to it.
   const cut = (t.habits || 0) + (t.delivery || 0) + (t.watchlist || 0) > 0 ? Math.round(annual) - Math.round(t.subscriptions || 0) : 0;
   $('#save-note').textContent = annual > 0
-    ? `You could keep about ${money(annual)} a year: ${list([
-        t.subscriptions > 0 && `${money(t.subscriptions)} by cancelling`,
-        cut > 0 && `${money(cut)} by cutting back`,
-      ].filter(Boolean))}.`
+    ? `You could keep about ${money(annual)} a year${t.subscriptions > 0 && cut > 0
+      ? `: ${money(t.subscriptions)} by cancelling and ${money(cut)} by cutting back`
+      : cut > 0 ? ' by cutting back' : ' by cancelling'}.`
     : `${tooSoon() ? '' : 'Nothing stands out right now. '}Anything worth cancelling or cutting back shows here.`;
   renderCleanup();
   renderLeaks();

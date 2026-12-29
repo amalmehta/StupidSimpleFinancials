@@ -22,7 +22,7 @@
 import { isEssential, say } from './categorize.js';
 import { isRefund, isSpend, spendDate } from './report.js';
 import { nextOnCadence } from './recurring.js';
-import { aboutMoney, addDays, dateText, diffDays, fmtMoney, hashId, round2, timesUsual, today } from '../util.js';
+import { aDay, aboutMoney, addDays, dateText, diffDays, fmtMoney, hashId, round2, timesUsual, today } from '../util.js';
 
 const money = fmtMoney; // a charge you could look up
 const about = aboutMoney; // everything else
@@ -212,18 +212,18 @@ const TACTICS = {
 export function coachFor(alert, ctx) {
   const { report, transactions = [], recurring = [], asOf = today() } = ctx;
   const aff = report.affordability;
-  const daysLeft = Math.max(1, report.daysRemaining);
+  const { daysLeft } = report; // counting today
 
   switch (alert.type) {
     case 'over_budget': {
       const steps = [
-        `Holding off on extras for the ${daysLeft === 1 ? 'last day' : `${daysLeft} days left`} keeps it from growing.`,
+        `Holding off on extras ${daysLeft === 1 ? 'today, the last day,' : `for the ${daysLeft} days left`} keeps it from growing.`,
       ];
       const cuts = biggestDiscretionary(transactions, report, asOf);
       if (cuts.length) {
         steps.push(`Most of it went on ${cuts.map((c) => `${c.category} (${about(c.total)})`).join(', ')}.`);
       }
-      const due = upcomingCommitments(recurring, asOf, daysLeft);
+      const due = upcomingCommitments(recurring, asOf, report.daysRemaining);
       if (due.total > 0) {
         steps.push(`Still to come this month: ${about(due.total)} of regular charges${due.items.length ? ` (${due.items.slice(0, 3).map((i) => `${say(i.merchant)} ${money(i.amount)}${i.count > 1 ? ` over ${i.count} charges` : ''}`).join(', ')})` : ''}.`);
       }
@@ -232,9 +232,8 @@ export function coachFor(alert, ctx) {
     }
 
     case 'overspend_pace': {
-      const target = round2(Math.max(0, aff.remaining) / daysLeft);
       const steps = [
-        `You have ${about(Math.max(0, aff.remaining))} for ${daysLeft} day${daysLeft === 1 ? '' : 's'}: ${about(target)} a day. You've been spending ${about(aff.perDay)}.`,
+        `You have ${about(Math.max(0, aff.remaining))} for ${daysLeft === 1 ? 'today, the last day of the month' : `${daysLeft} days, counting today: ${about(aff.safeToSpendPerDay)} a day`}. You've been spending about ${about(aff.spentPerDay)} a day.`,
       ];
       const cuts = biggestDiscretionary(transactions, report, asOf);
       if (cuts.length) {
@@ -247,7 +246,8 @@ export function coachFor(alert, ctx) {
 
     case 'low_runway': {
       return [
-        `To make it last, keep to about ${about(aff.safeToSpendPerDay)} a day.`,
+        aff.safeToSpendPerDay > 0 ? `To make it last, keep to ${about(aff.safeToSpendPerDay)} a day, today included.`
+          : 'Holding off on extras until the month ends is what makes it last.',
         `If rent or another bill falls in those days, take it off first.`,
       ];
     }
@@ -275,8 +275,9 @@ export function coachFor(alert, ctx) {
       const ev = alert.evidence || {};
       if (ev.baseline) {
         const left = round2(ev.baseline - (ev.now || 0));
+        const each = aDay(left, daysLeft);
         steps.push(left > 0
-          ? `To finish the month at your usual ${about(ev.baseline)}, keep ${cat.toLowerCase()} to about ${about(left / daysLeft)} a day from here.`
+          ? `To finish the month at your usual ${about(ev.baseline)}, keep ${cat.toLowerCase()} to ${each > 0 && daysLeft > 1 ? `about ${about(each)} a day` : about(left)} from here.`
           // Saying "$0.00 a day" here would read as a broken number rather
           // than as the fact that the month's normal spend is already gone.
           : `You've already spent ${about(Math.abs(left))} more than a usual month's ${cat.toLowerCase()}. Anything else this month adds to that.`);
@@ -291,7 +292,7 @@ export function coachFor(alert, ctx) {
         `If not, act soon: most shops take returns for 14 to 30 days, and most cards let you dispute a charge for 60 days after the statement.`,
       ];
       if (aff.allowance > 0 && aff.remaining >= 0) {
-        steps.push(`That leaves ${about(aff.remaining)} for the month: ${about(aff.remaining / daysLeft)} a day for ${daysLeft} day${daysLeft === 1 ? '' : 's'}.`);
+        steps.push(`That leaves ${about(aff.remaining)} for extras ${daysLeft === 1 ? 'today, the last day of the month' : `this month: ${about(aff.safeToSpendPerDay)} a day for ${daysLeft} days, counting today`}.`);
       }
       return steps;
     }
@@ -430,12 +431,12 @@ function biggestDiscretionary(txns, report, asOf) {
 }
 
 /**
- * Recurring charges still due before `daysLeft` runs out, one line per
+ * Recurring charges still due in the days after today, one line per
  * merchant. A weekly charge can land twice in what is left of a month, and
  * counting only its next date understated what is already spoken for.
  */
-function upcomingCommitments(recurring, asOf, daysLeft) {
-  const until = addDays(asOf, daysLeft);
+function upcomingCommitments(recurring, asOf, daysAfter) {
+  const until = addDays(asOf, daysAfter);
   const items = [];
   for (const r of recurring || []) {
     if (!r.nextExpected || r.flags?.some((f) => f.type === 'lapsed')) continue;

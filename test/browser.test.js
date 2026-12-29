@@ -338,18 +338,19 @@ test('a wide window has the sections down the side, a narrower one across the to
 
 test('the Overview says good morning, and how the month is going in one line', { skip }, async () => {
   const said = await run(`const { greeting, monthInWords } = await import('/js/overview.js');
-    const month = (affordability, more = {}) => monthInWords({ mode: 'live', dataBehind: null, ...more, report: { monthLabel: 'December 2026', daysRemaining: 8, totals: { spendMTD: 1200 }, affordability: { income: 2000, fixedExpenses: 900, savingsTarget: 100, allowance: 1000, discretionaryMTD: 700, remaining: 300, provisional: false, ...affordability } } });
+    const month = (affordability, more = {}, days = {}) => monthInWords({ mode: 'live', dataBehind: null, ...more, report: { monthLabel: 'December 2026', daysLeft: 8, ...days, totals: { spendMTD: 1200 }, affordability: { income: 2000, fixedExpenses: 900, savingsTarget: 100, allowance: 1000, discretionaryMTD: 700, remaining: 300, provisional: false, ...affordability } } });
     return {
       hours: [2, 8, 13, 20].map(greeting),
-      left: month({}), over: month({ remaining: -474.4, discretionaryMTD: 1474.4 }), unset: month({ allowance: 0 }), noCard: month({}, { alerts: [{ type: 'card_missing' }] }), early: month({ provisional: true }),
+      left: month({}), over: month({ remaining: -474.4, discretionaryMTD: 1474.4 }), unset: month({ allowance: 0 }), noCard: month({}, { alerts: [{ type: 'card_missing' }] }), early: month({ provisional: true }), last: month({}, {}, { daysLeft: 1 }),
       behind: month({}, { dataBehind: { through: '2026-11-30', days: 23 } }),
     };`);
   assert.deepEqual(said.hours, ['Up late', 'Good morning', 'Good afternoon', 'Good evening']);
-  assert.equal(said.left, 'You have $300 left for extras in December, with 8 days to go.');
-  assert.equal(said.over, "You're $474 over what you had for extras in December, with 8 days to go.");
-  assert.equal(said.unset, "You've spent $1,200 so far in December, with 8 days to go.");
+  assert.equal(said.left, 'You have $300 left for extras in December, with 8 days to go, counting today.');
+  assert.equal(said.over, "You're $474 over what you had for extras in December, with 8 days to go, counting today.");
+  assert.equal(said.last, 'You have $300 left for extras in December. Today is the last day.');
+  assert.equal(said.unset, "You've spent $1,200 so far in December, with 8 days to go, counting today.");
   assert.equal(said.early, said.unset, 'an allowance guessed from one month is not said as fact');
-  assert.equal(said.noCard, "You've spent at least $1,200 so far in December, with 8 days to go.", "nor one that leaves out a card's spending");
+  assert.equal(said.noCard, "You've spent at least $1,200 so far in December, with 8 days to go, counting today.", "nor one that leaves out a card's spending");
   // $3,204.60 out of $1,170 is $2,035 over, whichever way it is said.
   assert.deepEqual(await run(`const { extras } = await import('/js/overview.js'); return extras({ income: 3170.4, fixedExpenses: 1500, savingsTarget: 500, allowance: 1170, discretionaryMTD: 3204.6 });`), { had: 1170, used: 3205, left: -2035 }, 'what is shown adds up as shown');
   assert.match(said.behind, /^Nothing has been added since Nov 30(, 2026)?, so December can't be judged yet\.$/);

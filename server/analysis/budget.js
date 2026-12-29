@@ -13,7 +13,7 @@
 import { isEssential, isTransfer } from './categorize.js';
 import { isMovedToSavings } from './report.js';
 import { addMoney, subMoney, sumMoney } from '../money.js';
-import { daysInMonth, lastMonths, monthKey, round2, today } from '../util.js';
+import { aDay, daysInMonth, lastMonths, monthKey, round2, today } from '../util.js';
 
 /**
  * @typedef {object} CategoryBudget
@@ -127,7 +127,7 @@ export function buildBudget(report, budgets, asOf = today()) {
       : (willOverrun && e.pace >= 1.25) ? 'ahead'
       : willOverrun ? 'tight'
       : 'ok';
-    e.safePerDay = total > elapsed ? round2(Math.max(0, e.remaining) / (total - elapsed)) : 0;
+    e.safePerDay = aDay(e.remaining, total - elapsed + 1);
   }
 
   const budgeted = sumMoney(envelopes, (e) => e.budgeted);
@@ -155,7 +155,7 @@ export function buildBudget(report, budgets, asOf = today()) {
       spent,
       remaining: subMoney(available, spent),
       overspentCategories: envelopes.filter((e) => e.remaining < 0).length,
-      daysLeft: total - elapsed,
+      daysLeft: total - elapsed + 1, // counting today
     },
   };
 }

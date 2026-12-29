@@ -159,6 +159,12 @@ export function monthLabelShort(key) {
 export const round2 = (n) => Math.round(n * 100) / 100;
 
 /**
+ * What a sum allows a day, over the days left counting today. In whole dollars
+ * and rounded down: spend it every day and you never pass the sum.
+ */
+export const aDay = (sum, days) => Math.floor(Math.max(0, sum) / Math.max(1, days));
+
+/**
  * The one money formatter. It honours the configured currency instead of
  * hardcoding dollars, which the settings screen has always implied it did.
  */

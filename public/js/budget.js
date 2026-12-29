@@ -66,7 +66,8 @@ export function renderBudget() {
   }
 
   const t = b.totals;
-  note.textContent = `${t.daysLeft} day${t.daysLeft === 1 ? '' : 's'} left in ${monthName(data.report.currentMonth).split(' ')[0]}${data.dataBehind && data.mode !== 'demo' ? ` · nothing imported after ${data.dataBehind.through}` : ''}`;
+  const month = monthName(data.report.currentMonth).split(' ')[0];
+  note.textContent = `${t.daysLeft > 1 ? `${t.daysLeft} days left in ${month}, counting today` : `The last day of ${month}`}${data.dataBehind && data.mode !== 'demo' ? ` · nothing imported after ${data.dataBehind.through}` : ''}`;
 
   // One answer and one line, where four tiles stood: "$3,200 available
   // this month" sat beside "$3,453 spent", which read as money still there.
@@ -156,7 +157,7 @@ export function envelopeLeft(e, over) {
   }
   if (over) return `${money(-e.remaining)} over`;
   if (e.remaining < 0.5) return e.available > 0 ? 'all used' : 'nothing set aside';
-  return `${money(e.remaining)} left${e.safePerDay >= 1 ? ` · ${money(e.safePerDay)}/day` : ''}${e.rollover ? `, the rest carries into ${nextMonthName()}` : ''}`;
+  return `${money(e.remaining)} left${e.safePerDay >= 1 && data.budget.totals.daysLeft > 1 ? ` · ${money(e.safePerDay)}/day` : ''}${e.rollover ? `, the rest carries into ${nextMonthName()}` : ''}`;
 }
 
 /** What last month left behind, said as what happened: "-$362 carried in" was a ledger's way to put it. */

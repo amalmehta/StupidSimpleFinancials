@@ -67,7 +67,7 @@ once (rules version 7), and names you've given the merchant follow.
 | --- | --- |
 | `over_budget` | discretionary spending has passed the allowance |
 | `overspend_pace` | you're ≥15% ahead of what these days normally cost, *and* through the allowance faster than through the month (or heading for over 80% of it). Ahead of your usual with most of the allowance unspent is not a budget problem; a category spike says what is unusual |
-| `low_runway` | the budget runs out before the month does |
+| `low_runway` | the budget runs out before the month does. It gives what has really gone out a day, not the budget's daily share |
 | `large_purchase` | a single purchase above your threshold, escalating if it eats >35% of the month's allowance |
 | `category_spike` | a category is well above its own norm for this point in the month, not counting a purchase already flagged on its own |
 | `price_increase` / `trial_converted` | a recurring charge went up |
@@ -253,7 +253,11 @@ twelve-month chart labels every third month there.
 
 **Overview** — one figure for the month, what to act on, where it went and
 what's coming up. The figure is what's safe to spend a day, or what you've
-spent on extras once you're over, beside what you had for them; the whole sum
+spent on extras once you're over, beside what you had for them. Today is one
+of the days it is shared over, and it is rounded down: spend it every day until
+the month ends and you never pass what's left (shared over the days *after*
+today, $838 on December 28 read "$279 a day", $1,116 by the 31st). On the last
+day it is simply what's left. The whole sum
 opens under it, a step to a line: what comes in, what essentials and savings
 take, what that leaves, and what is spent. Figures said together add up as
 they are shown ($3,205 out of $1,171 is $2,034 over), and an account's balance

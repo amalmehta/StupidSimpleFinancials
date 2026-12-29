@@ -22,12 +22,12 @@ export function monthInWords(d) {
   const r = d.report;
   const a = r.affordability;
   const month = String(r.monthLabel).split(' ')[0];
-  const days = r.daysRemaining > 0 ? `${r.daysRemaining} day${r.daysRemaining === 1 ? '' : 's'} to go` : 'the last day';
+  const days = r.daysLeft > 1 ? `, with ${r.daysLeft} days to go, counting today` : '. Today is the last day';
   if (d.dataBehind && d.mode !== 'demo') return `Nothing has been added since ${dt(d.dataBehind.through)}, so ${month} can't be judged yet.`;
-  if (a.allowance <= 0 || a.provisional || cardGap(d)) return `You've spent ${cardGap(d) ? 'at least ' : ''}${money(r.totals.spendMTD)} so far in ${month}, with ${days}.`;
+  if (a.allowance <= 0 || a.provisional || cardGap(d)) return `You've spent ${cardGap(d) ? 'at least ' : ''}${money(r.totals.spendMTD)} so far in ${month}${days}.`;
   const { left } = extras(a);
-  if (a.remaining < 0) return `You're ${money(-left)} over what you had for extras in ${month}, with ${days}.`;
-  return `You have ${money(left)} left for extras in ${month}, with ${days}.`;
+  if (a.remaining < 0) return `You're ${money(-left)} over what you had for extras in ${month}${days}.`;
+  return `You have ${money(left)} left for extras in ${month}${days}.`;
 }
 
 /** What there is for extras this month, what has gone on them, and what is left: three figures that add up as shown. */
@@ -79,6 +79,9 @@ export function renderHero() {
   const over = isOver(data);
   const gap = !behind && !over && cardGap(data);
   const daily = !behind && !unsure && !over && !gap;
+  // On the last day, all that's left is today's: the same figure as the line above.
+  const x = extras(a);
+  const safe = money(r.daysLeft > 1 ? a.safeToSpendPerDay : Math.max(0, x.left));
 
   const budget = (words) => `<a href="#" id="hero-budget-link">${words}</a>`;
   const note = behind
@@ -87,7 +90,7 @@ export function renderHero() {
       ? `You've spent more than this: a card you pay isn't here. <button class="linkish" data-open-accounts>Add the card</button>${cardsMissing(data).length === 1 ? ` or <button class="linkish" data-count-card="${esc(cardsMissing(data)[0].evidence.card)}">count its bill instead</button>` : ''} to see what's safe to spend.`
     : unsure
       ? a.allowance > 0
-        ? `About ${money(a.safeToSpendPerDay)} a day looks safe, going by this month alone. ${budget('Set your budget')} for a surer figure.`
+        ? `About ${safe} ${r.daysLeft > 1 ? 'a day' : 'more'} looks safe, going by this month alone. ${budget('Set your budget')} for a surer figure.`
         : `${budget('Set your income and living expenses')} to see what's safe to spend each day.`
     // Payments to people count as nothing until you say, which makes this too high.
     : daily && data.people?.thisMonth > 0
@@ -99,13 +102,12 @@ export function renderHero() {
     : Math.abs(change) < Math.max(20, r.totals.spendLastMonth * 0.02) ? ', about the same as last month'
     : `, ${money(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than last month`;
   // The whole sum, a step to a line, so anyone can check it.
-  const x = extras(a);
   const known = a.allowance > 0 && !behind && !gap;
   const essentials = rest(r.totals.spendMTD, a.discretionaryMTD);
   const workings = [
     known && `About ${money(a.income)} comes in each month. ${money(a.fixedExpenses)} goes on essentials, ${data.cardsCounted ? 'like housing, groceries and the card bills you pay' : 'like housing, groceries, bills and getting around'}${a.savingsTarget ? `, and ${money(a.savingsTarget)} is put aside for savings${a.savingsTargetInferred ? ', as you usually do' : ''}` : ''}. That leaves ${money(x.had)} for everything else: your extras.`,
     known && (x.left < 0 ? `You've spent ${money(x.used)} on extras so far, ${money(-x.left)} more than that.`
-      : `You've spent ${money(x.used)} on extras so far, so ${money(x.left)} is left${r.daysRemaining > 0 ? `: ${money(a.safeToSpendPerDay)} a day for ${r.daysRemaining === 1 ? 'one more day' : `${r.daysRemaining} more days`}` : ''}.`),
+      : `You've spent ${money(x.used)} on extras so far, so ${money(x.left)} is left${r.daysLeft > 1 ? `: ${money(a.safeToSpendPerDay)} a day for ${r.daysLeft} days, counting today` : ' for today, the last day'}.`),
     `${money(r.totals.spendMTD)} has been spent in all: ${money(essentials)} on essentials and ${money(x.used)} on extras.`,
     !behind && !gap && `${month} should come to about ${money(a.projectedSpend)}${against}.`,
   ].filter(Boolean);
@@ -138,7 +140,7 @@ export function renderHero() {
   $('#hero').innerHTML = `
     <div class="stat">
       <div class="label">${daily ? 'Safe to spend' : over ? `Spent on extras in ${esc(month)}` : `Spent in ${esc(month)}`}</div>
-      <div class="value">${daily ? `${money(a.safeToSpendPerDay)}<span class="per"> a day</span>` : money(over ? x.used : r.totals.spendMTD)}</div>
+      <div class="value">${daily ? `${safe}<span class="per"> ${r.daysLeft > 1 ? 'a day' : 'today'}</span>` : money(over ? x.used : r.totals.spendMTD)}</div>
       ${note ? `<div class="sub${behind ? ' stale-figure' : ''}">${note}</div>` : ''}
       ${missing ? `<div class="sub stale-figure">${missing}</div>` : ''}
       ${gone ? `<div class="sub stale-figure">${gone}</div>` : ''}

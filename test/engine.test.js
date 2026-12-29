@@ -7,6 +7,7 @@ import { parseOFX } from '../server/ingest/ofx.js';
 import { categorize, serviceGroup, isEssential, readableName, withName, merchantNames, setMerchantNames, say } from '../server/analysis/categorize.js';
 import { detectRecurring, findOverlaps, subscriptionsOnly, committedBills, regularSpending } from '../server/analysis/recurring.js';
 import { buildReport, buildMonthly, accountSummary } from '../server/analysis/report.js';
+import { buildBudget } from '../server/analysis/budget.js';
 import { buildAlerts, detectIncomeRecurring } from '../server/analysis/alerts.js';
 import { dueNotifications, digest } from '../server/dashboard.js';
 import { addDays, normalizeMerchant } from '../server/util.js';
@@ -791,6 +792,29 @@ test('flags speak of a merchant by its readable name, and keep the merchant in t
   }
 });
 
+test('spending what is safe a day, today and every day after, never passes what is left', () => {
+  const rows = [];
+  for (const m of ['09', '10', '11', '12']) {
+    rows.push(txn(`2026-${m}-01`, 'ACME CORP PAYROLL', 4000), txn(`2026-${m}-02`, 'RENT PAYMENT', -1500));
+    if (m !== '12') rows.push(txn(`2026-${m}-10`, 'NORDSTROM #0412', -700));
+  }
+  rows.push(txn('2026-12-05', 'NORDSTROM #0412', -1661.55));
+  const on = (day) => buildReport(rows, {}, `2026-12-${day}`);
+  assert.equal(on('01').daysLeft, 31, 'the first of the month has the whole month');
+  for (const day of ['06', '20', '28', '30', '31']) {
+    const r = on(day);
+    const { safeToSpendPerDay: each, remaining } = r.affordability;
+    assert.equal(r.daysLeft, 32 - Number(day), 'today is one of the days left');
+    assert.ok(each > 0 && each * r.daysLeft <= remaining, `Dec ${day}: $${each} for ${r.daysLeft} days is within $${remaining}`);
+    assert.ok(remaining - each * r.daysLeft < r.daysLeft, 'and leaves only the odd dollars');
+  }
+  // The same in a budget, which said nothing at all on the last day.
+  const e = (day) => buildBudget(on(day), [{ category: 'Shopping', amount: 2000, rollover: false, from: '2026-10' }], `2026-12-${day}`);
+  assert.equal(e('28').envelopes[0].safePerDay, 84, '$338.45 over four days');
+  assert.equal(e('28').totals.daysLeft, 4);
+  assert.equal(e('31').envelopes[0].safePerDay, 338);
+});
+
 test('the notification digest counts flags the way the page does and says how far over the month is', () => {
   const dashboard = {
     report: { monthLabel: 'December 2026', totals: { spendMTD: 5606 }, affordability: { remaining: -680.13, safeToSpendPerDay: 0 } },
@@ -801,6 +825,9 @@ test('the notification digest counts flags the way the page does and says how fa
   dashboard.report.affordability = { remaining: 400, safeToSpendPerDay: 36.4 };
   dashboard.openAlerts = [];
   assert.equal(digest(dashboard), 'December 2026: $5,606 spent · $400 left ($36/day) · nothing to look at');
+
+  dashboard.report.daysLeft = 1;
+  assert.equal(digest(dashboard), 'December 2026: $5,606 spent · $400 left · nothing to look at');
 });
 
 test('pay on the 1st and 15th is twice a month, not every two weeks', () => {

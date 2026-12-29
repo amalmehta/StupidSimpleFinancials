@@ -4,7 +4,7 @@
 import { detectRecurring, findOverlaps, activeRecurring, subscriptionsOnly, committedBills } from './recurring.js';
 import { isEssential, say } from './categorize.js';
 import { isSpend } from './report.js';
-import { aboutMoney, dateText, diffDays, fmtMoney, hashId, howOften, monthKey, round2, timesUsual, today } from '../util.js';
+import { aboutMoney, dateText, diffDays, fmtMoney, hashId, howOften, monthKey, round2, today } from '../util.js';
 import { sumMoney } from '../money.js';
 
 const SEVERITY_RANK = { critical: 0, warn: 1, info: 2 };
@@ -98,7 +98,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
         // Plain words throughout: "extras" for what you choose to buy, "spending
         // money" for what there is for them. Not "discretionary", not "allowance".
         title: `You've gone ${about(Math.abs(aff.remaining))} over what you had for extras`,
-        body: `${about(aff.discretionaryMTD)} on extras this month, with ${about(aff.allowance)} to spend on them and ${report.daysRemaining} day${report.daysRemaining === 1 ? '' : 's'} left. Anything more comes out of savings or the money for your bills.`,
+        body: `${about(aff.discretionaryMTD)} on extras this month, with ${about(aff.allowance)} to spend on them and ${report.daysLeft === 1 ? 'today the last day' : `${report.daysLeft} days left, counting today`}. Anything more comes out of savings or the money for your bills.`,
         amount: aff.remaining,
         evidence: { allowance: aff.allowance, spent: aff.discretionaryMTD, daysRemaining: report.daysRemaining },
       }));
@@ -116,23 +116,25 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
         key: month,
         date: asOf,
         severity: 'warn',
-        title: timesUsual(Math.round((aff.pace - 1) * 100))
-          ? `You're spending ${timesUsual(Math.round((aff.pace - 1) * 100))} as fast as usual this month`
-          : `You're spending ${Math.round((aff.pace - 1) * 100)}% faster than usual this month`,
-        body: `By day ${report.elapsedDays} you'd usually have spent ${about(aff.expectedByNow)} on extras; you've spent ${about(aff.discretionaryMTD)}, ${about(over)} more. At this rate the month ends near ${about(aff.projectedDiscretionary)}, with ${about(aff.allowance)} for them.`,
+        title: `You've spent ${about(over)} more than usual on extras this month`,
+        body: `${about(aff.discretionaryMTD)} so far. By this point in a usual month it's about ${about(aff.expectedByNow)}. At this rate the month ends near ${about(aff.projectedDiscretionary)}, and you have ${about(aff.allowance)} for extras.`,
         amount: over,
         evidence: { pace: aff.pace, expected: aff.expectedByNow, actual: aff.discretionaryMTD, projected: aff.projectedDiscretionary },
       }));
     }
 
     if (aff.remaining >= 0 && aff.runwayDays != null && aff.runwayDays < settings.lowBufferDays && report.daysRemaining > aff.runwayDays) {
+      // At what has really gone out a day. The allowance's own daily share was
+      // called "you've been spending", which was never what anyone had spent.
+      const lasts = Math.floor(aff.remaining / aff.spentPerDay);
       out.push(alert({
         type: 'low_runway',
         key: month,
         date: asOf,
         severity: 'warn',
-        title: `At this pace what you have for extras lasts about ${aff.runwayDays} more day${aff.runwayDays === 1 ? '' : 's'}`,
-        body: `${about(aff.remaining)} is left for ${report.daysRemaining} days, and you've been spending ${about(aff.perDay)} a day.`,
+        title: lasts < 1 ? 'What you have for extras is nearly gone'
+          : `At this pace what you have for extras lasts about ${lasts} more day${lasts === 1 ? '' : 's'}`,
+        body: `${about(aff.remaining)} is left for ${report.daysLeft} days, counting today, and you've been spending about ${about(aff.spentPerDay)} a day.`,
         amount: aff.remaining,
         evidence: { remaining: aff.remaining, daysRemaining: report.daysRemaining, safePerDay: aff.safeToSpendPerDay },
       }));
@@ -194,7 +196,8 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
       // Said the way a person would say it. "$435.51 so far versus $87.51 by
       // this point in a normal month (your 3-month norm is $87.51 a month)"
       // gave the same number twice and called it a norm.
-      title: timesUsual(pct) ? `You've spent ${timesUsual(pct)} your usual on ${m.category.toLowerCase()} this month` : `You've spent ${pct}% more than usual on ${m.category.toLowerCase()} this month`,
+      // In dollars, as "Where it went" says it: "134% more" is a sum to do.
+      title: `You've spent ${about(delta)} more than usual on ${m.category.toLowerCase()} this month`,
       body: `${about(now)} so far this month. ${m.expectedByNow >= m.baseline * 0.95
         ? `A usual month is about ${about(m.baseline)} all told`
         : `By this point in a usual month it's about ${about(m.expectedByNow)}`} (going by your last ${normMonths >= 3 ? 3 : normMonths} months).${without}`,

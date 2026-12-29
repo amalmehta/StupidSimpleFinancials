@@ -316,7 +316,7 @@ test('a category running high is said in plain words, and its list adds up to th
   const report = reportFor(txns);
   const s = { ...settings, categorySpikePct: 60 };
   const spike = buildAlerts(txns, report, s, ASOF).alerts.find((a) => a.type === 'category_spike' && a.category === 'Shopping');
-  assert.equal(spike.title, "You've spent 5× your usual on shopping this month");
+  assert.equal(spike.title, "You've spent $348 more than usual on shopping this month");
   assert.equal(spike.body, '$436 so far this month. A usual month is about $88 all told (going by your last 3 months).',
     'the usual figure once, not "$87.51 by this point ... norm is $87.51"');
   const steps = coachFor(spike, ctxFor(txns));
@@ -341,4 +341,20 @@ test('what is still to come counts a weekly charge every time it lands, and only
   assert.match(due, /\$250 of regular charges/, 'three weekly kits (12th, 19th, 26th) and the gym; rent is December\'s');
   assert.match(due, /MEAL KIT \$210\.00 over 3 charges/);
   assert.doesNotMatch(due, /RENT|GONE/);
+
+  // On the last day nothing more is due this month, least of all December's rent.
+  const last = { ...report, asOf: '2026-11-30', daysRemaining: 0, daysLeft: 1 };
+  const end = coachFor({ type: 'over_budget' }, { report: last, transactions: [], recurring, asOf: '2026-11-30' });
+  assert.ok(!end.some((s) => s.startsWith('Still to come')), end.join('\n'));
+  assert.match(end[0], /today, the last day,/);
+});
+
+test('what you have been spending a day is what went out, not what you were allowed', () => {
+  const report = reportFor(baseline());
+  const a = { ...report.affordability, provisional: false, allowance: 3000, perDay: 100, discretionaryMTD: 2700, spentPerDay: 270, remaining: 300, runwayDays: 3, pace: 1, safeToSpendPerDay: 14 };
+  const now = { ...report, elapsedDays: 10, daysRemaining: 20, daysLeft: 21, affordability: a };
+  const low = buildAlerts([], now, { ...settings, categorySpikePct: 60, lowBufferDays: 10 }, ASOF).alerts.find((x) => x.type === 'low_runway');
+  assert.equal(low.title, 'At this pace what you have for extras lasts about 1 more day');
+  assert.equal(low.body, "$300 is left for 21 days, counting today, and you've been spending about $270 a day.");
+  assert.match(coachFor(low, { report: now, asOf: ASOF })[0], /keep to \$14 a day, today included/);
 });

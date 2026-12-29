@@ -270,7 +270,8 @@ nothing of this month in at all, the card says how far your data goes instead
 of "$0 spent", and which accounts to download and from what day. If one
 account is up to date and another isn't, it names the one that's behind; that
 goes by the account's own habits, so savings that move once a month aren't
-chased after two weeks. A bill due after the download ends is "not added
+chased after two weeks. An account whose balance is dated this week is up to
+date, however long ago it was last used. A bill due after the download ends is "not added
 yet", never late. Without it, January 3 with nothing imported since
 December 19 read "$0 spent, $121 a day safe to spend". Until the data
 catches up, no daily figure or month-end estimate is given, rather than ones
@@ -757,6 +758,13 @@ a quiet month between two files is no longer mistaken for a gap. A column that
 can't be followed as a balance is left alone. A file without one says it can't
 be checked that way and offers to compare it with a statement. Undoing a file
 puts the account's balance back as well; it had kept the newer one.
+
+A [Quicken file](CONNECTING-ACCOUNTS.md#quicken-files) gives one balance, at its
+end. One file proves nothing by itself, so nothing is said until a second one
+for that account: what happened between the two balances has to match. When it
+does, the app says so in the same words. When it doesn't, it says something is
+missing only if that bank's balances have matched before, since some banks
+count charges that are still on their way.
 
 ## Notifications
 

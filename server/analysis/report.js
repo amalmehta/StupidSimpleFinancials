@@ -427,6 +427,13 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
 
 const latest = (a, b) => (!a ? b || null : !b ? a : a > b ? a : b);
 
+/**
+ * How far an account's own figures go: its last row, or a newer balance. Some
+ * banks put today's balance in a Quicken file of last month, so that one counts
+ * only as far as its rows reach. A connection's is as good as it says.
+ */
+const seenTo = (a) => latest(a.lastActivity, a.ofx?.length && !a.organization ? a.balances?.at(-1)?.to : a.balanceDate);
+
 /** Rolling account balances, from a starting balance plus transaction flow. */
 export function accountSummary(accounts, txns, asOf = today()) {
   const byAccount = new Map(accounts.map((a) => [a.id, { ...a, flow: 0, count: 0, lastActivity: null, since: 0, sinceCount: 0 }]));
@@ -470,8 +477,8 @@ export function accountSummary(accounts, txns, asOf = today()) {
     // provider last reported. A savings account that moves twice a year, or a
     // brokerage reporting positions, is current if its balance is; calling it
     // stale for having no recent transactions cried wolf on every sync.
-    lastSeen: latest(a.lastActivity, a.balanceDate),
-    stale: latest(a.lastActivity, a.balanceDate) ? diffDays(asOf, latest(a.lastActivity, a.balanceDate)) > 7 : a.balance == null,
+    lastSeen: seenTo(a),
+    stale: seenTo(a) ? diffDays(asOf, seenTo(a)) > 7 : a.balance == null,
     // Synced accounts know their own balance date; brokerages may carry
     // holdings. Both are absent for an imported statement.
     balanceDate: a.balanceDate ?? null,

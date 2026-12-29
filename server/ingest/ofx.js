@@ -6,6 +6,7 @@
 // card, and the balance. One file can hold several accounts.
 
 import { assignStableIds, diffDays, hashId, round2, setRowId, today } from '../util.js';
+import { joinBalances } from '../analysis/adds-up.js';
 import { categorize } from '../analysis/categorize.js';
 import { parseAmount } from './csv.js';
 import { merchantsMatch } from './dedupe.js';
@@ -87,16 +88,35 @@ export function ofxLabel({ institution, accountType, last4 }) {
   return `${[institution || (kind ? '' : 'Account'), kind].filter(Boolean).join(' ')}${last4 ? ` ··${last4}` : ''}`.replace(/^[a-z]/, (c) => c.toUpperCase());
 }
 
-function balanceIn(blocks, card) {
-  const all = blocks.flatMap((b) => {
-    const ledger = b.match(/<LEDGERBAL>[\s\S]*?(?:<\/LEDGERBAL>|<AVAILBAL>|$)/i)?.[0];
-    const amount = ledger ? amountOf(tag(ledger, 'BALAMT')) : null;
-    const asOf = ledger && (ofxDate(tag(ledger, 'DTASOF')) || ofxDate(tag(b, 'DTEND')));
-    if (amount == null || !asOf) return [];
-    // Banks don't agree on the sign of what a card owes.
-    return [{ amount: round2(card ? -Math.abs(amount) : amount), asOf: asOf > today() ? today() : asOf }];
-  });
-  return all.sort((a, b) => (a.asOf < b.asOf ? 1 : -1))[0] || null;
+function balanceIn(statement, card) {
+  const ledger = statement.match(/<LEDGERBAL>[\s\S]*?(?:<\/LEDGERBAL>|<AVAILBAL>|$)/i)?.[0];
+  const amount = ledger ? amountOf(tag(ledger, 'BALAMT')) : null;
+  const asOf = ledger && (ofxDate(tag(ledger, 'DTASOF')) || ofxDate(tag(statement, 'DTEND')));
+  if (amount == null || !asOf) return null;
+  // Banks don't agree on the sign of what a card owes.
+  return { amount: round2(card ? -Math.abs(amount) : amount), asOf: asOf > today() ? today() : asOf };
+}
+
+/**
+ * The days one statement covers, as adds-up.js keeps them. It gives only the
+ * balance at the end, so what it opened with is that less its own rows: right
+ * or wrong shows once another file has to meet it. Null when the balance is
+ * from later than the rows go, or a row couldn't be read.
+ */
+function stretchOf(statement, rows, skipped, balance) {
+  const end = ofxDate(tag(statement, 'DTEND'));
+  if (!balance || !end || skipped || diffDays(balance.asOf, end) > 1 || rows.some((r) => r.date > balance.asOf)) return null;
+  const total = (list) => round2(list.reduce((s, r) => s + r.amount, 0));
+  // Whether the balance counts its own day's rows, no bank says.
+  const thatDay = total(rows.filter((r) => r.date === balance.asOf));
+  return {
+    from: rows.map((r) => r.date).sort()[0] || balance.asOf,
+    to: balance.asOf,
+    open: round2(balance.amount - total(rows)),
+    close: balance.amount,
+    by: 'ofx',
+    loose: [thatDay, thatDay],
+  };
 }
 
 /**
@@ -107,30 +127,42 @@ export function parseOFX(text, opts = {}) {
   const accounts = ofxAccounts(text) || [];
   const account = accounts.find((a) => a.key === opts.key) || accounts[0];
   const accountId = opts.accountId || (account?.last4 ? `ofx-${account.last4}` : 'imported');
-  const blocks = (account?.blocks || [text]).flatMap((b) => b.match(/<STMTTRN>[\s\S]*?(?:<\/STMTTRN>|(?=<STMTTRN>|<\/BANKTRANLIST>)|$)/gi) || []);
-  const balance = account && account.accountType !== 'investment' ? balanceIn(account.blocks, account.accountType === 'credit') : null;
-  if (!blocks.length) {
+  const statements = (account?.blocks || [text]).map((s) => ({
+    text: s,
+    blocks: s.match(/<STMTTRN>[\s\S]*?(?:<\/STMTTRN>|(?=<STMTTRN>|<\/BANKTRANLIST>)|$)/gi) || [],
+    balance: account && account.accountType !== 'investment' ? balanceIn(s, account.accountType === 'credit') : null,
+  }));
+  const balance = statements.map((s) => s.balance).filter(Boolean).sort((a, b) => (a.asOf < b.asOf ? 1 : -1))[0] || null;
+  const stretches = [];
+  const balances = () => (stretches.length ? { balances: { list: joinBalances([], stretches), owed: false } } : {});
+  if (!statements.some((s) => s.blocks.length)) {
+    stretches.push(...statements.map((s) => stretchOf(s.text, [], 0, s.balance)).filter(Boolean));
     return {
       transactions: [],
       errors: [account?.accountType === 'investment'
         ? "This is an investment download made for Quicken, which this app can't read. Download the CSV from the same bank instead."
         : 'There are no transactions in this file. Download it again with a longer range of dates.'],
-      meta: { ...(account?.accountType ? { accountType: account.accountType } : {}), ...(balance ? { balance } : {}) },
+      meta: { ...(account?.accountType ? { accountType: account.accountType } : {}), ...(balance ? { balance } : {}), ...balances() },
     };
   }
 
   const read = [];
   let skipped = 0;
-  for (const b of blocks) {
-    const date = ofxDate(tag(b, 'DTPOSTED'));
-    const amount = amountOf(tag(b, 'TRNAMT'));
-    if (amount === 0) continue;
-    if (!date || amount == null) { skipped++; continue; }
-    const name = tag(b, 'NAME');
-    const memo = tag(b, 'MEMO');
-    // NAME stops at 32 letters, and some banks give the whole of it in MEMO.
-    const description = (memo.toLowerCase().startsWith(name.toLowerCase()) ? memo : [name, memo].filter(Boolean).join(' ')) || 'UNKNOWN';
-    read.push({ fitid: tag(b, 'FITID'), row: { id: null, accountId, date, description, amount: round2(amount), ...categorize(description, amount), source: 'ofx' } });
+  for (const s of statements) {
+    const [readBefore, skippedBefore] = [read.length, skipped];
+    for (const b of s.blocks) {
+      const date = ofxDate(tag(b, 'DTPOSTED'));
+      const amount = amountOf(tag(b, 'TRNAMT'));
+      if (amount === 0) continue;
+      if (!date || amount == null) { skipped++; continue; }
+      const name = tag(b, 'NAME');
+      const memo = tag(b, 'MEMO');
+      // NAME stops at 32 letters, and some banks give the whole of it in MEMO.
+      const description = (memo.toLowerCase().startsWith(name.toLowerCase()) ? memo : [name, memo].filter(Boolean).join(' ')) || 'UNKNOWN';
+      read.push({ fitid: tag(b, 'FITID'), row: { id: null, accountId, date, description, amount: round2(amount), ...categorize(description, amount), source: 'ofx' } });
+    }
+    const shows = stretchOf(s.text, read.slice(readBefore).map((r) => r.row), skipped - skippedBefore, s.balance);
+    if (shows) stretches.push(shows);
   }
 
   // FITID is the bank's own name for a row, so it is preferred. But one given
@@ -162,6 +194,7 @@ export function parseOFX(text, opts = {}) {
       ...(account?.accountType ? { accountType: account.accountType } : {}),
       ...(account?.currency ? { currency: account.currency } : {}),
       ...(balance ? { balance } : {}),
+      ...balances(),
     },
   };
 }

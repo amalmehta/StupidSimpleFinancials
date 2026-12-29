@@ -148,7 +148,8 @@ added until you press it.
 If the file gives a balance after every row, as Chase checking does, the app
 adds everything up against it and says **It all adds up**, or between which
 days something is missing. Download those days again and add the file: nothing
-is counted twice.
+is counted twice. A Quicken file (QFX) is checked the same way from the second
+one on.
 
 **Edit** beside an account renames it, says what it is, or removes it. **Check
 against a statement**, in the same place, compares the two: type the dates and
@@ -338,7 +339,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 582 tests, around 30s on an idle machine (26 of them drive
+npm test     # 586 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```

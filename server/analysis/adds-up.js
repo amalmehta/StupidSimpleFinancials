@@ -5,6 +5,11 @@
 // have to move yesterday's balance to today's. What each file shows is kept
 // on the account as stretches of days, {from, to, open, close}, so two files
 // that leave something out between them are found too, to the cent.
+//
+// A Quicken file gives one balance, at its end, so one alone proves nothing:
+// its stretches (`by: 'ofx'`) are held against the next file's. `loose` is
+// what its last day came to, which its balance may or may not count yet, and
+// `seen` that two balances were joined into one stretch.
 
 import { addDays, dateText, diffDays, fmtMoney, hashId, monthKey, round2 } from '../util.js';
 
@@ -110,11 +115,18 @@ export function joinBalances(had = [], added = []) {
     const apart = [];
     for (const o of list) {
       if (o.from > now.to || o.to < now.from) { apart.push(o); continue; }
+      const first = o.from < now.from ? o : now;
+      const last = o.to > now.to ? o : now;
       now = {
-        from: o.from < now.from ? o.from : now.from,
-        open: o.from < now.from ? o.open : now.open,
-        to: o.to > now.to ? o.to : now.to,
-        close: o.to > now.to ? o.close : now.close,
+        from: first.from,
+        open: first.open,
+        to: last.to,
+        close: last.close,
+        ...(o.by || now.by ? {
+          by: o.by === now.by ? o.by : 'both',
+          loose: [first.loose?.[0] || 0, last.loose?.[1] || 0],
+          seen: !!(o.seen || now.seen || o.by !== now.by || o.to !== now.to || !same(o.close, now.close)),
+        } : {}),
       };
     }
     list = [...apart, now].sort((a, b) => (a.from < b.from ? -1 : 1));
@@ -127,27 +139,37 @@ export function joinBalances(had = [], added = []) {
  * @param {Array} rows every row of the account, as the bank sent them
  * @returns {{ok, from, to, balance, count, problems: Array<{from, to, off}>}|null}
  *   off is how much further the balance moved than the rows say: below zero,
- *   money left that isn't listed. null when there is nothing to go by.
+ *   money left that isn't listed. null when there is nothing to go by, or
+ *   nothing that can be relied on.
  */
 export function addsUp(rows, list) {
   if (!list?.length) return null;
   const sum = (from, to) => cents(rows.filter((t) => t.date >= from && t.date <= to));
-  const problems = [];
+  const found = [];
+  let agreed = 0; // times two balances met
+  const hold = (a, b, p, [m1, m2]) => {
+    if ([0, m1, -m2, m1 - m2].some((x) => same(p.off, x))) { if (a !== b || !a.by || a.seen) agreed++; return; }
+    found.push({ ...p, how: (a.by || 'csv') === (b.by || 'csv') ? a.by || 'csv' : 'both' });
+  };
   list.forEach((x, i) => {
-    const off = round2(x.close - x.open - sum(x.from, x.to));
-    if (!same(off, 0)) problems.push({ from: x.from, to: x.to, off });
+    hold(x, x, { from: x.from, to: x.to, off: round2(x.close - x.open - sum(x.from, x.to)) }, x.loose || [0, 0]);
     const next = list[i + 1];
     if (!next) return;
     const gone = round2(next.open - x.close - (addDays(x.to, 1) < next.from ? sum(addDays(x.to, 1), addDays(next.from, -1)) : 0));
-    if (!same(gone, 0)) problems.push({ from: x.to, to: next.from, off: gone });
+    hold(x, next, { from: x.to, to: next.from, off: gone }, [x.loose?.[1] || 0, next.loose?.[0] || 0]);
   });
   const from = list[0].from;
   const { to, close } = list.at(-1);
   const inside = rows.filter((t) => t.date >= from && t.date <= to);
-  // A connection dates and words rows its own way, so a difference there
-  // says nothing about what is missing.
-  if (problems.length && inside.some((t) => t.source !== 'csv')) return null;
-  return { ok: !problems.length, from, to, balance: close, count: inside.length, problems };
+  // A connection, or another kind of file, dates rows its own way, so a
+  // difference there says nothing about what is missing. Nor does a Quicken
+  // file's until its bank's balances have met once: some count what is still
+  // on its way.
+  const problems = found
+    .filter((p) => (p.how === 'csv' || (p.how === 'ofx' && agreed)) && rows.every((t) => t.date < p.from || t.date > p.to || t.source === p.how))
+    .map(({ how, ...p }) => p);
+  if (found.length ? !problems.length || inside.some((t) => !['csv', 'ofx'].includes(t.source)) : !agreed) return null;
+  return { ok: !found.length, from, to, balance: close, count: inside.length, problems };
 }
 
 const when = (p, asOf) => (p.from === p.to ? `On ${dateText(p.from, asOf)}` : `Between ${dateText(p.from, asOf)} and ${dateText(p.to, asOf)}`);

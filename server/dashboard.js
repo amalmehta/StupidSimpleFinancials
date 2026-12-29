@@ -24,7 +24,7 @@ import { checksToAsk } from './analysis/checks.js';
 import { joinable } from './analysis/join.js';
 import { peopleToAsk } from './analysis/people.js';
 import { isConfigured as simplefinConfigured } from './ingest/simplefin.js';
-import { diffDays, setDisplayCurrency, today } from './util.js';
+import { addDays, diffDays, setDisplayCurrency, today } from './util.js';
 
 const RECENT_TRANSACTIONS = 40;
 
@@ -239,8 +239,12 @@ function compute(store, asOf) {
     accountsBehind: accountsBehind(summary, transactions, asOf),
     // A week or more since the newest row: on January 3 with nothing imported
     // since December 19, the month read "$0 spent, $121 a day safe to spend".
+    // An account you spend from whose own balance is newer than that is up to
+    // date and has only been quiet.
     dataBehind: (() => {
-      const to = transactions.at(-1)?.date;
+      const last = transactions.at(-1)?.date;
+      const spent = new Set(last ? transactions.filter((t) => isSpend(t) && t.date > addDays(last, -60)).map((t) => t.accountId) : []);
+      const to = [last, ...summary.filter((a) => spent.has(a.id)).map((a) => seen.get(a.id))].filter(Boolean).sort().at(-1);
       const days = to ? diffDays(asOf, to) : 0;
       return days >= 7 ? { through: to, days } : null;
     })(),

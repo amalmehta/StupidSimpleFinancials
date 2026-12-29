@@ -219,8 +219,8 @@ async function importOne({ filename = 'upload.csv', content = '', accountName, s
   const read = () => (ofx ? parseOFX(content, { accountId, key: ofx.key }) : parseCSV(content, { accountId, signHint, dayFirst }));
   let parsed = migrated || read();
   // Savings can go a month without a transaction: beside the checking in the
-  // same file, its balance is still worth having.
-  const quiet = !alone && !parsed.transactions.length && !!parsed.meta?.balance;
+  // same file, or for an account already here, its balance is still worth having.
+  const quiet = (!alone || sure) && !parsed.transactions.length && !!parsed.meta?.balance;
   if (parsed.errors?.length && !quiet) return { ok: false, errors: parsed.errors.map((e) => (alone ? e : `${accountLabel}: ${e}`)), meta: parsed.meta };
   if (!parsed.transactions.length && !quiet) {
     return { ok: false, errors: ['No usable transactions were found in that file.'], meta: parsed.meta };

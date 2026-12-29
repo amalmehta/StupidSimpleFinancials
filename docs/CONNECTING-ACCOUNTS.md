@@ -339,6 +339,12 @@ Banks offer `.qfx` and `.ofx` downloads for Quicken, and the app reads them:
   rest.
 - **The balance comes with it**, dated by the bank. For a card that is what
   you owed.
+- **From the second file on, it's checked.** What happened between the two
+  balances has to match the rows, and the app says **It all adds up** when it
+  does. Ask for dates that end today: an old month that comes with today's
+  balance can't be checked.
+- **A month with nothing in it is fine** for an account already here. It
+  brings the balance up to date.
 - **A CSV of the same account fits.** Rows both have are counted once.
 - **Every row is read or accounted for.** One whose date or amount can't be
   read is counted out loud ("1 row left out"), never dropped quietly.

@@ -84,8 +84,9 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   point to, or your usual payment when they don't point to one. The app can't
   see your statement, so go by the bank for the exact amount and due date.
 - **Only a file with balances can be checked by itself.** Chase checking gives
-  one after every row. Citi's and most cards' downloads don't, and a Quicken
-  file gives only the latest one, so for those the statement is the check. It says by how much and between which days, not
+  one after every row. A Quicken file gives only the latest one, so the check
+  starts with the second file for that account. Citi's and most cards' CSVs give
+  none, so for those the statement is the check. It says by how much and between which days, not
   what: several missing rows show as one net amount.
 - **A statement check compares totals.** It can name the one charge that
   explains a difference; two or three that add up to it, it can't.

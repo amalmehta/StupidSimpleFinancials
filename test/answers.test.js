@@ -344,6 +344,36 @@ test('a Quicken card file joins the card a CSV made, and once moved elsewhere th
   await store.mutate(() => { const { revision } = store.state; store.state = kept; store.state.revision = revision; store.touch(); });
 });
 
+test("month by month, Quicken files add up to the bank's balance, and one with nothing new still brings it", async () => {
+  const kept = structuredClone(store.state);
+  const file = (from, to, bal, rows) => `<OFX><FI><ORG>B1<FID>10898</FI><STMTRS><CURDEF>USD<BANKACCTFROM><BANKID>21<ACCTID>997070<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST><DTSTART>${from}<DTEND>${to}${rows.map(([d, a, n]) => `<STMTTRN><DTPOSTED>${d}<TRNAMT>${a}<FITID>${d}${a}<NAME>${n}</STMTTRN>`).join('')}</BANKTRANLIST><LEDGERBAL><BALAMT>${bal}<DTASOF>${to}</LEDGERBAL></STMTRS></OFX>`;
+  const add = async (...args) => (await post('/api/import', { filename: 'stmt.qfx', content: file(...args) })).body;
+  const nothing = await add('20260601', '20260630', '500.00', []);
+  assert.equal(nothing.ok, false, 'for an account not here yet, an empty file is most likely the wrong dates');
+
+  const june = await add('20260601', '20260630', '480.00', [['20260611', '-20.00', 'SHOE SHOP']]);
+  assert.equal(june.adds, null, 'one balance proves nothing');
+  const july = await add('20260701', '20260731', '450.00', [['20260704', '-30.00', 'CAFE LUNA']]);
+  assert.deepEqual([july.adds.ok, july.adds.count, july.adds.balance], [true, 2, 450]);
+  const quiet = await add('20260801', '20260815', '450.00', []);
+  assert.deepEqual([quiet.ok, quiet.added, quiet.adds.to], [true, 0, '2026-08-15']);
+  const account = (d) => d.accounts.find((a) => a.id === june.account.id);
+  assert.equal(account(quiet.dashboard).balanceDate, '2026-08-15');
+
+  // August alone, asked for in December: today's balance doesn't bring the rows up to date.
+  const kind = (d) => [account(d).balanceDate, account(d).lastSeen];
+  assert.deepEqual(kind(quiet.dashboard), ['2026-08-15', '2026-08-15']);
+  const old = (await post('/api/import', { filename: 'stmt.qfx', content: file('20260816', '20260831', '400.00', [['20260820', '-50.00', 'GARDEN SHOP']]).replace('<DTASOF>20260831', '<DTASOF>20261210') })).body;
+  assert.deepEqual([kind(old.dashboard), old.adds], [['2026-12-10', '2026-08-20'], null]);
+  await post('/api/import/undo', { importId: old.importId });
+
+  const short = await add('20260901', '20260930', '360.00', [['20260920', '-10.00', 'BOOK SHOP']]);
+  assert.match(short.adds.said[0], /Between Aug 15 and Sep 20, the bank's balance fell \$80\.00 more/);
+  const back = (await post('/api/import/undo', { importId: short.importId })).body;
+  assert.deepEqual([account(back.dashboard).addsUp.ok, account(back.dashboard).balance], [true, 450]);
+  await store.mutate(() => { const { revision } = store.state; store.state = kept; store.state.revision = revision; store.touch(); });
+});
+
 test('a Quicken file with checking and savings fills two accounts, each undone on its own', async () => {
   const kept = structuredClone(store.state);
   const st = (id, type, bal, rows) => `<STMTRS><CURDEF>USD<BANKACCTFROM><BANKID>21<ACCTID>${id}<ACCTTYPE>${type}</BANKACCTFROM><BANKTRANLIST>${rows.map(([d, a, n]) => `<STMTTRN><DTPOSTED>${d}<TRNAMT>${a}<FITID>${d}${a}<NAME>${n}</STMTTRN>`).join('')}</BANKTRANLIST><LEDGERBAL><BALAMT>${bal}<DTASOF>20260828</LEDGERBAL></STMTRS>`;

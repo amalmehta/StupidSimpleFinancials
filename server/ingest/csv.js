@@ -259,7 +259,8 @@ export function parseDate(raw, dayFirst = false) {
 /** Money strings: "$1,234.56", "(45.00)" for negatives, "1.234,56" European. */
 export function parseAmount(raw) {
   let s = String(raw ?? '').trim();
-  if (!s) return null;
+  // "--" and "n/a" are no amount, not nothing owed.
+  if (!/\d/.test(s)) return null;
   let neg = false;
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
   if (/-\s*$/.test(s)) { neg = true; s = s.replace(/-\s*$/, ''); }

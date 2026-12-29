@@ -99,6 +99,13 @@ test('parseCSV reports a useful error when columns are missing', () => {
   assert.match(errors.join(' '), /date column/i);
 });
 
+test('a dash where a balance should be is no balance, not $0', () => {
+  for (const none of ['--', '-', 'n/a', '$', '']) assert.equal(parseAmount(none), null, none);
+  assert.equal(parseAmount('$0.00'), 0);
+  const { meta } = parseCSV('Date,Description,Amount,Balance\n12/04/2026,CAFE LUNA,-5.00,--\n12/03/2026,SHOE SHOP,-20.00,480.00\n', { accountId: 'a' });
+  assert.deepEqual(meta.balance, { amount: 480, asOf: '2026-12-03' }, 'the charge still on its way made it $0');
+});
+
 test('parseOFX reads STMTTRN blocks', () => {
   const ofx = `OFXHEADER:100
 <OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKACCTFROM><ACCTID>000123456789
@@ -1189,6 +1196,46 @@ test('charges with no balance yet are left out of the check, not called missing'
   }
   // Scattered through the file, they mean the column can't be relied on.
   assert.equal(readChase([...chaseRows, 'DEBIT,12/10/2026,ODDSHOP,-9.00,ACH,,,']).meta.balances, null);
+});
+
+// Oct 1 opens at $1,000. Each file gives only the balance at its end.
+const qfxRows = [['20261005', '-100.00', 'SAFEWAY'], ['20261020', '1500.00', 'ACME PAYROLL'], ['20261103', '-60.00', 'TRADER JOE S'], ['20261110', '-900.00', 'CHECK 104'], ['20261203', '-40.00', 'SHELL OIL'], ['20261212', '-35.00', 'COMCAST']];
+const readQfx = (from, to, bal, { rows = qfxRows, asOf = to, kind = 'STMTRS' } = {}) => {
+  const mine = rows.filter(([d]) => d >= from && d <= to);
+  return parseOFX(`<OFX><${kind}><ACCTID>5551234<ACCTTYPE>CHECKING<BANKTRANLIST><DTSTART>${from}<DTEND>${to}${mine.map(([d, a, n]) => row(d, a, d + a, n)).join('')}</BANKTRANLIST><LEDGERBAL><BALAMT>${bal}<DTASOF>${asOf}</LEDGERBAL></${kind}></OFX>`, { accountId: 'q' });
+};
+const together = (...files) => addsUp([...new Map(files.flatMap((f) => f.transactions).map((t) => [t.id, t])).values()], files.reduce((had, f) => joinBalances(had, f.meta.balances?.list || []), []));
+
+test("Quicken files are checked against each other's balances, and one alone claims nothing", () => {
+  const oct = readQfx('20261001', '20261031', '2400.00');
+  const nov = readQfx('20261101', '20261130', '1440.00');
+  const dec = readQfx('20261201', '20261215', '1365.00');
+  assert.equal(together(oct), null, 'its opening balance is only what its own rows say');
+  assert.equal(together(oct, oct), null, 'nor does the same file twice');
+  for (const files of [[oct, nov, dec], [dec, oct, nov], [oct, readQfx('20261015', '20261215', '1365.00')]]) {
+    const r = together(...files);
+    assert.deepEqual([r.ok, r.from, r.to, r.balance, r.count], [true, '2026-10-05', '2026-12-15', 1365, 6]);
+  }
+  // November never downloaded, but a later pair that meets shows the balances can be trusted.
+  assert.equal(together(oct, dec), null, 'some banks count what is still on its way, so not on the first try');
+  const late = readQfx('20261213', '20261228', '1365.00');
+  assert.deepEqual(together(oct, dec, late).problems, [{ from: '2026-10-31', to: '2026-12-03', off: -960 }]);
+  assert.equal(together(oct, dec, late, nov).ok, true, 'and adding November clears it');
+});
+
+test('a Quicken balance that cannot be tied to its rows is not used', () => {
+  assert.equal(readQfx('20261001', '20261031', '1365.00', { asOf: '20261215' }).meta.balances, undefined, "today's balance on an old month");
+  assert.equal(readQfx('20261001', '20261105', '2400.00', { asOf: '20261031' }).meta.balances, undefined, 'rows from after it');
+  assert.equal(readQfx('20261001', '20261031', '2400.00', { rows: [...qfxRows, ['20261021', 'x', 'SMUDGE']] }).meta.balances, undefined, 'a row that could not be read');
+  // The last day's rows may or may not be in the balance: either is fine.
+  const next = readQfx('20261104', '20261130', '1440.00');
+  for (const bal of ['2340.00', '2400.00']) assert.equal(together(readQfx('20261001', '20261103', bal), next).ok, true, bal);
+  // A CSV dates the same rows its own way, so between the two nothing is called missing.
+  const mixed = [readQfx('20261001', '20261031', '2400.00'), readQfx('20261201', '20261212', '1365.00'), readQfx('20261213', '20261228', '1365.00')];
+  const rows = mixed.flatMap((f) => f.transactions);
+  const list = mixed.reduce((had, f) => joinBalances(had, f.meta.balances.list), []);
+  assert.equal(addsUp(rows, list).ok, false);
+  assert.equal(addsUp([...rows, { date: '2026-11-03', amount: -60, source: 'csv' }], list), null);
 });
 
 test('a balance column that cannot be followed says nothing, and one that goes up with spending is what is owed', () => {

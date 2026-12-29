@@ -769,6 +769,17 @@ test('the dashboard says when nothing has been imported for a week or more', asy
     const store = new Store('live');
     assert.equal(buildDashboard(store, '2026-12-22').dataBehind, null, 'three days is a normal wait');
     assert.deepEqual(buildDashboard(store, '2027-01-03').dataBehind, { through: '2026-12-19', days: 15 });
+    // A download from today with nothing new in it: quiet, not behind.
+    const at = store.accounts.find((a) => a.id === store.rawTransactions.findLast((t) => t.amount < 0).accountId);
+    const was = { balance: at.balance, balanceDate: at.balanceDate };
+    Object.assign(at, { balance: 900, balanceDate: '2027-01-02' });
+    store.touch();
+    assert.equal(buildDashboard(store, '2027-01-03').dataBehind, null, "the bank's own balance is a day old");
+    Object.assign(at, { balance: 900, balanceDate: '2027-01-02', balanceByHand: true });
+    store.touch();
+    assert.equal(buildDashboard(store, '2027-01-03').dataBehind?.days, 15, 'one you typed says nothing about the rows');
+    delete at.balanceByHand;
+    Object.assign(at, was);
   } finally {
     process.env.SSF_DATA_DIR = prevDir;
     fs.rmSync(dir, { recursive: true, force: true });

@@ -44,6 +44,9 @@ export function isLiability(kind) {
   return !!ACCOUNT_KINDS[kind]?.liability;
 }
 
+/** Checking and savings: money that can pay a bill this week. */
+export const hasCash = (a) => ['checking', 'savings', 'cash', 'depository'].includes(String(a.kind || a.type || '').toLowerCase());
+
 /**
  * Normalize an account from any source into the one shape net worth needs.
  * Synced accounts already carry a signed balance; manual ones carry a kind.

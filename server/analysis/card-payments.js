@@ -1,12 +1,15 @@
-// When the next card payment leaves the bank, and about how much it will be.
+// Money that leaves the bank on a day that can be known and isn't spending:
+// the next card payment, and transfers you make regularly.
 //
-// It isn't spending (what was bought is counted already), so no list of bills
+// A card payment isn't spending (what was bought is counted already), so no list of bills
 // had it. But it is often the most that leaves in a month, and "$26,969 left by
 // payday, Jan 15" said nothing of the $2,171 going to Citi the day before.
 
 import { isCardPaymentSent, isTransfer } from './categorize.js';
 import { creditIds, transferPartners } from './transfers.js';
-import { nextOnCadence } from './recurring.js';
+import { buildUpcoming } from './insights.js';
+import { hasCash } from './networth.js';
+import { detectRecurring, nextOnCadence } from './recurring.js';
 import { addMoney } from '../money.js';
 import { addDays, addMonthsKeepDay, diffDays, median, round2, today } from '../util.js';
 
@@ -104,4 +107,38 @@ export function cardPayments(transactions, accounts, asOf = today()) {
     });
   }
   return out.sort((a, b) => a.inDays - b.inDays);
+}
+
+/**
+ * Transfers you make regularly to somewhere that isn't checking or savings
+ * here: $1,000 to Fidelity on the 1st isn't spending, but it won't be there on
+ * payday. The same amount in the same words, on a rhythm, three times or more.
+ * @returns {Array<{merchant, category, accountId, amount, date, inDays}>} those due in 30 days, soonest first
+ */
+export function regularMoves(transactions, accounts, asOf = today(), seen = new Map()) {
+  // Only what "left by payday" starts from can be taken off it.
+  const cash = accounts.filter((a) => hasCash(a) && Number.isFinite(a.balance));
+  const own = new Map(cash.map((a) => [a.id, a]));
+  const cards = new Set(creditIds(accounts));
+  const partners = transferPartners(transactions);
+  // Between your own checking and savings nothing leaves: known by the other
+  // side of it, or by the last four digits when that side isn't in yet.
+  const stays = (t) => own.has(partners.get(t.id)?.accountId)
+    || cash.some((a) => { const last4 = a.id !== t.accountId && String(a.name || '').match(/(\d{4})$/)?.[1]; return last4 && String(t.description || '').includes(last4); });
+  const series = new Map();
+  const staying = new Set();
+  for (const t of transactions) {
+    if (t.amount >= 0 || !own.has(t.accountId) || !isTransfer(t.category) || cards.has(partners.get(t.id)?.accountId) || isCardPaymentSent(t.description, t.amount)) continue;
+    const key = `${t.accountId}|${t.merchant}|${Math.round(-t.amount * 100)}`;
+    if (stays(t)) staying.add(key);
+    series.set(key, [...(series.get(key) || []), t]);
+  }
+  const rows = [...series].filter(([key]) => !staying.has(key))
+    // Transfers are passed over when looking for bills, so here they go by another name.
+    .flatMap(([key, list]) => list.map((t) => ({ ...t, merchant: key, category: 'Other' })));
+  const known = detectRecurring(rows, asOf, seen).filter((r) => r.count >= TIMES);
+  return buildUpcoming(known, asOf, 30).items.map((i) => {
+    const { merchant, category, accountId } = series.get(i.merchant).at(-1);
+    return { merchant, category, accountId, amount: i.amount, date: i.date, inDays: i.inDays };
+  });
 }

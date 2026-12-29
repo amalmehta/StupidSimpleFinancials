@@ -7,6 +7,7 @@
 
 import { isEssential, isTransfer } from './categorize.js';
 import { isSpend, isEarning, isMovedToSavings, spendDate, spendOf } from './report.js';
+import { hasCash } from './networth.js';
 import { nextOnCadence } from './recurring.js';
 import { addMoney, sumMoney } from '../money.js';
 import {
@@ -154,9 +155,14 @@ export function buildComparison(txns, month, asOf = today()) {
   };
 }
 
+// A bill can leave a few days after its day, over a weekend or a holiday.
+const lateDays = (r) => (r.cadenceDays >= 28 ? 5 : 2);
+
 /**
  * What is coming. Known recurring charges projected forward, so "can I afford
- * this?" accounts for the rent that has not left yet.
+ * this?" accounts for the rent that has not left yet. One whose day has just
+ * passed is still coming until it is seen to leave: due the 28th and not in by
+ * the 29th, $1,850 of rent used to drop out. Its `inDays` is below zero.
  */
 export function buildUpcoming(recurring, asOf = today(), days = 30) {
   const horizon = addDays(asOf, days);
@@ -168,9 +174,10 @@ export function buildUpcoming(recurring, asOf = today(), days = 30) {
     let next = r.nextExpected;
     let guard = 0;
     while (next <= horizon && guard++ < 40) {
-      if (next >= asOf) {
+      if (next >= asOf || r.notIn || diffDays(asOf, next) <= lateDays(r)) {
         items.push({
           merchant: r.merchant,
+          accountId: r.accountId,
           category: r.category,
           amount: r.typicalAmount,
           date: next,
@@ -206,20 +213,38 @@ export function buildUpcoming(recurring, asOf = today(), days = 30) {
  * @param {Array} cards  the next payment to each card, from cardPayments(). What
  *   is bought on those leaves the bank in the payment, so the report, bills and
  *   upcoming given with them are of the other accounts alone.
+ * @param {Array} moves  regular transfers out, from regularMoves()
  */
-export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = today(), bills = [], cards = []) {
+export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = today(), bills = [], cards = [], moves = []) {
   const liquid = accounts
-    .filter((a) => ['checking', 'savings', 'cash', 'depository'].includes(String(a.kind || a.type || '').toLowerCase()))
+    .filter(hasCash)
     .filter((a) => Number.isFinite(a.balance));
   const available = sumMoney(liquid, (a) => a.balance);
+  // A balance newer than the rows (typed in today, or the bank's own) has
+  // what came and went before it already, whether or not the rows show it.
+  const dated = new Map(accounts.map((a) => [a.id, a]));
+  const inBalance = ({ accountId }, on) => {
+    const a = dated.get(accountId);
+    const rowsTo = a && (a.balanceByHand ? a.lastActivity : a.lastSeen);
+    return on < asOf && !!a?.balanceDate && a.balanceDate >= on && !!rowsTo && rowsTo < on;
+  };
 
   // Pay due today and not in yet is counted, and the question becomes the
   // payday after it: "left by payday, today" was only today's balance, with
   // tomorrow's rent left out.
   const dueToday = incomeRecurring.filter((r) => r.nextExpected === asOf);
   const incomeToday = sumMoney(dueToday, (r) => r.typicalAmount || 0);
+  // So is pay due since the last download: the bills due since then come off.
+  let incomeSince = 0;
   const paydays = incomeRecurring
-    .map((r) => ({ on: r.nextExpected === asOf ? nextOnCadence(r, asOf) : r.nextExpected, amount: r.typicalAmount ?? 0 }))
+    .map((r) => {
+      let on = r.nextExpected;
+      while (on && (on === asOf || (r.notIn && on < asOf))) {
+        if (on < asOf && !inBalance(r, on)) incomeSince = addMoney(incomeSince, r.typicalAmount || 0);
+        on = nextOnCadence(r, on);
+      }
+      return { on, amount: r.typicalAmount ?? 0 };
+    })
     .filter((p) => p.on && p.on > asOf)
     .sort((a, b) => (a.on < b.on ? -1 : 1));
   const nextIncome = paydays[0]?.on || null;
@@ -233,16 +258,17 @@ export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = 
   const monthly = bills.filter((b) => b.cadenceDays <= 35);
   const dailyVariable = round2(Math.max(0, (report.baseline.spend || 0) - sumMoney(monthly, (b) => b.monthlyCost)) / 30);
   // A shop you go back to is everyday spending, not a bill with a date.
-  const dated = new Set(bills.map((b) => b.merchant));
+  const billed = new Set(bills.map((b) => b.merchant));
 
   const horizonDays = daysToIncome ?? 30;
   const billsBefore = sumMoney(
-    upcoming.items.filter((i) => i.inDays <= horizonDays && dated.has(i.merchant)),
+    upcoming.items.filter((i) => i.inDays <= horizonDays && billed.has(i.merchant) && !inBalance(i, i.date)),
     (i) => i.amount,
   );
   const variableBefore = round2(dailyVariable * horizonDays);
   const cardsBefore = sumMoney(cards.filter((c) => c.inDays <= horizonDays), (c) => c.amount);
-  const projected = round2(available + incomeToday - billsBefore - cardsBefore - variableBefore);
+  const movesBefore = sumMoney(moves.filter((m) => m.inDays <= horizonDays && !inBalance(m, m.date)), (m) => m.amount);
+  const projected = round2(available + incomeToday + incomeSince - billsBefore - cardsBefore - movesBefore - variableBefore);
 
   // A card's balance is spent already, and usually paid out of the same money.
   // One whose next payment is known is said by that payment instead.
@@ -258,9 +284,11 @@ export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = 
     nextIncome,
     daysToIncome,
     incomeToday,
+    incomeSince,
     expectedIncome: round2(expectedIncome),
     billsBefore,
     cardsBefore,
+    movesBefore,
     variableBefore,
     dailyVariable,
     projected,

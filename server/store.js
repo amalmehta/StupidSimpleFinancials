@@ -58,7 +58,7 @@ export const DATA_DIR = dataDirFor(process.env.SSF_MODE === 'demo' ? 'demo' : 'l
 
 const ID_VERSION = 2;       // content-addressed transaction ids
 const SYNC_SCHEMA = 2;      // SimpleFIN ids scoped by connection
-const RULES_VERSION = 12;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income. 11: Chase's transfer to savings is savings. 12: "AT&amp;T" from a QFX file is AT&T
+const RULES_VERSION = 13;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income. 11: Chase's transfer to savings is savings. 12: "AT&amp;T" from a QFX file is AT&T. 13: Chase's "ATT*BILL PAYMENT" is a phone bill
 const BACKUP_KEEP = 30;     // daily snapshots retained
 const ALERT_TTL_DAYS = 90;  // how long an untouched alert record is kept
 const UNDOABLE_IMPORTS = 5; // how many imports keep their row ids for undo
@@ -581,6 +581,11 @@ export class Store {
       if (from < 8 && ['Other', 'Fuel', 'Debt'].includes(t.category)) {
         const next = categorize(t.description, t.amount).category;
         if (next !== t.category && next !== 'Other') { t.category = next; reread++; }
+      }
+      // 13: "ATT*BILL PAYMENT" was named AT&T and still left in Other.
+      if (from < 13 && t.category === 'Other') {
+        const next = categorize(t.description, t.amount).category;
+        if (next !== 'Other') { t.category = next; reread++; }
       }
       // 9: Amazon as "AMZN Mktp", Toast restaurants, Uber Eats as Transport,
       // Costco gas as Groceries, airline tickets and Bay Area transit in Other.

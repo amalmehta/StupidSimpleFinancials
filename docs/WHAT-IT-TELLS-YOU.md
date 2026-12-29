@@ -461,6 +461,16 @@ sum: what's in checking and savings, less the bills due before then and a usual
 month's everyday spending (all of it, groceries included, less the bills
 already counted) for the days between.
 
+*Regular transfers come off as well.* $1,000 to Fidelity on the 8th isn't
+spending, but it won't be there on payday. The same amount leaving three times on
+a rhythm is expected again, unless it goes to checking or savings that are here.
+Each is listed in Bills under *Regular transfers*, "moved, not spent".
+
+*A bill stays in the sum until it's seen to leave.* Rent due since your last
+download, or a few days past its day, still comes off, shown as "due Jan 2 · not
+in yet". Pay due since the download is counted as arrived, and said: "and $2,650
+of pay due since your last download".
+
 *A card payment comes off too, when it is due by then.* It isn't spending (what
 was bought is counted already), so no list of bills had it, and "$26,969 left by
 payday, Jan 15" left out $2,171 going to Citi the day before. Paid from an

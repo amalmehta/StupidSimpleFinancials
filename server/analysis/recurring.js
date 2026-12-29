@@ -243,6 +243,7 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
 
     const rec = {
       merchant,
+      accountId: last.accountId,
       displayName: last.description,
       category: last.category,
       serviceGroup: group,

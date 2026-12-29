@@ -15,7 +15,7 @@ import { detectRecurring, activeRecurring } from './analysis/recurring.js';
 import { buildBudget, buildGoals, suggestBudgets } from './analysis/budget.js';
 import { buildNetWorth, buildDebtPayoff, makeSnapshot } from './analysis/networth.js';
 import { buildUpcoming, buildRunway } from './analysis/insights.js';
-import { cardPayments } from './analysis/card-payments.js';
+import { cardPayments, regularMoves } from './analysis/card-payments.js';
 import { cardsNotHere, findTransferPairs, movesToAsk, paidInto, transferPartners } from './analysis/transfers.js';
 import { attachCoaching, buildRunAlerts, findSpendingRuns } from './analysis/coach.js';
 import { findLeakage } from './analysis/leakage.js';
@@ -73,7 +73,7 @@ function compute(store, asOf) {
   const seen = new Map(summary.map((a) => [a.id, a.balanceByHand ? a.lastActivity : a.lastSeen]));
   const detected = detectRecurring(transactions, asOf, seen);
   const recurring = detected.filter((r) => !notBills[r.merchant]);
-  const incomeRecurring = detectIncomeRecurring(transactions, asOf);
+  const incomeRecurring = detectIncomeRecurring(transactions, asOf, seen);
   const report = buildReport(transactions, settings, asOf);
   const { alerts } =
     buildAlerts(transactions, report, settings, asOf, {
@@ -159,6 +159,7 @@ function compute(store, asOf) {
   const goals = buildGoals(store.goals, transactions, asOf, netWorth.groups.flatMap((g) => g.accounts));
   const upcoming = buildUpcoming(recurring, asOf, 30);
   const toCards = cardPayments(transactions, accounts, asOf);
+  const movesOut = regularMoves(transactions, allAccounts, asOf, seen);
   // What is bought on a card whose payment is forecast leaves the bank in that
   // payment, so day-to-day spending until payday is what the bank pays itself.
   const paidByCard = new Set(toCards.map((c) => c.accountId).filter(Boolean));
@@ -166,7 +167,7 @@ function compute(store, asOf) {
   const bankBills = paidByCard.size ? detectRecurring(fromBank, asOf, seen).filter((r) => !notBills[r.merchant]) : recurring;
   const runway = buildRunway(allAccounts, paidByCard.size ? buildUpcoming(bankBills, asOf, 30) : upcoming,
     paidByCard.size ? buildReport(fromBank, settings, asOf) : report,
-    incomeRecurring, asOf, activeRecurring(bankBills).filter((r) => r.kind !== 'regular'), toCards);
+    incomeRecurring, asOf, activeRecurring(bankBills).filter((r) => r.kind !== 'regular'), toCards, movesOut);
   const transfers = findTransferPairs(transactions);
   const moves = movesToAsk(transactions, store.state.moves || {}, store.state.overrides || {});
   // One question at a time about a row: not also who it was paid to.
@@ -204,6 +205,7 @@ function compute(store, asOf) {
     debtPayoff: buildDebtPayoff(allAccounts, store.snapshots, asOf, transactions),
     upcoming,
     cardPayments: toCards,
+    regularMoves: movesOut,
     runway,
     // Cards whose bills are counted whole: what is owed on them isn't known.
     cardsCounted: countedCards.length,

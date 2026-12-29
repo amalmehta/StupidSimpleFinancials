@@ -402,6 +402,8 @@ test('a card payment is said with the money it comes out of, before payday or af
   assert.equal(await said([citi], { cardsBefore: 2100, billsBefore: 90, variableBefore: 60 }),
     "$5,000 in checking and savings, less $90 of bills, about $2,100 for your Citi ··4821 payment and about $60 of everyday spending. What goes on the card isn't taken off until it's paid.");
   assert.match(await said([{ ...citi, date: '2027-01-20', inDays: 15 }]), /^\$5,000 in checking and savings\. Your Citi ··4821 payment, about \$2,100, comes after that, around Jan 20(, 2027)?\. /);
+  assert.equal(await said([], { movesBefore: 1000, billsBefore: 90 }), '$5,000 in checking and savings, less $90 of bills and $1,000 of regular transfers.');
+  assert.match(await said([], { incomeSince: 2650, billsBefore: 90 }), /^\$5,000 in checking and savings and \$2,650 of pay due since your last download, less \$90 of bills\.$/);
   assert.match(await said([{ ...citi, accountId: null }], { cardsBefore: 2100 }), /for your Citi card payment\.$/, 'a card not here goes by its bank');
 });
 

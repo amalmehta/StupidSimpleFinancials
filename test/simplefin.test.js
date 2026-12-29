@@ -649,7 +649,7 @@ test('rows stored under the old rules are re-read once, leaving hand-made choice
     assert.deepEqual(store.state.aliases, { 'NETFLIX COM': 'Netflix' }, 'your name for it follows');
     assert.deepEqual(store.state.cleanup.c1.watch.merchants, ['NETFLIX COM'], 'so does the cancellation watch');
     assert.deepEqual(store.state.corrections, { 'NETFLIX COM': { Entertainment: 2 } });
-    assert.equal(store.state.rulesVersion, 12);
+    assert.equal(store.state.rulesVersion, 13);
   } finally {
     process.env.SSF_DATA_DIR = prevDir;
     fs.rmSync(dir, { recursive: true, force: true });
@@ -786,7 +786,7 @@ test('the dashboard says when nothing has been imported for a week or more', asy
   }
 });
 
-test('versions 10 to 12: a Fidelity contribution stored as income, and a Chase transfer to savings, become savings, and AT&amp;T is AT&T', async () => {
+test('versions 10 to 13: a Fidelity contribution stored as income, and a Chase transfer to savings, become savings, and AT&amp;T is AT&T', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ssf-rules10-'));
   const prevDir = process.env.SSF_DATA_DIR;
   process.env.SSF_DATA_DIR = dir;
@@ -801,6 +801,7 @@ test('versions 10 to 12: a Fidelity contribution stored as income, and a Chase t
         { id: 'pay', accountId: 'chk', date: '2026-12-15', description: 'NORTHWIND INC PAYROLL', merchant: 'NORTHWIND INC PAYROLL', amount: 3200, category: 'Income' },
         { id: 'sav', accountId: 'chk', date: '2026-12-20', description: 'ONLINE TRANSFER TO SAV ...7788', merchant: 'ONLINE TRANSFER TO', amount: -300, category: 'Transfer' },
         { id: 'att', accountId: 'chk', date: '2026-12-09', description: 'AT&amp;T *PAYMENT', merchant: merchantName('AT&amp;T *PAYMENT'), amount: -84, category: 'Other', source: 'ofx' },
+        { id: 'phone', accountId: 'chk', date: '2026-12-09', description: 'ATT*BILL PAYMENT', merchant: merchantName('ATT*BILL PAYMENT'), amount: -84, category: 'Other' },
         { id: 'own', accountId: 'chk', date: '2026-12-08', description: 'B&amp;B HARDWARE', merchant: 'The hardware shop', amount: -12, category: 'Fun', source: 'ofx' },
       ],
       overrides: { own: 'Fun' },
@@ -808,12 +809,12 @@ test('versions 10 to 12: a Fidelity contribution stored as income, and a Chase t
     const { Store } = await import(`../server/store.js?rules10=${Date.now()}`);
     const store = new Store('live');
     const by = Object.fromEntries(store.state.transactions.map((t) => [t.id, t.category]));
-    assert.deepEqual(by, { ira: 'Savings', k401: 'Savings', pay: 'Income', sav: 'Savings', att: categorize('AT&T *PAYMENT', -84).category, own: 'Fun' });
+    assert.deepEqual(by, { ira: 'Savings', k401: 'Savings', pay: 'Income', sav: 'Savings', att: 'Utilities', phone: 'Utilities', own: 'Fun' });
     const { att, own } = Object.fromEntries(store.state.transactions.map((t) => [t.id, t]));
     assert.deepEqual([att.description, att.merchant], ['AT&T *PAYMENT', merchantName('AT&T *PAYMENT')]);
     assert.deepEqual([own.description, own.merchant], ['B&B HARDWARE', 'The hardware shop'], 'a name you chose stays');
     assert.equal(store.state.transactions.find((t) => t.id === 'ira').trade, true);
-    assert.equal(store.state.rulesVersion, 12);
+    assert.equal(store.state.rulesVersion, 13);
   } finally {
     process.env.SSF_DATA_DIR = prevDir;
     fs.rmSync(dir, { recursive: true, force: true });
@@ -844,7 +845,7 @@ test('version 9: Amazon, Toast restaurants, Uber Eats and Costco gas on a card a
     const store = new Store('live');
     const by = Object.fromEntries(store.state.transactions.map((t) => [t.id, t.category]));
     assert.deepEqual(by, { amzn: 'Shopping', tst: 'Dining', eats: 'Dining', gas: 'Fuel', trip: 'Transport', whse: 'Groceries', kept: 'Other' });
-    assert.equal(store.state.rulesVersion, 12);
+    assert.equal(store.state.rulesVersion, 13);
   } finally {
     process.env.SSF_DATA_DIR = prevDir;
     fs.rmSync(dir, { recursive: true, force: true });
@@ -873,7 +874,7 @@ test('version 8: a pharmacy is not a gas station, autopay is not a loan, and Fid
     const store = new Store('live');
     const by = Object.fromEntries(store.state.transactions.map((t) => [t.id, t.category]));
     assert.deepEqual(by, { cvs: 'Health', tmo: 'Utilities', fid: 'Savings', gas: 'Fuel', chosen: 'Fuel' });
-    assert.equal(store.state.rulesVersion, 12);
+    assert.equal(store.state.rulesVersion, 13);
   } finally {
     process.env.SSF_DATA_DIR = prevDir;
     fs.rmSync(dir, { recursive: true, force: true });
@@ -903,7 +904,7 @@ test('version 7 makes every branch one merchant, and your name for it follows', 
     assert.equal(by.b.merchant, 'MACY S');
     assert.equal(by.c.merchant, 'SAFEWAY 12', 'a number without # is left alone');
     assert.deepEqual(store.state.aliases, { 'MACY S': "Macy's" }, 'your name for it follows');
-    assert.equal(store.state.rulesVersion, 12);
+    assert.equal(store.state.rulesVersion, 13);
   } finally {
     process.env.SSF_DATA_DIR = prevDir;
     fs.rmSync(dir, { recursive: true, force: true });
@@ -936,7 +937,7 @@ test('version 6: money sent to Fidelity is not Dining, and its Visa bill is a tr
     assert.equal(by.red.category, 'Transfer', 'so is paying the Target card');
     assert.equal(by.deli.category, 'Dining', 'a deli is still a deli');
     assert.equal(by.lunch.category, 'Dining', 'a category you chose is kept');
-    assert.equal(store.state.rulesVersion, 12);
+    assert.equal(store.state.rulesVersion, 13);
   } finally {
     process.env.SSF_DATA_DIR = prevDir;
     fs.rmSync(dir, { recursive: true, force: true });
@@ -967,7 +968,7 @@ test('version 5 re-reads what is still in Other, and leaves what you chose', asy
     assert.equal(by.mine.category, 'Other', 'a category you chose is kept, even Other');
     assert.equal(by.odd.category, 'Other', 'still unknown is still Other');
     assert.equal(by.food.category, 'Dining', 'only Other is re-read');
-    assert.equal(store.state.rulesVersion, 12);
+    assert.equal(store.state.rulesVersion, 13);
   } finally {
     process.env.SSF_DATA_DIR = prevDir;
     fs.rmSync(dir, { recursive: true, force: true });
@@ -1002,7 +1003,7 @@ test('version 4 tidies bank wording in names and makes card payments transfers o
     assert.equal(by.got.category, 'Transfer', 'and arriving on the card is not pay');
     assert.equal(by.kept.category, 'Other', 'a category you chose is kept');
     assert.equal(by.rent.category, 'Housing', 'a mortgage is not a card payment');
-    assert.equal(store.state.rulesVersion, 12);
+    assert.equal(store.state.rulesVersion, 13);
   } finally {
     process.env.SSF_DATA_DIR = prevDir;
     fs.rmSync(dir, { recursive: true, force: true });

@@ -13,9 +13,9 @@ const SEVERITY_RANK = { critical: 0, warn: 1, info: 2 };
  * Paychecks are recurring too. The detector works on spending, so income is
  * flipped negative to run through the same cadence logic.
  */
-export function detectIncomeRecurring(txns, asOf = today()) {
+export function detectIncomeRecurring(txns, asOf = today(), seen = new Map()) {
   const income = txns.filter((t) => t.amount > 0 && t.category === 'Income');
-  return detectRecurring(income.map((t) => ({ ...t, amount: -t.amount })), asOf);
+  return detectRecurring(income.map((t) => ({ ...t, amount: -t.amount })), asOf, seen);
 }
 
 /** "Citi Card Online Payment" is what the bank calls paying your Citi Card. */

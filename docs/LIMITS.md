@@ -78,7 +78,12 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   "APARTMENTS") counts as Housing without asking.
 - **"Left by payday" is an estimate.** It is the balances the app knows, less
   the bills it expects and a usual month's everyday spending for the days
-  between. A bill it hasn't seen three times yet isn't in it. A card payment is,
+  between. A bill it hasn't seen three times yet isn't in it. One due since
+  your last download, or a few days past its day, comes off until it's seen to
+  leave, and pay due since then counts as arrived. A regular transfer to
+  anywhere but checking or savings here comes off too, once the same amount has
+  gone out three times; change the amount and it has to be learned again. A
+  card payment is in it,
   once you've paid that card about monthly three times running: around its
   usual day, for what was bought up to the closing day your past payments
   point to, or your usual payment when they don't point to one. The app can't

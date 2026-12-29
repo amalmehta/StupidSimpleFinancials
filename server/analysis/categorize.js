@@ -98,7 +98,7 @@ const RULES = [
   [/INTERNET TRANSFER|ONLINE TRANSFER|TRANSFER FROM|TRANSFER TO|ONLINE BANKING TRANSFER|INTERNAL TRANSFER/, 'Transfer'],
   // The big utilities as their bank lines actually read: PG&E pays as
   // "PGANDE WEB ONLINE", Southern California Edison as "SO CAL EDISON".
-  [/WASTE MGMT|WASTE MANAGEMENT|REPUBLIC SERVICES|ELECTRIC|POWER|PG&E|PGANDE|SDG&E|SDGE\b|EDISON|DUKE ENERGY|DOMINION ENERGY|XCEL ENERGY|ENTERGY|NATIONAL GRID|EVERSOURCE|CON ED|CONED|UTILIT|WATER DEPT|GAS CO|SEWER|COMCAST|XFINITY|SPECTRUM|VERIZON|AT&T|T-?MOBILE|FIBER|INTERNET/, 'Utilities'],
+  [/WASTE MGMT|WASTE MANAGEMENT|REPUBLIC SERVICES|ELECTRIC|POWER|PG&E|PGANDE|SDG&E|SDGE\b|EDISON|DUKE ENERGY|DOMINION ENERGY|XCEL ENERGY|ENTERGY|NATIONAL GRID|EVERSOURCE|CON ED|CONED|UTILIT|WATER DEPT|GAS CO|SEWER|COMCAST|XFINITY|SPECTRUM|VERIZON|AT&T|\bATT\*|T-?MOBILE|FIBER|INTERNET/, 'Utilities'],
 
   [/WHOLE FOODS|WHOLEFDS|TRADER JOE|SAFEWAY(?! FUEL)|KROGER|ALDI|COSTCO(?! GAS)|SPROUTS|GROCER|SUPERMARKET|PUBLIX|WEGMANS|H-E-B|FOOD MART|INSTACART/, 'Groceries'],
   // Toast ("TST* BURMA SUPERSTAR") only sells for restaurants and cafés.
@@ -351,8 +351,12 @@ function titleWord(w, i) {
 // CALIFORNIA CS 1X", "VERIZON WRLS MYACCT VP".
 const BILLERS = [
   [/^COMCAST\b/, 'Comcast'], [/^(VERIZON|VZWRLSS|VZW)\b/, 'Verizon'], [/^GEICO\b/, 'GEICO'],
-  [/^(AT&T|ATT\b)/, 'AT&T'], [/^PLANET FIT/, 'Planet Fitness'], [/^CVS\b/, 'CVS'],
+  [/^FID BKG SVC\b/, 'Fidelity'], [/^(AT&T|ATT\b)/, 'AT&T'], [/^PLANET FIT/, 'Planet Fitness'], [/^CVS\b/, 'CVS'],
 ];
+
+// Chase's own words for a move between accounts: "Online Transfer to SAV
+// ...9876 transaction#: 1234567890 12/08".
+const CHASE_MOVE = /^ONLINE TRANSFER (TO|FROM) (SAV|CHK)\b\D*(\d{4})\b/;
 
 const NAME_CACHE = new Map();
 
@@ -388,7 +392,8 @@ export function readableName(description) {
     .filter((w) => !/^1?-?\d{3}-\d{3}-?\d{4}$/.test(w) && !/^TRANSACTION#:?$/.test(w))
     .filter((w, i, all) => w !== all[i - 1]); // "NYTIMES*NYTIMES"
   const biller = BILLERS.find(([re]) => re.test(s))?.[1];
-  const name = biller || words.map(titleWord).join(' ').replace(/\s+/g, ' ').trim();
+  const move = s.match(CHASE_MOVE);
+  const name = move ? `Transfer ${move[1].toLowerCase()} ${move[2] === 'SAV' ? 'savings' : 'checking'} ··${move[3]}` : biller || words.map(titleWord).join(' ').replace(/\s+/g, ' ').trim();
   const out = name || raw;
   if (NAME_CACHE.size > 20000) NAME_CACHE.clear();
   NAME_CACHE.set(raw, out);

@@ -668,7 +668,11 @@ test('everyday Chase checking rows are read as what they are', async () => {
   ];
   for (const [d, amt, want] of cases) assert.equal(categorize(d, amt).category, want, d);
   assert.equal(readableName('TMOBILE*AUTO PAY 800-937-8997 WA'), 'Tmobile Auto Pay', 'no support line in the name');
-  assert.equal(readableName('Online Transfer to SAV ...5678 transaction#: 12345678901'), 'Online Transfer to Sav ...5678');
+  assert.equal(readableName('Online Transfer to SAV ...5678 transaction#: 12345678901'), 'Transfer to savings ··5678');
+  assert.equal(readableName('Online Transfer to SAV ...9876 transaction#: 20881 12/08'), 'Transfer to savings ··9876');
+  assert.equal(readableName('Online Transfer from CHK ...1234 transaction#: 208'), 'Transfer from checking ··1234');
+  assert.equal(readableName('FID BKG SVC LLC MONEYLINE PPD ID: 1035141383'), 'Fidelity');
+  assert.deepEqual([readableName('ATT*BILL PAYMENT'), categorize('ATT*BILL PAYMENT', -84).category, categorize('HYATT*GRAND', -84).category === 'Utilities'], ['AT&T', 'Utilities', false]);
 });
 
 test('everyday Citi card rows are read as what they are', async () => {

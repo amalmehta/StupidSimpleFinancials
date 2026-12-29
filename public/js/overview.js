@@ -547,6 +547,8 @@ export function sparkline(history, flagged) {
 /** The next payment to each card, as rows for the lists of what's coming. */
 const cardsDue = () => (data.cardPayments || []).map((c) => ({ ...c, card: true, name: cardName(c) }));
 const cardName = (c, d = data) => (d.accounts || []).find((a) => a.id === c.accountId)?.name || `${nameOf(c.merchant).replace(/( (autopay|payment|e-?pay(ment)?|pmt|card|online))+$/i, '')} card`;
+/** Money you regularly move out of checking or savings, in the same lists. */
+const movesDue = () => (data.regularMoves || []).map((m) => ({ ...m, move: true }));
 const byDay = (a, b) => a.inDays - b.inDays;
 
 /** What is about to be charged: the next few bills and subscriptions, and a way to all of them. */
@@ -554,7 +556,7 @@ export function renderComingUp() {
   const kindOf = new Map((data.activeRecurring || []).map((s) => [s.merchant, s.kind || (!s.essential && !s.variable ? 'subscription' : 'bill')]));
   const fixed = (data.activeRecurring || []).filter((s) => kindOf.get(s.merchant) !== 'regular');
   const next = (data.upcoming?.items || []).filter((i) => kindOf.has(i.merchant) && kindOf.get(i.merchant) !== 'regular')
-    .concat(cardsDue()).sort(byDay).slice(0, 3);
+    .concat(cardsDue(), movesDue()).sort(byDay).slice(0, 3);
   if (!fixed.length && !next.length) {
     $('#coming-body').innerHTML = paydayLine() + '<p class="quiet-line">Nothing that repeats has turned up yet. Bills and subscriptions show here once each has charged twice.</p>';
     return;
@@ -566,8 +568,8 @@ export function renderComingUp() {
 
 /**
  * Will the money last until payday? What's in checking and savings, less the
- * bills and card payments due by then and what you usually spend in as many
- * days. A card payment after payday is said too, since it's coming. Left out
+ * bills, card payments and regular transfers due by then and what you usually
+ * spend in as many days. A card payment after payday is said too, since it's coming. Left out
  * while the downloads are behind: last month's balance can't answer it.
  */
 export function paydayLine(d = data) {
@@ -586,6 +588,7 @@ export function paydayLine(d = data) {
   const payment = (c) => `your ${esc(cardName(c, d))} payment`;
   const uses = [r.billsBefore > 0 && `${money(r.billsBefore)} of bills`,
     before.length > 0 && `about ${money(r.cardsBefore)} for ${before.length === 1 ? payment(before[0]) : `${before.length} card payments`}`,
+    r.movesBefore > 0 && `${money(r.movesBefore)} of regular transfers`,
     r.variableBefore > 0 && `about ${money(r.variableBefore)} of everyday spending`].filter(Boolean);
   const later = after.length === 1 ? ` ${payment(after[0]).replace(/^y/, 'Y')}, about ${money(after[0].amount)}, comes after that, around ${esc(dt(after[0].date))}.`
     : after.length ? ` ${after.length} card payments, about ${money(after.reduce((n, c) => n + c.amount, 0))} in all, come after that.` : '';
@@ -593,19 +596,19 @@ export function paydayLine(d = data) {
   const onCard = cards.some((c) => c.accountId) ? ` What goes on ${cards.length === 1 ? 'the card' : 'your cards'} isn't taken off until it's paid.` : '';
   return `<div class="payday${short ? ' short' : ''}">
       <div class="name">${short ? `About ${money(r.shortfall)} short ${until}${day ? `, ${esc(day)}` : ''}` : `About ${money(r.projected)} left by ${esc(by)}`}</div>
-      <div class="meta">${money(r.available)} in checking and savings${r.incomeToday > 0 ? ` and ${money(r.incomeToday)} of pay due today` : ''}${uses.length ? `, less ${uses.length < 3 ? uses.join(' and ') : `${uses.slice(0, -1).join(', ')} and ${uses[uses.length - 1]}`}` : ''}.${later}${onCard}${r.owedOnCards > 0 ? ` You also owe ${money(r.owedOnCards)} on cards.` : r.cardsUnknown ? ' What you owe on cards comes out of that too.' : ''}</div>
+      <div class="meta">${money(r.available)} in checking and savings${r.incomeToday > 0 ? ` and ${money(r.incomeToday)} of pay due today` : ''}${r.incomeSince > 0 ? ` and ${money(r.incomeSince)} of pay due since your last download` : ''}${uses.length ? `, less ${uses.length < 3 ? uses.join(' and ') : `${uses.slice(0, -1).join(', ')} and ${uses[uses.length - 1]}`}` : ''}.${later}${onCard}${r.owedOnCards > 0 ? ` You also owe ${money(r.owedOnCards)} on cards.` : r.cardsUnknown ? ' What you owe on cards comes out of that too.' : ''}</div>
     </div>`;
 }
 
 /** One charge that is on its way: what, when, how much. */
 function dueRow(i) {
-  const when = i.inDays === 0 ? 'today' : i.inDays === 1 ? 'tomorrow' : `in ${i.inDays} days`;
-  const category = i.card ? 'Debt' : (data.activeRecurring || []).find((s) => s.merchant === i.merchant)?.category;
+  const when = i.inDays < 0 ? `due ${dt(i.date)}` : i.inDays === 0 ? 'today' : i.inDays === 1 ? 'tomorrow' : `in ${i.inDays} days`;
+  const category = i.card ? 'Debt' : i.move ? i.category : (data.activeRecurring || []).find((s) => s.merchant === i.merchant)?.category;
   return `
       <div class="row with-ico">
         ${catIcon(category)}
         <div style="min-width:0"><div class="name">${i.card ? `${esc(i.name)} payment` : esc(nameOf(i.merchant))}</div>
-          <div class="meta">${esc(when)} · ${esc(dt(i.date))}${i.variable ? ' · amount varies' : ''}${i.card ? (i.from === 'bought' ? ' · already spent' : ' · your usual amount') : ''}</div></div>
+          <div class="meta">${esc(when)} · ${i.inDays < 0 ? 'not in yet' : esc(dt(i.date))}${i.variable ? ' · amount varies' : ''}${i.card ? (i.from === 'bought' ? ' · already spent' : ' · your usual amount') : i.move ? ' · moved, not spent' : ''}</div></div>
         <div class="amt">${i.card ? `about ${money(i.amount)}` : money(i.amount, { cents: true })}</div>
       </div>`;
 }
@@ -704,7 +707,8 @@ export function renderSubs() {
   // someone opens Bills with.
   const fixed = new Set([...subs, ...bills].map((s) => s.merchant));
   const toCards = cardsDue();
-  const ahead = (data.upcoming?.items || []).filter((i) => fixed.has(i.merchant)).concat(toCards).sort(byDay);
+  const moves = movesDue();
+  const ahead = (data.upcoming?.items || []).filter((i) => fixed.has(i.merchant)).concat(toCards, moves).sort(byDay);
   const week = ahead.filter((i) => i.inDays <= 7);
   const soon = week.length ? week : ahead.slice(0, 1);
   const dueCard = !soon.length ? '' : `
@@ -721,6 +725,11 @@ export function renderSubs() {
     <section class="card" id="bills-cards">
       <div class="card-head"><h2>Card payments</h2><p>${toCards.length === 1 ? 'Pays' : 'Pay'} for things already counted</p></div>
       <div class="rows">${toCards.map(dueRow).join('')}</div>
+    </section>` : '') +
+    (moves.length ? `
+    <section class="card" id="bills-moves">
+      <div class="card-head"><h2>Regular transfers</h2><p>Yours to move, so not counted as spending</p></div>
+      <div class="rows">${moves.map(dueRow).join('')}</div>
     </section>` : '') +
     // Recurring, but a habit rather than a commitment: no per-year total,
     // which read as money already spoken for.

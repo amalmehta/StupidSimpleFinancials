@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { cardPayments } from '../server/analysis/card-payments.js';
+import { detectIncomeRecurring } from '../server/analysis/alerts.js';
+import { cardPayments, regularMoves } from '../server/analysis/card-payments.js';
 import { buildBudget, buildGoals, runEnvelopes, suggestBudgets, budgetFor } from '../server/analysis/budget.js';
 import { buildNetWorth, buildDebtPayoff, estimatePast, makeSnapshot, normalizeAccount } from '../server/analysis/networth.js';
 import {
@@ -554,6 +555,61 @@ test('a card payment due before payday comes off what is left by it, and one aft
   assert.deepEqual([at('2027-01-10').cardsBefore, at('2027-01-10').projected], [0, 5000]);
   assert.equal(at('2027-01-15').owedOnCards, 0, 'said by its payment, not a second time as owed');
   assert.equal(at('2027-01-15', []).owedOnCards, 2180);
+});
+
+test('a bill just past its day, or due since the last download, still comes off; pay due since then goes on', () => {
+  const each = (merchant, day, amount, category) => [9, 10, 11].map((m) => ({ id: `${merchant}${m}`, accountId: 'c', date: `2026-${String(m).padStart(2, '0')}-${day}`, description: merchant, merchant, amount, category }));
+  const rent = each('RENT', '28', -1850, 'Housing');
+  const pay = each('PAYROLL', '27', 2650, 'Income');
+  const at = (asOf, through, rows = rent, account = {}) => {
+    const seen = new Map([['c', through]]);
+    const bills = detectRecurring(rent, asOf, seen);
+    return buildRunway([{ id: 'c', kind: 'checking', balance: 5000, balanceDate: through, lastActivity: through, lastSeen: through, ...account }], buildUpcoming(bills, asOf, 30), { baseline: { spend: 1850 } },
+      rows === rent ? [] : detectIncomeRecurring(pay, asOf, seen), asOf, bills);
+  };
+  // No payday known, so 30 days: December's rent and January's.
+  assert.equal(at('2026-12-27', '2026-12-26').billsBefore, 1850);
+  assert.equal(at('2026-12-29', '2026-12-26').billsBefore, 3700, "December's dropped out on the 29th");
+  assert.equal(at('2026-12-30', '2026-12-30').billsBefore, 3700, 'the 28th fell on a weekend: up to date, and still to come');
+  assert.equal(at('2027-01-06', '2027-01-06').billsBefore, 1850, 'nine days on, up to date and never seen: not expected');
+  const r = at('2026-12-29', '2026-12-26', pay);
+  assert.deepEqual([r.incomeSince, r.nextIncome, r.billsBefore, r.projected], [2650, '2027-01-27', 1850, 5800]);
+  assert.equal(at('2026-12-29', '2026-12-29', pay).incomeSince, 0, 'up to date, it is late, and not to be counted on');
+  // A balance typed in today has the rent and the pay in it already.
+  const typed = at('2026-12-29', '2026-12-26', pay, { balanceDate: '2026-12-29', balanceByHand: true });
+  assert.deepEqual([typed.incomeSince, typed.billsBefore, typed.nextIncome, typed.projected], [0, 0, '2027-01-27', 5000]);
+});
+
+// --------------------------------------------------------- regular transfers out
+const BANKS_HERE = [{ id: 'chk', name: 'Chase ··1234', kind: 'checking', balance: 5000 }, { id: 'sav', name: 'Chase savings ··5678', kind: 'savings', balance: 900 }, { id: 'fid', name: 'Fidelity', kind: 'investment' }];
+const monthlyMove = (description, amount, { day = '03', months = [9, 10, 11, 12], accountId = 'chk', category = 'Savings' } = {}) => months.map((m) => {
+  const date = `2026-${String(m).padStart(2, '0')}-${day}`;
+  return { id: `${accountId}-${date}-${description}-${amount}`, accountId, date, description, merchant: description.replace(/ ·.*/, ''), amount, category };
+});
+const movesAt = (rows, asOf = '2027-01-01') => regularMoves(rows.flat().sort((a, b) => (a.date < b.date ? -1 : 1)), BANKS_HERE, asOf).map((m) => [m.merchant, m.amount, m.date, m.inDays]);
+
+test('money you move out regularly is expected again, and moves between your own checking and savings are not', () => {
+  const fidelity = monthlyMove('FID BKG SVC LLC MONEYLINE', -1000);
+  assert.deepEqual(movesAt([fidelity]), [['FID BKG SVC LLC MONEYLINE', 1000, '2027-01-03', 2]]);
+  // Its other side on a brokerage here: still gone from the bank.
+  assert.equal(movesAt([fidelity, monthlyMove('CASH CONTRIBUTION', 1000, { accountId: 'fid' })]).length, 1);
+  // Two amounts in one wording are two transfers, each on its own day.
+  const to = (last4, amount, more) => monthlyMove(`ONLINE TRANSFER TO · SAV ...${last4}`, amount, more);
+  assert.deepEqual(movesAt([to('9999', -300), to('8888', -75, { day: '20' })]).map((m) => m[1]), [300, 75]);
+  // Between accounts here: by the other side, or by its number while savings isn't up to date.
+  assert.deepEqual(movesAt([to('0000', -300), monthlyMove('TRANSFER FROM CHK', 300, { accountId: 'sav', months: [9, 10] })]), []);
+  assert.deepEqual(movesAt([to('5678', -300)]), []);
+  // A card payment has its own line, twice isn't a rhythm, and one that stopped is over.
+  assert.deepEqual(movesAt([monthlyMove('CITI AUTOPAY PAYMENT', -640, { category: 'Transfer' })]), []);
+  assert.deepEqual(movesAt([monthlyMove('WIRE OUT', -300, { months: [11, 12] })]), []);
+  assert.deepEqual(movesAt([monthlyMove('WIRE OUT', -300, { months: [5, 6, 7, 8] })]), []);
+});
+
+test('a regular transfer due before payday comes off what is left by it', () => {
+  const pay = [{ merchant: 'PAYROLL', typicalAmount: 2650, cadence: 'monthly', cadenceDays: 30, nextExpected: '2027-01-15' }];
+  const moves = regularMoves([...monthlyMove('FID BKG SVC LLC MONEYLINE', -1000), ...monthlyMove('WIRE OUT', -200, { day: '20' })].sort((a, b) => (a.date < b.date ? -1 : 1)), BANKS_HERE, '2027-01-01');
+  const r = buildRunway(BANKS_HERE.slice(0, 1), buildUpcoming([], '2027-01-01', 30), { baseline: { spend: 0 } }, pay, '2027-01-01', [], [], moves);
+  assert.deepEqual([r.movesBefore, r.projected], [1000, 4000], 'it read $5,000 left, with $1,000 of it leaving on the 3rd');
 });
 
 test('runway says it does not know rather than implying zero', () => {

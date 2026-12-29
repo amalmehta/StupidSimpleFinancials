@@ -907,7 +907,7 @@ test('a #link opens the tab it reads like', async () => {
   for (const v of VIEWS) assert.equal(viewFromHash(`#${hashFor(v)}`), v, `${v} round-trips`);
 });
 
-test('the Mac app wraps the same page, listens on this Mac only, and opens bank files from Finder', () => {
+test('the Mac app wraps the same page, listens on this Mac only, and opens bank files from Finder', async () => {
   // The Mac app isn't run by these tests, so what its three files must say is checked here.
   const read = (f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
   for (const f of ['inter-latin.woff2', 'newsreader-latin.woff2', 'OFL-Inter.txt', 'OFL-Newsreader.txt']) {
@@ -923,6 +923,18 @@ test('the Mac app wraps the same page, listens on this Mac only, and opens bank 
   assert.match(swift, /env\["SSF_HOST"\] = "127\.0\.0\.1"/, 'listens on this Mac only');
   assert.match(swift, /window\.ssfOpenFiles && window\.ssfOpenFiles\(/, "Finder's Open With and the Dock icon hand files to the page");
   assert.match(swift, /NSApp\.dockTile\.badgeLabel = count > 0 \? String\(count\) : nil/);
+
+  // Its View menu is the sidebar: every screen, in the same order.
+  const { VIEWS, hashFor } = await import('../public/views.js');
+  const menu = swift.slice(swift.indexOf('let views: [(String, String)]'), swift.indexOf('var viewItems'));
+  assert.deepEqual([...menu.matchAll(/\("[^"]+", "([^"]+)"\)/g)].map((m) => m[1]), VIEWS.map(hashFor));
+
+  // What it says before the page is there is for the person, not for a programmer.
+  assert.ok(read('server/index.js').includes('Already running') && swift.includes('contains("Already running")'), 'the refusal it knows is the one the server gives');
+  const said = swift.slice(swift.indexOf('func showOpening()'), swift.indexOf('// MARK: navigation'));
+  const words = [...said.matchAll(/(?:title|body): "([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(words.length, 14);
+  for (const w of words) assert.doesNotMatch(w, /server|\bnode\b|\bcode\b|error|something went wrong|\.log/i, w);
 });
 
 test('dates and schedules are said in everyday words, the same on the page and in the alerts', async () => {

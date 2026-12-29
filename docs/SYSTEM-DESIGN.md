@@ -226,7 +226,10 @@ flowchart LR
   (`node.entitlements`). Run with `swift run`, the app uses the Mac's own.
 - **Start-up**: starts the server on port 0 and reads the port it bound from
   its first line of output. No fixed port, so it can't collide with
-  `npm start` or another copy.
+  `npm start` or another copy. A slow start is left to finish: after 10 s the
+  window says so, and after a minute it offers to start again. Only a server
+  that has stopped is a problem, and each kind says what to do about it. Until
+  the page is there, the window's messages use the page's colours and type.
 - **Shutdown**: SIGTERM on quit, which the server answers by flushing; SIGKILL
   only after 3 s. If the app dies without quitting, the server sees its input
   close (`SSF_STOP_WITH_STDIN`) and stops too.
@@ -237,6 +240,8 @@ flowchart LR
   downloads (to a save panel), and `Notification` (a small script turns the
   page's calls into `UNUserNotificationCenter` ones).
 - **Links** to anything but the app's own server open in the browser.
+- **View menu**: the sidebar's screens; the page posts `{type: 'investments', has}`
+  so Investments can be chosen when there are some.
 - **Dock badge**: the page posts `{type: 'badge', count}` to the `ssf`
   message handler whenever it redraws the header; the count is the same one
   as "N things to look at", 0 when locked or on sample data.

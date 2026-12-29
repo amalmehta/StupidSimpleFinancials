@@ -156,7 +156,7 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`js/budget.js`](../public/js/budget.js) | 334 | The Budget screen and goals |
 | [`js/networth.js`](../public/js/networth.js) | 267 | The Net worth screen |
 | [`js/browser.js`](../public/js/browser.js) | 455 | The Transactions screen: filters, paging, a category in place, the box that renames a shop or adds a note, bulk changes |
-| [`js/reports.js`](../public/js/reports.js) | 659 | Reports, Investments, sharing and separate books |
+| [`js/reports.js`](../public/js/reports.js) | 660 | Reports, Investments, sharing and separate books |
 | [`js/palette.js`](../public/js/palette.js) | 238 | Light and dark, Search and keyboard shortcuts |
 | [`views.js`](../public/views.js) | 81 | The eight tabs and the `#links` that open them (`#overview`, `#net-worth`), apart from the rest so the tests can import it |
 | [`styles.css`](../public/styles.css) | 1246 | One stylesheet: the colours, type and controls. CSS custom properties drive light and dark |
@@ -168,7 +168,7 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 
 | File | Lines | What it is |
 | --- | --- | --- |
-| [`main.swift`](../mac/Sources/StupidSimpleFinancials/main.swift) | 555 | The app: starts the server, the window, menus and shortcuts, save and open panels, native confirm and prompt, Mac notifications |
+| [`main.swift`](../mac/Sources/StupidSimpleFinancials/main.swift) | 642 | The app: starts the server, the window, menus and shortcuts, save and open panels, native confirm and prompt, Mac notifications |
 | [`build-app.sh`](../mac/build-app.sh) | 113 | Builds the universal app into `mac/build/`, with its own Node, `server/` and `public/`; `--install` copies it to Applications, `--dmg` makes the download, signed and notarized if you have the certificate |
 | [`node.entitlements`](../mac/node.entitlements) | 8 | The two permissions Node needs to run under Apple's hardened runtime |
 | [`Package.swift`](../mac/Package.swift) | 10 | Swift Package Manager target, macOS 13+ |
@@ -187,7 +187,7 @@ Every suite runs offline against a temporary data directory; nothing touches
 | [`security.test.js`](../test/security.test.js) | 985 | One test per critical finding: silent corruption loss, no auth, plaintext at rest, plaintext credentials, no backups, writes lost on exit |
 | [`notify.test.js`](../test/notify.test.js) | 412 | Flags marked sent when delivery failed, 4am pop-ups, forged notification bodies |
 | [`simplefin.test.js`](../test/simplefin.test.js) | 992 | The whole SimpleFIN protocol surface against an injected `fetch` |
-| [`product.test.js`](../test/product.test.js) | 1148 | Envelopes, goals, net worth, debt payoff, cash flow, forecasting, transfer pairing |
+| [`product.test.js`](../test/product.test.js) | 1160 | Envelopes, goals, net worth, debt payoff, cash flow, forecasting, transfer pairing |
 | [`competing.test.js`](../test/competing.test.js) | 538 | Migration, household sharing, profiles, currency conversion, learned categorisation, investment performance |
 | [`coach.test.js`](../test/coach.test.js) | 360 | That a detected run arrives while it can still be changed, with something to do about it |
 | [`leakage.test.js`](../test/leakage.test.js) | 344 | Habits, delivery, the watch list, that nothing is counted twice, and the "I don't use this" round trip |

@@ -224,6 +224,7 @@ export function updateInvestNav() {
   const has = (data?.accounts || []).some((a) => a.holdings?.length);
   const btn = $('#nav-investments');
   if (btn) btn.hidden = $('#menu-investments').hidden = !has;
+  window.webkit?.messageHandlers?.ssf?.postMessage({ type: 'investments', has }); // the Mac app's View menu
   // Deliberately no redirect away from the view when `has` is false: a refresh
   // that lands before holdings are known would yank the page out from under
   // someone reading it. The view has an empty state for exactly this.

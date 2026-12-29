@@ -48,9 +48,12 @@ version, [Releasing](RELEASING.md).
 - **The server** runs inside the app, on 127.0.0.1 and a port picked at
   launch, and stops when you quit. Its log is in
   `~/Library/Logs/Stupid Simple Financials/server.log`.
-- **Menus**: ⌘1–⌘6 for Overview, Budget, Bills, Transactions, Net worth and Reports;
-  ⌘O to add a download from your bank; ⌘, for Settings; ⇧⌘S to save a
-  spreadsheet; ⌘F or ⌘K to search; ⌘+ and ⌘− to zoom.
+- **Slow to open?** On a busy Mac it can take half a minute. After ten seconds
+  it says so, and after a minute it offers to start again; it opens by itself
+  when it's ready.
+- **Menus**: ⌘1–⌘8 for the sidebar's screens, in its order (Investments, ⌘7,
+  once you have some); ⌘O to add a download from your bank; ⌘, for Settings;
+  ⇧⌘S to save a spreadsheet; ⌘F or ⌘K to search; ⌘+ and ⌘− to zoom.
 - **Bank files from Finder**: drop a CSV, OFX or QFX on the window or the
   Dock icon, or right-click it → Open With → Stupid Simple Financials. The
   app is never made the default for CSV files.

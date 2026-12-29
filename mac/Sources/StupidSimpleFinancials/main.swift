@@ -25,9 +25,16 @@ final class Server {
     private var log: FileHandle?
     private var alive: Pipe?   // held open for as long as this app runs
     var onReady: ((URL) -> Void)?
-    var onExit: ((String) -> Void)?
+    var onSlow: ((Slow) -> Void)?
+    var onExit: ((Trouble) -> Void)?
     private var announced = false
     private var stopping = false
+    /// Which start this is. What an earlier one still has to say (its exit, its
+    /// clock) is about a server that is gone, so it is not passed on.
+    private var attempt = 0
+
+    enum Slow { case aWhile, veryLong }
+    enum Trouble { case incomplete, alreadyOpen, didNotOpen, closed }
 
     /// Where the data lives. SSF_DATA_DIR, as for the server, points it elsewhere
     /// (a test copy, or a folder you keep somewhere else).
@@ -91,14 +98,16 @@ final class Server {
     }
 
     func start() {
-        guard let root = Server.appRoot else { onExit?("The app's files are missing from the bundle. Rebuild it with mac/build-app.sh."); return }
-        guard let node = Server.findNode() else { onExit?("Part of the app is missing. Download it again."); return }
+        guard let root = Server.appRoot else { onExit?(.incomplete); return }
+        guard let node = Server.findNode() else { onExit?(.incomplete); return }
         try? FileManager.default.createDirectory(at: Server.dataDir, withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])
         try? FileManager.default.createDirectory(at: Server.logFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         FileManager.default.createFile(atPath: Server.logFile.path, contents: nil)
         log = try? FileHandle(forWritingTo: Server.logFile)
 
+        attempt += 1
+        let this = attempt
         let alive = Pipe()
         self.alive = alive
         let p = Process()
@@ -117,10 +126,12 @@ final class Server {
         p.standardError = out
         out.fileHandleForReading.readabilityHandler = { [weak self] h in
             let data = h.availableData
-            guard !data.isEmpty, let self else { return }
+            guard !data.isEmpty, let self, self.attempt == this else { return }
             self.log?.write(data)
             guard !self.announced, let s = String(data: data, encoding: .utf8) else { return }
             self.buffer += s
+            // Refused because another copy is open: the address it gives is that copy's.
+            if self.buffer.contains("Already running") { return }
             if let r = self.buffer.range(of: #"http://127\.0\.0\.1:(\d+)"#, options: .regularExpression),
                let url = URL(string: String(self.buffer[r]) + "/") {
                 self.announced = true
@@ -128,17 +139,20 @@ final class Server {
             }
         }
         p.terminationHandler = { [weak self] proc in
-            guard let self, !self.stopping else { return }
-            let why = proc.terminationStatus == 3
-                ? "Another copy of the app is already open with your data. Quit that one, then try again."
-                : "The app's server stopped (code \(proc.terminationStatus))."
-            DispatchQueue.main.async { self.onExit?(why) }
+            DispatchQueue.main.async {
+                guard let self, self.attempt == this, !self.stopping else { return }
+                self.onExit?(proc.terminationStatus == 3 ? .alreadyOpen : self.announced ? .closed : .didNotOpen)
+            }
         }
-        do { try p.run() } catch { onExit?("Couldn't start Node: \(error.localizedDescription)"); return }
+        do { try p.run() } catch { onExit?(.didNotOpen); return }
         process = p
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
-            guard let self, !self.announced, !self.stopping else { return }
-            self.onExit?("The app's server didn't start within 20 seconds.")
+        // Slow is not broken: on a busy Mac this can take half a minute. It is
+        // left to finish, and the page opens when it does.
+        for (after, slow) in [(10.0, Slow.aWhile), (60.0, Slow.veryLong)] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
+                guard let self, self.attempt == this, !self.announced, !self.stopping, p.isRunning else { return }
+                self.onSlow?(slow)
+            }
         }
     }
 
@@ -183,7 +197,7 @@ let notificationShim = """
 """
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
-                         WKScriptMessageHandler, WKDownloadDelegate, UNUserNotificationCenterDelegate {
+                         WKScriptMessageHandler, WKDownloadDelegate, UNUserNotificationCenterDelegate, NSMenuItemValidation {
     var window: NSWindow!
     var webView: WKWebView!
     let server = Server()
@@ -195,6 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()   // keeps the theme and the last tab between launches
+        config.preferences.tabFocusesLinks = true   // Tab reaches everything you can press, as in a browser
         config.applicationNameForUserAgent = "StupidSimpleFinancialsMac/1.0"
         config.userContentController.add(self, name: "ssf")
         config.userContentController.addUserScript(
@@ -220,14 +235,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window.center()
         window.setFrameAutosaveName("\(appName) Main Window")
         window.makeKeyAndOrderFront(nil)
-        showMessage(title: "Opening…", body: "Reading your accounts.", button: nil)
+        showOpening()
 
         server.onReady = { [weak self] url in
             self?.home = url
             self?.webView.load(URLRequest(url: url))
             self?.syncNotificationPermission()
         }
-        server.onExit = { [weak self] reason in self?.showProblem(reason) }
+        server.onSlow = { [weak self] slow in self?.showSlow(slow) }
+        server.onExit = { [weak self] trouble in self?.showProblem(trouble) }
         server.start()
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -262,31 +278,90 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         if let url = webView.url, isApp(url) { pageReady = true; deliverOpenedFiles() }
     }
 
+    /// macOS can close the page to free memory, which left an empty window.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard pageReady, let home else { return }
+        pageReady = false
+        webView.load(URLRequest(url: home))
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) { server.stop() }
 
     // MARK: messages in the window
 
-    func showMessage(title: String, body: String, button: (label: String, href: String)?) {
-        let esc = { (s: String) in s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;") }
-        let action = button.map { "<a href=\"\($0.href)\">\(esc($0.label))</a>" } ?? ""
+    /// A file of the page's own, for a message shown before there is a server to ask.
+    func own(_ file: String) -> Data? { Server.appRoot.flatMap { try? Data(contentsOf: $0.appendingPathComponent("public/\(file)")) } }
+
+    /// The window before the page is there, or when it can't be: one thing said,
+    /// at most one thing to press. The colours and type are the page's.
+    func showMessage(title: String, body: String, waiting: Bool = false,
+                     button: (label: String, href: String)? = nil, details: Bool = false) {
+        let icon = own("icon.svg").flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        let face = own("fonts/newsreader-latin.woff2")?.base64EncodedString() ?? ""
         let html = """
-        <!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light dark">
-        <style>body{font:15px/1.55 -apple-system;display:grid;place-items:center;height:100vh;margin:0;color:#465260;background:#f6f8fa}
-        @media (prefers-color-scheme:dark){body{background:#0f1419;color:#b7c0ca}h1{color:#e7ebef}}
-        div{text-align:center;max-width:460px;padding:24px}h1{font:500 28px/1.2 "New York",Georgia,serif;color:#1c1e21;margin:0 0 10px}
-        p{margin:0 0 6px}code{font-size:12.5px}a{display:inline-block;margin-top:16px;padding:8px 18px;border-radius:999px;background:#2f5d8a;color:#fff;
-        text-decoration:none;font-weight:600}@media (prefers-color-scheme:dark){a{background:#8db6dd;color:#10161c}}</style>
-        <div><h1>\(esc(title))</h1><p>\(body)</p>\(action)</div>
+        <!doctype html><html lang="en"><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>\(title)</title>
+        <style>
+        @font-face{font-family:Newsreader;font-weight:400 600;src:url(data:font/woff2;base64,\(face))}
+        :root{--bg:#f6f8fa;--text:#14202c;--muted:#465260;--accent:#1d4f80;--on:#fff;--line:#dce1e7}
+        @media (prefers-color-scheme:dark){:root{--bg:#0f1419;--text:#e7ebef;--muted:#b7c0ca;--accent:#8cbbe8;--on:#0d1721;--line:#2d3641}}
+        body{font:15px/1.55 -apple-system;display:grid;place-items:center;height:100vh;margin:0;color:var(--muted);background:var(--bg);
+          cursor:default;-webkit-user-select:none}
+        main{text-align:center;max-width:400px;padding:24px 24px 72px}
+        svg{width:64px;height:64px;display:block;margin:0 auto 22px}
+        h1{font:500 30px/1.2 Newsreader,Georgia,serif;color:var(--text);margin:0 0 8px}p{margin:0}
+        .bar{width:160px;height:3px;border-radius:2px;margin:24px auto 0;background:var(--line);overflow:hidden}
+        .bar i{display:block;width:40%;height:100%;border-radius:2px;background:var(--accent);animation:go 1.6s ease-in-out infinite}
+        @keyframes go{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+        @media (prefers-reduced-motion:reduce){.bar i{animation:none;width:100%;opacity:.45}}
+        .go{display:inline-block;margin-top:22px;padding:9px 18px;border-radius:8px;background:var(--accent);color:var(--on);text-decoration:none;font-weight:600}
+        .bar + .go{background:none;color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+        .more{display:block;margin-top:16px;color:var(--muted);font-size:13px;text-underline-offset:3px}
+        a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+        </style>
+        <main role="status">\(icon)<h1>\(title)</h1><p>\(body)</p>\
+        \(waiting ? "<div class=\"bar\" aria-hidden=\"true\"><i></i></div>" : "")\
+        \(button.map { "<a class=\"go\" href=\"\($0.href)\">\($0.label)</a>" } ?? "")\
+        \(details ? "<a class=\"more\" href=\"ssf://details\">Show the technical details</a>" : "")</main></html>
         """
         pageReady = false
         webView.loadHTMLString(html, baseURL: nil)
     }
 
-    func showProblem(_ reason: String) {
-        showMessage(title: "Something went wrong",
-                    body: "\(reason)<br>The details are in <code>~/Library/Logs/\(appName)/server.log</code>.",
-                    button: ("Try again", "ssf://restart"))
+    func showOpening() { showMessage(title: "Opening…", body: "Reading your accounts.", waiting: true) }
+
+    func showSlow(_ slow: Server.Slow) {
+        switch slow {
+        case .aWhile:
+            showMessage(title: "Still opening…",
+                        body: "This is taking longer than usual, as it can when your Mac is busy. There is nothing you need to do.",
+                        waiting: true)
+        case .veryLong:
+            showMessage(title: "Still opening…",
+                        body: "It has been a minute. You can keep waiting, or start again. Your data stays as it is either way.",
+                        waiting: true, button: ("Start again", "ssf://restart"))
+        }
+    }
+
+    func showProblem(_ trouble: Server.Trouble) {
+        switch trouble {
+        case .incomplete:
+            showMessage(title: "Part of the app is missing",
+                        body: "Download it again and put the new copy in Applications. Your data is kept somewhere else, so it stays.",
+                        button: ("Download it again", releasesURL.absoluteString))
+        case .alreadyOpen:
+            showMessage(title: "It's already open",
+                        body: "Another copy is using your data. Go on with that one, or quit it and try again here.",
+                        button: ("Try again", "ssf://restart"))
+        case .didNotOpen:
+            showMessage(title: "It didn't open",
+                        body: "Something stopped it. Your data is still on this Mac. If trying again doesn't help, restart your Mac.",
+                        button: ("Try again", "ssf://restart"), details: true)
+        case .closed:
+            showMessage(title: "It stopped working",
+                        body: "Everything you had saved is still on this Mac. Open it again to carry on.",
+                        button: ("Open it again", "ssf://restart"), details: true)
+        }
     }
 
     // MARK: navigation
@@ -301,7 +376,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         guard let url = action.request.url else { return decisionHandler(.cancel) }
         if action.shouldPerformDownload { return decisionHandler(.download) }
         if url.scheme == "ssf" {
-            if url.host == "restart" { showMessage(title: "Opening…", body: "Reading your accounts.", button: nil); server.restart() }
+            if url.host == "restart" { showOpening(); server.restart() }
+            if url.host == "details" { NSWorkspace.shared.activateFileViewerSelecting([Server.logFile]) }
             return decisionHandler(.cancel)
         }
         if url.scheme == "about" || url.scheme == "blob" || url.scheme == "data" || isApp(url) {
@@ -413,6 +489,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         } else if type == "badge" {
             let count = body["count"] as? Int ?? 0
             NSApp.dockTile.badgeLabel = count > 0 ? String(count) : nil
+        } else if type == "investments" {
+            hasInvestments = body["has"] as? Bool ?? false
         } else if type == "notify" {
             let content = UNMutableNotificationContent()
             content.title = body["title"] as? String ?? appName
@@ -466,6 +544,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     @objc func showReleases(_ sender: Any?) { NSWorkspace.shared.open(releasesURL) }
     @objc func showData(_ sender: Any?) { NSWorkspace.shared.activateFileViewerSelecting([Server.dataDir]) }
 
+    /// Investments can be chosen once there are some, as in the sidebar.
+    var hasInvestments = false
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard menuItem.action == #selector(goTo(_:)) else { return true }
+        return pageReady && (menuItem.representedObject as? String != "investments" || hasInvestments)
+    }
+
     func buildMenu() -> NSMenu {
         let main = NSMenu()
         func menu(_ title: String, _ items: [NSMenuItem]) -> NSMenu {
@@ -514,8 +599,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             .separator(),
             item("Find…", #selector(search(_:)), "f"),
         ])
-        let views: [(String, String)] = [("Overview", "overview"), ("Budget", "budget"), ("Bills", "bills"), ("Transactions", "transactions"),
-                                         ("Net Worth", "net-worth"), ("Reports", "reports")]
+        // The sidebar's screens, in its order.
+        let views: [(String, String)] = [("Overview", "overview"), ("Budget", "budget"), ("Bills", "bills"), ("Ways to Save", "ways-to-save"),
+                                         ("Transactions", "transactions"), ("Net Worth", "net-worth"), ("Investments", "investments"),
+                                         ("Reports", "reports")]
         var viewItems: [NSMenuItem] = views.enumerated().map { n, v in
             let i = item(v.0, #selector(goTo(_:)), "\(n + 1)")
             i.representedObject = v.1

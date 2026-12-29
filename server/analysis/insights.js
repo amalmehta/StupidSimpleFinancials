@@ -10,8 +10,7 @@ import { isSpend, isEarning, isMovedToSavings, spendDate, spendOf } from './repo
 import { nextOnCadence } from './recurring.js';
 import { addMoney, sumMoney } from '../money.js';
 import {
-  addDays, dayNumber, diffDays, lastMonths, median, monthKey,
-  monthLabel, monthLabelShort, round2, today, monthStart,
+  addDays, addMonthsKeepDay, dayNumber, diffDays, lastMonths, median, monthKey, monthLabel, monthLabelShort, monthStart, round2, today,
 } from '../util.js';
 
 /**
@@ -273,6 +272,13 @@ export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = 
 }
 
 /**
+ * The first day of the last n months. In 180 days, six months lost up to four
+ * of theirs: from Dec 29, rent paid on Jul 1 was left out, and five rents
+ * over six months read as $1,542 a month for $1,850.
+ */
+const monthsBack = (asOf, n) => addDays(addMonthsKeepDay(asOf, -n), 1);
+
+/**
  * Which days of the week cost the most, in day-to-day spending: the kind a
  * habit can change. Rent, bills and subscriptions are left out (they land
  * on whatever weekday the 1st falls, so two Tuesday rent days made "Tuesday"
@@ -288,7 +294,7 @@ export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = 
 const DUE_ON_A_DATE = new Set(['Housing', 'Utilities', 'Insurance', 'Debt', 'Card bills', 'Childcare', 'Fees', 'Subscriptions']);
 
 export function buildWeekdayPattern(txns, months = 6, asOf = today(), { largeAt = 0 } = {}) {
-  const since = addDays(asOf, -months * 30);
+  const since = monthsBack(asOf, months);
   const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const days = names.map((name) => ({ name, total: 0, count: 0 }));
   const leftOut = { bills: 0, large: 0, largeCount: 0 };
@@ -344,7 +350,7 @@ export function buildWeekdayPattern(txns, months = 6, asOf = today(), { largeAt 
  * amount are the purchases that stayed bought.
  */
 export function buildMerchantTrends(txns, months = 6, asOf = today()) {
-  const since = addDays(asOf, -months * 30);
+  const since = monthsBack(asOf, months);
   const byMerchant = new Map();
 
   for (const t of txns) {

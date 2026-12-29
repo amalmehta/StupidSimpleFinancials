@@ -613,6 +613,15 @@ test('an even week names no day', () => {
   assert.equal(wd.peak, null, '$36 against a typical $33 is not a pattern');
 });
 
+test('the last six months hold six of anything paid monthly, whatever day it is', () => {
+  const rent = Array.from({ length: 30 }, (_, i) => `${2025 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}-01`)
+    .map((date, i) => ({ id: `r${i}`, date, amount: -1850, category: 'Housing', merchant: 'OAKWOOD', description: 'OAKWOOD' }));
+  for (let d = '2026-01-01'; d <= '2026-12-31'; d = addDays(d, 1)) {
+    const [m] = buildMerchantTrends(rent.filter((t) => t.date <= d), 6, d);
+    assert.deepEqual([d, m.count, m.perMonth], [d, 6, 1850]);
+  }
+});
+
 test('merchant trends rank by what they actually cost', () => {
   const trends = buildMerchantTrends(history(), 6, ASOF);
   assert.equal(trends[0].merchant, 'RENT OAKWOOD PROPERTY');

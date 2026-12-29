@@ -77,8 +77,11 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   "APARTMENTS") counts as Housing without asking.
 - **"Left by payday" is an estimate.** It is the balances the app knows, less
   the bills it expects and a usual month's everyday spending for the days
-  between. A bill it hasn't seen three times yet isn't in it, and what you owe
-  on cards is mentioned beside it, not taken off.
+  between. A bill it hasn't seen three times yet isn't in it. A card payment is,
+  once you've paid that card about monthly three times running: around its
+  usual day, for what was bought up to the closing day your past payments
+  point to, or your usual payment when they don't point to one. The app can't
+  see your statement, so go by the bank for the exact amount and due date.
 - **Only a file with balances can be checked by itself.** Chase checking gives
   one after every row. Citi's and most cards' downloads don't, so for those the
   statement is the check. It says by how much and between which days, not

@@ -458,8 +458,22 @@ project below a normal month, so a rent that is late this time still counts.
 payday, Jan 1", or "About $180 short before payday" in red. Under it is the
 sum: what's in checking and savings, less the bills due before then and a usual
 month's everyday spending (all of it, groceries included, less the bills
-already counted) for the days between. What you owe on cards is mentioned, not
-taken off, because when you pay it is up to you. With no balance known, or no
+already counted) for the days between.
+
+*A card payment comes off too, when it is due by then.* It isn't spending (what
+was bought is counted already), so no list of bills had it, and "$26,969 left by
+payday, Jan 15" left out $2,171 going to Citi the day before. Paid from an
+account here once a month, three times running, the next is expected on its
+usual day. How much is worked out from the card's own rows: the closing day at
+which what was bought matches your last payments, to within 6%, gives the bill
+now due ("already spent"). When none does, or the card isn't here, it is the
+middle one of your last three payments ("your usual amount"). What you buy on
+that card leaves the bank in its payment, so until payday only what the bank
+pays itself is taken off. The payment is listed in **Coming up** and **Bills**,
+outside the yearly totals. A card with no such rhythm is as before: what you owe
+on it is mentioned, not taken off.
+
+With no balance known, or no
 regular payday, there is no such line rather than a guess. On payday itself, pay
 that is due and not in yet is counted, and the line looks to the payday after it.
 

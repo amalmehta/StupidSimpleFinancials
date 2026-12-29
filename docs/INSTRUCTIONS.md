@@ -189,7 +189,7 @@ says what you spend there a month and this month.
 | --- | --- | --- |
 | Overview | `o` | What's safe to spend, what's worth a look, where it went and the next three charges. The line at the foot opens the biggest ways to save, spending month by month and the latest rows |
 | Budget | `b` | Per-category budgets, and what the app would suggest from your own history |
-| Bills | `s` | What's due in the next 7 days, then every bill and subscription: what each costs a month and when it's next due. Press one for every time it charged you |
+| Bills | `s` | What's due in the next 7 days, then every bill and subscription: what each costs a month and when it's next due. Your next card payments come last, with about how much each will be. Press one for every time it charged you |
 | Ways to save | `w` | Subscriptions and fees worth cancelling, with how to, and the habits that add up |
 | Transactions | `t` | Everything, a day at a time with what went out and came in that day (once there are two to add), searchable by name, note or amount (`/` jumps here and focuses the box). Tap a row to rename the shop or add a note; **Select** puts a box on each row to change or hide several at once |
 | Net worth | `n` | Balances and snapshots over time |
@@ -335,7 +335,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 572 tests, around 30s on an idle machine (26 of them drive
+npm test     # 576 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```

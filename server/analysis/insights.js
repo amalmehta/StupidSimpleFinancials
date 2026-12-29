@@ -203,8 +203,12 @@ export function buildUpcoming(recurring, asOf = today(), days = 30) {
  * Balance today, minus the bills known to be coming, minus normal day-to-day
  * spending, against the date income usually arrives. This is the question the
  * app's own alerts imply it can answer and never actually did.
+ *
+ * @param {Array} cards  the next payment to each card, from cardPayments(). What
+ *   is bought on those leaves the bank in the payment, so the report, bills and
+ *   upcoming given with them are of the other accounts alone.
  */
-export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = today(), bills = []) {
+export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = today(), bills = [], cards = []) {
   const liquid = accounts
     .filter((a) => ['checking', 'savings', 'cash', 'depository'].includes(String(a.kind || a.type || '').toLowerCase()))
     .filter((a) => Number.isFinite(a.balance));
@@ -238,22 +242,26 @@ export function buildRunway(accounts, upcoming, report, incomeRecurring, asOf = 
     (i) => i.amount,
   );
   const variableBefore = round2(dailyVariable * horizonDays);
-  const projected = round2(available + incomeToday - billsBefore - variableBefore);
+  const cardsBefore = sumMoney(cards.filter((c) => c.inDays <= horizonDays), (c) => c.amount);
+  const projected = round2(available + incomeToday - billsBefore - cardsBefore - variableBefore);
 
   // A card's balance is spent already, and usually paid out of the same money.
-  const cards = accounts.filter((a) => /credit/i.test(String(a.kind || a.type || '')));
-  const owedOnCards = sumMoney(cards.filter((a) => Number.isFinite(a.balance) && a.balance < 0), (a) => -a.balance);
+  // One whose next payment is known is said by that payment instead.
+  const forecast = new Set(cards.map((c) => c.accountId));
+  const others = accounts.filter((a) => /credit/i.test(String(a.kind || a.type || '')) && !forecast.has(a.id));
+  const owedOnCards = sumMoney(others.filter((a) => Number.isFinite(a.balance) && a.balance < 0), (a) => -a.balance);
 
   return {
     available,
     accountsCounted: liquid.length,
     owedOnCards,
-    cardsUnknown: cards.some((a) => !Number.isFinite(a.balance)),
+    cardsUnknown: others.some((a) => !Number.isFinite(a.balance)),
     nextIncome,
     daysToIncome,
     incomeToday,
     expectedIncome: round2(expectedIncome),
     billsBefore,
+    cardsBefore,
     variableBefore,
     dailyVariable,
     projected,

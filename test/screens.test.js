@@ -390,6 +390,21 @@ test('Coming up says whether the money lasts until payday', { skip }, async () =
   assert.match(said, /in checking and savings, less .*everyday spending/);
 });
 
+test('a card payment is said with the money it comes out of, before payday or after it', { skip }, async () => {
+  const said = (cards, runway = {}) => run(`const { paydayLine } = await import('/js/overview.js');
+    const d = await fetch('/api/dashboard').then((r) => r.json());
+    const p = document.createElement('div');
+    p.innerHTML = paydayLine({ ...d, dataBehind: null, accounts: [{ id: 'c', name: 'Citi ··4821' }], cardPayments: ${JSON.stringify(cards)},
+      report: { ...d.report, affordability: { ...d.report.affordability, provisional: false } },
+      runway: { known: true, nextIncome: '2027-01-15', daysToIncome: 10, available: 5000, incomeToday: 0, billsBefore: 0, cardsBefore: 0, variableBefore: 0, projected: 5000, shortfall: 0, owedOnCards: 0, ...${JSON.stringify(runway)} } });
+    return p.querySelector('.meta').textContent.trim();`);
+  const citi = { accountId: 'c', merchant: 'CITI AUTOPAY', amount: 2100, date: '2027-01-14', inDays: 9 };
+  assert.equal(await said([citi], { cardsBefore: 2100, billsBefore: 90, variableBefore: 60 }),
+    "$5,000 in checking and savings, less $90 of bills, about $2,100 for your Citi ··4821 payment and about $60 of everyday spending. What goes on the card isn't taken off until it's paid.");
+  assert.match(await said([{ ...citi, date: '2027-01-20', inDays: 15 }]), /^\$5,000 in checking and savings\. Your Citi ··4821 payment, about \$2,100, comes after that, around Jan 20(, 2027)?\. /);
+  assert.match(await said([{ ...citi, accountId: null }], { cardsBefore: 2100 }), /for your Citi card payment\.$/, 'a card not here goes by its bank');
+});
+
 test('the first week of a month says how the last one ended', { skip }, async () => {
   const said = (over) => run(`const { lastMonthLine } = await import('/js/overview.js');
     const d = await fetch('/api/dashboard').then((r) => r.json());

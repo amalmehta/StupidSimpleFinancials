@@ -1,0 +1,107 @@
+// When the next card payment leaves the bank, and about how much it will be.
+//
+// It isn't spending (what was bought is counted already), so no list of bills
+// had it. But it is often the most that leaves in a month, and "$26,969 left by
+// payday, Jan 15" said nothing of the $2,171 going to Citi the day before.
+
+import { isCardPaymentSent, isTransfer } from './categorize.js';
+import { creditIds, transferPartners } from './transfers.js';
+import { nextOnCadence } from './recurring.js';
+import { addMoney } from '../money.js';
+import { addDays, addMonthsKeepDay, diffDays, median, round2, today } from '../util.js';
+
+const TIMES = 3;       // paid this many times running before the next is expected
+// A purchase can post after the statement closes, so a bill and what was bought
+// by then differ a little. At 10% the wrong closing day begins to fit.
+const FITS = 0.06;
+const LATE_DAYS = 7;   // past its day by more than this, it isn't coming as expected
+
+/** The last day a statement closing on day `n` of the month closed before `date`. */
+function closedBefore(date, n) {
+  const same = addMonthsKeepDay(date, 0, n);
+  return same < date ? same : addMonthsKeepDay(date, -1, n);
+}
+
+/**
+ * What the card's next bill comes to, from its own rows. Nobody tells us the
+ * day its statement closes, so it is the day that explains the last three
+ * payments: what was bought in the month up to it is what was then paid.
+ * @returns {{sum: number, closed: boolean}|null} null when no day does, as when a
+ *   bill isn't paid in full; not `closed` when there may be more to come on it
+ */
+function billFrom(rows, payments, next) {
+  if (!rows.length) return null;
+  const from = rows[0].date;
+  const to = rows[rows.length - 1].date;
+  const bill = (date, n) => {
+    const close = closedBefore(date, n);
+    const open = addMonthsKeepDay(close, -1, n);
+    let sum = 0;
+    for (const t of rows) if (t.date > open && t.date <= close) sum = addMoney(sum, -t.amount);
+    return { open, close, sum };
+  };
+  let best = null;
+  for (let n = 1; n <= 31; n++) {
+    // The first month here may be cut short, so it proves nothing.
+    const tried = payments.map((p) => ({ paid: p.amount, ...bill(p.date, n) })).filter((b) => b.open >= addDays(from, -1));
+    if (tried.length < 2) continue;
+    const off = Math.max(...tried.map((b) => Math.abs(b.sum - b.paid) / b.paid));
+    // A bill is due about 25 days after it closes, which settles a tie.
+    const far = Math.abs(diffDays(next, closedBefore(next, n)) - 25);
+    if (off <= FITS && (!best || off < best.off - 1e-9 || (off <= best.off + 1e-9 && far < best.far))) best = { n, off, far };
+  }
+  if (!best) return null;
+  const b = bill(next, best.n);
+  return b.sum > 0 ? { sum: b.sum, closed: b.close <= to } : null;
+}
+
+/**
+ * The next payment to each card paid once a month from a bank account here.
+ * @returns {Array<{accountId: string|null, merchant: string, amount: number, date: string, inDays: number, from: 'bought'|'usual'}>}
+ *   soonest first; `accountId` is the card's when it is here, and `from` says whether
+ *   the amount is what was bought or what is usually paid
+ */
+export function cardPayments(transactions, accounts, asOf = today()) {
+  const cards = new Set(creditIds(accounts));
+  const partners = transferPartners(transactions);
+  const sent = transactions.filter((t) => t.amount < 0 && isTransfer(t.category) && !cards.has(t.accountId)
+    && (cards.has(partners.get(t.id)?.accountId) || isCardPaymentSent(t.description, t.amount)));
+  // The newest payment may be in before the card's side of it. The bank words
+  // it as it always has, so it goes to the one card those words have paid.
+  const paid = new Map();
+  for (const t of sent) {
+    const card = partners.get(t.id)?.accountId;
+    if (card) paid.set(t.merchant, (paid.get(t.merchant) || new Set()).add(card));
+  }
+  const byCard = new Map();
+  for (const t of sent) {
+    const known = paid.get(t.merchant);
+    const accountId = partners.get(t.id)?.accountId || (known?.size === 1 ? [...known][0] : null);
+    const key = accountId || t.merchant;
+    const cur = byCard.get(key) || { accountId, merchant: t.merchant, payments: [] };
+    cur.payments.push({ date: t.date, amount: round2(-t.amount) });
+    byCard.set(key, cur);
+  }
+
+  const out = [];
+  for (const { accountId, merchant, payments } of byCard.values()) {
+    payments.sort((a, b) => (a.date < b.date ? -1 : 1));
+    const last = payments.slice(-TIMES);
+    if (last.length < TIMES || last.some((p, i) => i && Math.abs(diffDays(p.date, last[i - 1].date) - 30.4) > 7)) continue;
+    const dayOfMonth = Math.round(median(last.map((p) => +p.date.slice(8, 10))));
+    const due = nextOnCadence({ cadence: 'monthly', cadenceDays: 30, dayOfMonth }, last[TIMES - 1].date);
+    if (diffDays(asOf, due) > LATE_DAYS) continue;
+    const date = due < asOf ? asOf : due; // past its day, and not seen to leave yet
+    const rows = accountId ? transactions.filter((t) => t.accountId === accountId && !isTransfer(t.category)) : [];
+    const usual = round2(median(last.map((p) => p.amount)));
+    // A bill still open comes to its usual, or what is on it already if that is more.
+    const bill = billFrom(rows, last, due);
+    const bought = bill && (bill.closed || bill.sum >= usual);
+    out.push({
+      accountId, merchant, date, inDays: diffDays(date, asOf),
+      amount: bought ? bill.sum : usual,
+      from: bought ? 'bought' : 'usual',
+    });
+  }
+  return out.sort((a, b) => a.inDays - b.inDays);
+}

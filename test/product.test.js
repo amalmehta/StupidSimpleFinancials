@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
+import { cardPayments } from '../server/analysis/card-payments.js';
 import { buildBudget, buildGoals, runEnvelopes, suggestBudgets, budgetFor } from '../server/analysis/budget.js';
 import { buildNetWorth, buildDebtPayoff, estimatePast, makeSnapshot, normalizeAccount } from '../server/analysis/networth.js';
 import {
@@ -490,6 +491,69 @@ test('on payday the question is the next one, with today\'s pay counted', () => 
   assert.equal(r.projected, 1800, 'the rent due tomorrow is taken off, and the pay due today is in');
   // Once it has landed it is in the balance, and is not counted again.
   assert.equal(at([pay({ nextExpected: '2027-01-15' })]).incomeToday, 0);
+});
+
+// ------------------------------------------------------- the next card payment
+/** Six months of a card bought on through the month and paid from checking on the 14th. */
+function cardMonths({ closes = 31, pays = (sum) => sum, upTo = '2027-01-05', here = true } = {}) {
+  const row = (accountId, date, description, amount, category) => ({ id: `${accountId}-${date}-${description}-${amount}`, accountId, date, description, merchant: description, amount, category });
+  const rows = [];
+  const spent = { '2026-07': 900, '2026-08': 1300, '2026-09': 1000, '2026-10': 1250, '2026-11': 1100, '2026-12': 2100 };
+  const bought = [];
+  for (const [m, sum] of Object.entries(spent)) {
+    bought.push({ date: `${m}-05`, amount: sum * 0.5 }, { date: `${m}-15`, amount: sum * 0.2 }, { date: `${m}-27`, amount: sum * 0.3 });
+  }
+  bought.push({ date: '2027-01-03', amount: 80 });
+  for (const b of bought) if (b.date <= upTo && here) rows.push(row('card', b.date, 'SHOP', -b.amount, 'Shopping'));
+  const months = [['2026-07', '2026-08'], ['2026-08', '2026-09'], ['2026-09', '2026-10'], ['2026-10', '2026-11'], ['2026-11', '2026-12']];
+  for (const [was, now] of months) {
+    const day = (m) => `${m}-${String(Math.min(closes, 30)).padStart(2, '0')}`;
+    const before = addMonthsKeepDay(day(was), -1, closes);
+    const sum = pays(bought.filter((b) => b.date > before && b.date <= addMonthsKeepDay(day(was), 0, closes)).reduce((n, b) => n + b.amount, 0));
+    if (`${now}-14` > upTo) continue;
+    rows.push(row('chk', `${now}-14`, 'CITI AUTOPAY PAYMENT', -sum, 'Transfer'));
+    if (here) rows.push(row('card', `${now}-14`, 'ONLINE PAYMENT, THANK YOU', sum, 'Transfer'));
+  }
+  return rows.sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+const CARD_AND_BANK = [{ id: 'chk', kind: 'checking', balance: 5000 }, { id: 'card', kind: 'credit' }];
+
+test('the next card payment is on its usual day, for what was bought up to the day its statement closes', () => {
+  assert.deepEqual(cardPayments(cardMonths(), CARD_AND_BANK, '2027-01-05'),
+    [{ accountId: 'card', merchant: 'CITI AUTOPAY PAYMENT', date: '2027-01-14', inDays: 9, amount: 2100, from: 'bought' }], "December's $2,100, not the usual $1,100");
+  // Closing on the 20th: November 27 to December 15 is on it, December 27 waits.
+  assert.equal(cardPayments(cardMonths({ closes: 20 }), CARD_AND_BANK, '2027-01-05')[0].amount, 330 + 1050 + 420);
+  // Still open: the usual, or what is already on it when that is more.
+  const early = cardPayments(cardMonths({ upTo: '2026-12-16' }), CARD_AND_BANK, '2026-12-16')[0];
+  assert.deepEqual([early.amount, early.from], [1470, 'bought'], '$1,470 bought already is more than a usual bill');
+  const start = cardPayments(cardMonths({ upTo: '2026-12-15' }).filter((t) => t.date < '2026-12-15' || t.accountId !== 'card'), CARD_AND_BANK, '2026-12-15')[0];
+  assert.deepEqual([start.amount, start.from], [1100, 'usual']);
+});
+
+test('a card paid a little at a time, or not here, is expected at its usual payment, and an irregular one not at all', () => {
+  const part = cardPayments(cardMonths({ pays: () => 150 }), CARD_AND_BANK, '2027-01-05')[0];
+  assert.deepEqual([part.amount, part.from], [150, 'usual'], 'the minimum, not the $2,100 bought');
+  const away = cardPayments(cardMonths({ here: false }), [CARD_AND_BANK[0]], '2027-01-05')[0];
+  assert.deepEqual([away.accountId, away.amount, away.from], [null, 1100, 'usual']);
+  const rows = cardMonths();
+  const extra = [...rows, { ...rows.find((t) => t.accountId === 'chk'), id: 'x', date: '2026-12-22', amount: -200 }].sort((a, b) => (a.date < b.date ? -1 : 1));
+  assert.deepEqual(cardPayments(extra, CARD_AND_BANK, '2027-01-05'), [], 'no rhythm, so no guess');
+  assert.deepEqual(cardPayments(cardMonths({ upTo: '2026-10-20' }), CARD_AND_BANK, '2026-10-20').length, 1, 'three times is a rhythm');
+  assert.deepEqual(cardPayments(cardMonths({ upTo: '2026-09-20' }), CARD_AND_BANK, '2026-09-20'), [], 'two are not');
+  // A few days past its day it is still to come out of the balance; much later it isn't expected.
+  assert.equal(cardPayments(cardMonths({ upTo: '2027-01-13' }), CARD_AND_BANK, '2027-01-17')[0].inDays, 0);
+  assert.deepEqual(cardPayments(cardMonths({ upTo: '2027-01-13' }), CARD_AND_BANK, '2027-01-25'), []);
+});
+
+test('a card payment due before payday comes off what is left by it, and one after does not', () => {
+  const pay = (on) => [{ merchant: 'PAYROLL', typicalAmount: 2650, cadence: 'monthly', cadenceDays: 30, nextExpected: on }];
+  const none = buildUpcoming([], '2027-01-05', 30);
+  const cards = cardPayments(cardMonths(), CARD_AND_BANK, '2027-01-05');
+  const at = (on, given = cards) => buildRunway([{ id: 'chk', kind: 'checking', balance: 5000 }, { id: 'card', kind: 'credit', balance: -2180 }], none, { baseline: { spend: 0 } }, pay(on), '2027-01-05', [], given);
+  assert.deepEqual([at('2027-01-15').cardsBefore, at('2027-01-15').projected], [2100, 2900], 'it read $5,000 left the day after $2,100 goes to Citi');
+  assert.deepEqual([at('2027-01-10').cardsBefore, at('2027-01-10').projected], [0, 5000]);
+  assert.equal(at('2027-01-15').owedOnCards, 0, 'said by its payment, not a second time as owed');
+  assert.equal(at('2027-01-15', []).owedOnCards, 2180);
 });
 
 test('runway says it does not know rather than implying zero', () => {

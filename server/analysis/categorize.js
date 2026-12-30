@@ -92,6 +92,26 @@ export function isPay(description, amount) {
   return amount > 0 && !/REFUND|RETURN|REVERSAL/.test(hay) && !CARD_PAYMENT_RECEIVED.test(hay) && (PAYCHECK.test(hay) || PAYOUT.test(hay));
 }
 
+// Borrowed until payday and paid straight back: not pay when it comes, nor
+// spending when it goes. Dave, not Dave & Buster's; Empower also holds pensions.
+const ADVANCE = /\bEARNIN\b|ACTIVEHOURS|\bDAVE(\.COM| INC|, INC)\b|EXTRACASH|^BRIGIT\b|BRIGIT\.COM|HELLO ?BRIGIT|\bKLOVER\b|INSTACASH|\bCLEO AI\b|FLOATME|EMPOWER.*ADVANCE/;
+// What the app itself charges, a membership or a fee, is spending.
+const ADVANCE_CHARGE = /SUBSCR|MEMBER|\bFEE\b|\bPLUS\b|ZELLE|VENMO/;
+export const isAdvance = (description) => { const d = plainLine(description).toUpperCase(); return ADVANCE.test(d) && !ADVANCE_CHARGE.test(d); };
+const LENDERS = [[/EARNIN|ACTIVEHOURS/, 'EarnIn'], [/\bDAVE\b|EXTRACASH/, 'Dave'], [/BRIGIT/, 'Brigit'], [/KLOVER/, 'Klover'], [/INSTACASH/, 'MoneyLion'], [/CLEO AI/, 'Cleo'], [/FLOATME/, 'FloatMe'], [/EMPOWER/, 'Empower']];
+/** Who an advance is from, by the name people know: 'EarnIn', or null when it isn't one. */
+export const lenderOf = (description) => (isAdvance(description) ? LENDERS.find(([re]) => re.test(plainLine(description).toUpperCase()))?.[1] || null : null);
+/** Interest on a balance carried over. A fee is often given back if you ask; this isn't. */
+export const isInterest = (t) => t.amount < 0 && t.category === 'Fees' && /INTEREST/i.test(t.description || '');
+/** "Overdraft fee $170.00 (5 times), Late fee $41.00", most first. */
+export function feeList(fees) {
+  const by = new Map();
+  for (const f of fees) { const name = say(f.merchant); const was = by.get(name) || { name, n: 0, sum: 0 }; by.set(name, { name, n: was.n + 1, sum: round2(was.sum - f.amount) }); }
+  return [...by.values()].sort((a, b) => b.sum - a.sum).map((f) => `${f.name} ${fmtMoney(f.sum)}${f.n > 1 ? ` (${f.n === 2 ? 'twice' : `${f.n} times`})` : ''}`).join(', ');
+}
+/** Bought now and paid in four, two weeks apart. */
+export const inParts = (merchant) => /\b(KLARNA|AFTERPAY|AFFIRM|SEZZLE|QUADPAY)\b|PAY IN 4/i.test(merchant || '');
+
 // Order matters — first match wins.
 const RULES = [
   [/PAYROLL|DIRECT DEP|SALARY|ACH CREDIT|EMPLOYER|PAYCHECK/, 'Income'],
@@ -120,16 +140,16 @@ const RULES = [
   [/BLUE (CROSS|SHIELD)|^ANTHEM\b|\bAETNA\b|\bCIGNA\b|\bHUMANA\b|UNITED ?HEALTH|OSCAR HEALTH|MOLINA HEALTH|COVERED CA\b|HEALTHCARE\.GOV|\bLAB ?CORP\b/, 'Health'],
   [/LIBERTY MUTUAL|FARMERS INS|\bUSAA (P ?& ?C|INS)|\bINS\.? (PMT|PREM|PYMT|PAYMENT|GROUP|CO)\b|NORTHWESTERN MU|NEW YORK LIFE|\bMETLIFE\b|MERCURY (CASUALTY|INS)|\bAMICA\b|\bPROG (CASUALTY|DIRECT|PREFERRED)|GUARDIAN LIFE|MUTUAL OF OMAHA|\bAFLAC\b/, 'Insurance'],
   [/\b(TOYOTA|LEXUS|HONDA|ACURA|NISSAN|INFINITI|HYUNDAI|KIA|BMW|MERCEDES|VOLKSWAGEN|VW|AUDI|SUBARU|MAZDA|VOLVO|FORD|GM|TESLA|CHRYSLER)\b.*\b(LEASE|FIN|FINANCIAL|PMT|PYMT|CREDIT|CAPITAL|MOTOR (CR|ACC|FI))\b|\bBMWFS\b|ALLY PAYMT|\bCARPAY\b|CARMAX AUTO|SANTANDER CONSUMER/, 'Debt'],
-  [/NAVIENT|\bNAVI DEBIT|NELNET|MOHELA|AIDVANTAGE|EDFINANCIAL|DEPT EDUC|STUDNT ?LOAN|SALLIE MAE|UPSTART NETWORK|LENDING ?CLUB|ONEMAIN|\bAFFIRM\b|\bKLARNA\b|\bAFTERPAY\b/, 'Debt'],
+  [/NAVIENT|\bNAVI DEBIT|NELNET|MOHELA|AIDVANTAGE|EDFINANCIAL|DEPT EDUC|STUDNT ?LOAN|SALLIE MAE|UPSTART NETWORK|LENDING ?CLUB|ONEMAIN|\bAFFIRM\b|\bKLARNA\b|\bAFTERPAY\b|\bSEZZLE\b|\bQUADPAY\b/, 'Debt'],
   [/\bWATER (BILL|PAYMENT|PMT|UTIL|DISTRICT|DIST|SERVICE|AUTHORITY|CO)\b|EBMUD|SFPUC|LADWP|RECOLOGY|\bPWR\b|\bFPL\b|\bPSEG\b|\bPECO\b|\bCOMED\b|\bAMEREN\b|\bENERGY\b(?! DRINK)|\bSO ?CAL ?GAS\b|\b(NICOR|PEOPLES|NATURAL|SOUTHWEST|WASHINGTON) GAS\b(?! STATION)|SEATTLE UTIL/, 'Utilities'],
   [/\bCOX COMM|OPTIMUM (CABLE|ONLINE)|CENTURYLINK|FRONTIER COMM|GOOGLE ?\*? ?FI\b|MINT MOBILE|CRICKET WIRELESS|\bUS MOBILE\b|BOOST MOBILE|METRO BY T|CONSUMER CELLULAR|STARLINK/, 'Utilities'],
   // The big utilities as their bank lines actually read: PG&E pays as
   // "PGANDE WEB ONLINE", Southern California Edison as "SO CAL EDISON".
   [/WASTE MGMT|WASTE MANAGEMENT|REPUBLIC SERVICES|ELECTRIC|POWER|PG&E|PGANDE|SDG&E|SDGE\b|EDISON|DUKE ENERGY|DOMINION ENERGY|XCEL ENERGY|ENTERGY|NATIONAL GRID|EVERSOURCE|CON ED|CONED|UTILIT|WATER DEPT|GAS CO|SEWER|COMCAST|XFINITY|SPECTRUM|VERIZON|AT&T|\bATT\*|T-?MOBILE|FIBER|INTERNET/, 'Utilities'],
 
-  [/WHOLE FOODS|WHOLEFDS|TRADER JOE|SAFEWAY(?! FUEL)|KROGER|ALDI|COSTCO(?! GAS)|SPROUTS|GROCER|SUPERMARKET|PUBLIX|WEGMANS|H-E-B|FOOD MART|INSTACART/, 'Groceries'],
+  [/WHOLE FOODS|WHOLEFDS|TRADER JOE|SAFEWAY(?! FUEL)|KROGER|ALDI|COSTCO(?! GAS)|SPROUTS|GROCER|SUPERMARKET|PUBLIX|WEGMANS|H-E-B|FOOD MART|INSTACART|FOOD LION|HARRIS TEETER|WINN-? ?DIXIE|PIGGLY WIGGLY|\bBI-?LO\b|\bINGLES\b|STOP (&|AND) SHOP|\bGIANT (FOOD|EAGLE|0)|\bMEIJER\b|\bHY-?VEE\b|\bLIDL\b|\bHEB\b|\bVONS\b|ALBERTSONS|\bRALPHS\b|FRED[- ]MEYER|SHOPRITE|WINCO|SMART (&|AND) FINAL|STATER BRO|GROCERY OUTLET|FOOD ?4 ?LESS|SAVE A LOT|JEWEL[- ]OSCO|MARKET BASKET|HANNAFORD|FRESH THYME|99 RANCH|\bH MART\b/, 'Groceries'],
   // Toast ("TST* BURMA SUPERSTAR") only sells for restaurants and cafés.
-  [/^TST ?\*|STARBUCKS|BLUE BOTTLE|PEET|DUNKIN|COFFEE|CAFE|CHIPOTLE|SWEETGREEN|MCDONALD|PIZZA|SUSHI|RESTAURANT|GRILL|TAQUERIA|DOORDASH|UBER\s*\*?\s*EATS|GRUBHUB|SEAMLESS|BAR |BREWING|\bDELI\b|DELICATESSEN|BAKERY|\bTHAI\b|RAMEN|HELLOFRESH|BLUE APRON|MEAL KIT/, 'Dining'],
+  [/^TST ?\*|STARBUCKS|BLUE BOTTLE|PEET|DUNKIN|COFFEE|CAFE|CHIPOTLE|SWEETGREEN|MCDONALD|PIZZA|SUSHI|RESTAURANT|GRILL|TAQUERIA|DOORDASH|UBER\s*\*?\s*EATS|GRUBHUB|SEAMLESS|BAR |BREWING|\bDELI\b|DELICATESSEN|BAKERY|\bTHAI\b|RAMEN|HELLOFRESH|BLUE APRON|MEAL KIT|BOJANGLES|COOK ?OUT|\bWENDY[' ]?S\b|TACO BELL|BURGER KING|CHICK-FIL-A|\bPOPEYES\b|\bKFC\b|WAFFLE HOUSE|\bIHOP\b|\bDENNY[' ]?S\b|PANERA|SONIC DRIVE|\bARBY[' ]?S\b|JACK IN THE BOX|IN-N-OUT|WHATABURGER|PANDA EXPRESS|FIVE GUYS|\bDOMINO[' ]?S\b|PAPA JOHN|LITTLE CAESARS|CRACKER BARREL|OLIVE GARDEN|APPLEBEE/, 'Dining'],
 
   [/UBER|LYFT|TRANSIT|METRO|SUBWAY MTA|BART|CALTRAIN|PARKING|TOLL|BIKESHARE|AMTRAK|CLIPPER (SYSTEMS|CARD)|FASTRAK|E-?ZPASS|SUNPASS|PEACH ?PASS/, 'Transport'],
   // Whole words: "76 " matched the store number in "CVS/PHARMACY #09876".
@@ -143,7 +163,7 @@ const RULES = [
   [/PHARMACY|CVS|WALGREENS|RITE AID|KAISER|PERMANENTE|SUTTER HEALTH|URGENT CARE|DENTAL|DENTIST|MEDICAL|CLINIC|HOSPITAL|DOCTOR|OPTOMETR|THERAPY|LAB CORP|QUEST DIAG|COPAY/, 'Health'],
   [/INSURANCE|GEICO|STATE FARM|PROGRESSIVE|ALLSTATE|LEMONADE|POLICY PREM/, 'Insurance'],
 
-  [/AMAZON|\bAMZN|OFFICE ?(MAX|DEPOT)|STAPLES\b|APPLE\.COM\/US|TARGET|WALMART|BEST BUY|IKEA|HOME DEPOT|LOWES|LOWE'S|LOWE S\b|KOHL S\b|KOHLS|ETSY|EBAY|WAYFAIR|NORDSTROM|MACY|UNIQLO|ZARA|H&M|NIKE|LULULEMON|SEPHORA|ULTA|REI |APPLE STORE|SHOPIFY/, 'Shopping'],
+  [/AMAZON|\bAMZN|OFFICE ?(MAX|DEPOT)|STAPLES\b|APPLE\.COM\/US|TARGET|WALMART|BEST BUY|IKEA|HOME DEPOT|LOWES|LOWE'S|LOWE S\b|KOHL S\b|KOHLS|ETSY|EBAY|WAYFAIR|NORDSTROM|MACY|UNIQLO|ZARA|H&M|NIKE|LULULEMON|DOLLAR (GENERAL|TREE)|FAMILY DOLLAR|FIVE BELOW|\bBIG LOTS\b|T\.? ?J\.? ?MAXX|MARSHALLS|\bROSS (STORE|DRESS)|BURLINGTON (STORE|COAT|#|\d)|OLD NAVY|SEPHORA|ULTA|REI |APPLE STORE|SHOPIFY/, 'Shopping'],
   [/PETCO|PETSMART|CHEWY|VET |VETERINAR|ROVER\.COM/, 'Pets'],
   [/DAYCARE|PRESCHOOL|CHILDCARE|TUITION|SCHOOL|BABYSIT/, 'Childcare'],
   [/CREDIT CARD PMT|CREDIT CARD PAYMENT|CARD PAYMENT|PAYMENT THANK YOU|AUTOPAY CARD/, 'Transfer'],
@@ -223,6 +243,7 @@ export function categorize(description, amount, hint) {
   // when the charges landed, again as money you earned.
   if (amount > 0 && CARD_PAYMENT_RECEIVED.test(hay)) return { category: 'Transfer', merchant };
   if (isCardPaymentSent(hay, amount)) return { category: 'Transfer', merchant };
+  if (isAdvance(description)) return { category: 'Transfer', merchant };
   if (isPay(description, amount)) return { category: 'Income', merchant };
   // A credit that matches a spending rule is money back on a purchase: it
   // stays in that category and nets against it, so a $25 Amazon return makes
@@ -412,6 +433,7 @@ function titleWord(w, i) {
 // CALIFORNIA CS 1X", "VERIZON WRLS MYACCT VP".
 const BILLERS = [
   [/^COMCAST\b/, 'Comcast'], [/^(VERIZON|VZWRLSS|VZW)\b/, 'Verizon'], [/^GEICO\b/, 'GEICO'],
+  [/^STATE FARM\b/, 'State Farm'], [/^OVERDRAFT\b/, 'Overdraft fee'], [/^LATE (FEE|CHARGE)\b/, 'Late fee'], [/^(PURCHASE )?INTEREST CHARGE/, 'Card interest'],
   [/USATAXPYMT/, 'IRS taxes'], [/^FRANCHISE TAX B/, 'Franchise Tax Board'], [/^FID BKG SVC\b/, 'Fidelity'], [/^(PGANDE|PG&E)\b/, 'PG&E'], [/^(AT&T|ATT\b)/, 'AT&T'], [/^PLANET FIT/, 'Planet Fitness'], [/^CVS\b/, 'CVS'],
 ];
 
@@ -437,9 +459,9 @@ export function readableName(description) {
   // Banks drop the apostrophe and keep the space: "TRADER JOE S", "MACY S".
   // Only at the end of the name or before a store number, so "US BANK S CORP"
   // is left alone.
-  s = s.replace(/\b([A-Z]{2,}) S(?=\s*(#|\d|$))/g, "$1'S");
+  s = s.replace(/\b([A-Z]{2,}) S(?=\s*(#|[A-Z]?\d|$))/g, "$1'S");
   // What the payment is, in the bank's shorthand, after who it is to.
-  s = s.replace(/(\S)\s+(INS (PREM|PYMT|PMT)|PREM COLL|EZ-?PAY|WEB ONLINE)$/, '$1').replace(/\bPROP(ERTY)? ?TAX$/, 'PROPERTY TAX');
+  s = s.replace(/(\S)\s+(INS (PREM|PYMT|PMT)|PREM COLL|EZ-?PAY|WEB (ONLINE|PMTS?)|PYMT|CARPAY|BILL PAY)$/, '$1').replace(/\bPROP(ERTY)? ?TAX$/, 'PROPERTY TAX');
   const words = s.split(/\s+/).filter(Boolean)
     // A web address: the first word's is the brand ("APPLE.COM/BILL" is
     // Apple); a later one is the support site ("UBER *TRIP HELP.UBER.COM").
@@ -455,7 +477,7 @@ export function readableName(description) {
     // 800-937-8997", "ONLINE TRANSFER TO SAV ...5678 TRANSACTION#: 1234…".
     .filter((w) => !/^1?-?\d{3}-\d{3}-?\d{4}$/.test(w) && !/^TRANSACTION#:?$/.test(w))
     .filter((w, i, all) => w !== all[i - 1]); // "NYTIMES*NYTIMES"
-  const biller = BILLERS.find(([re]) => re.test(s))?.[1];
+  const biller = lenderOf(raw) || BILLERS.find(([re]) => re.test(s))?.[1];
   const move = s.match(CHASE_MOVE);
   const name = move ? `Transfer ${move[1].toLowerCase()} ${move[2] === 'SAV' ? 'savings' : 'checking'} ··${move[3]}` : biller || words.map(titleWord).join(' ').replace(/\s+/g, ' ').trim();
   const out = name || raw;

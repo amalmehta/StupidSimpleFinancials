@@ -6,7 +6,7 @@
 // separate `variable` class covers bills like electricity that recur reliably
 // at an amount that moves every month.
 
-import { isTransfer, isEssential, serviceGroup } from './categorize.js';
+import { isTransfer, isEssential, serviceGroup, inParts, isInterest } from './categorize.js';
 import { addDays, addMonthsKeepDay, diffDays, median, round2, today } from '../util.js';
 
 const CADENCES = [
@@ -80,6 +80,24 @@ function onNthWeekday({ weekday, nth }, date, months) {
 }
 
 /**
+ * "Pay in 4" is four payments two weeks apart, then nothing. Each purchase is
+ * its own plan: read as one bill, a second purchase was "Afterpay raised its
+ * price 31%", and the payments were expected for good.
+ */
+function plansApart(rows) {
+  const plans = [];
+  for (const t of [...rows].sort((a, b) => (a.date < b.date ? -1 : 1))) {
+    // The last payment can differ by the odd cent.
+    const plan = plans.find((p) => p.length < 4 && Math.abs(p[0].amount - t.amount) <= 0.05 && Math.abs(diffDays(t.date, p.at(-1).date) - 14) <= 3);
+    if (plan) plan.push(t); else plans.push([t]);
+  }
+  // Longer plans are by the month, and read like any other bill.
+  const fours = plans.filter((p) => p.length > 1);
+  const rest = rows.filter((t) => !fours.some((p) => p.includes(t)));
+  return [...fours.filter((p) => p.length < 4), ...(rest.length ? [rest] : [])];
+}
+
+/**
  * A couple's two Social Security payments arrive under one name, and together
  * look like pay every two weeks that is never the same. Told apart when the
  * amounts fall into two sizes and each keeps to its own week of the month.
@@ -140,6 +158,8 @@ function twiceMonthlyDays(series) {
  * second rent "still to come" this month that never arrives.
  */
 export function nextOnCadence(rec, date) {
+  // After a plan's last payment there is no next one.
+  if (rec.endsOn && date >= rec.endsOn) return '9999-12-31';
   if (rec.cadence === TAX_QUARTERS.name) return nextTaxDay(date);
   if (rec.yearDates?.length) {
     // At least three weeks on, so one paid early still counts for its own date.
@@ -249,7 +269,7 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
   }
 
   const found = [];
-  for (const [merchant, all] of [...byMerchant].flatMap(([name, rows]) => payApart(rows).map((part) => [name, part]))) {
+  for (const [merchant, all] of [...byMerchant].flatMap(([name, rows]) => (inParts(name) ? plansApart(rows) : payApart(rows)).map((part) => [name, part]))) {
     const list = [...all].sort((a, b) => (a.date < b.date ? -1 : 1));
     if (list.length < 2) continue;
 
@@ -278,7 +298,8 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     // apart count — flagged as lower confidence. So do two six months apart to
     // an insurer or the like; at a shop that is two visits.
     const amountsRaw = series.map((t) => Math.abs(t.amount));
-    if (series.length < 3 && !taxed && !yearDates) {
+    const paymentsLeft = inParts(merchant) && cadence.name === 'biweekly' ? 4 - series.length : null;
+    if (series.length < 3 && !taxed && !yearDates && !paymentsLeft) {
       const billed = cadence.name === 'twice-yearly' && BILL_CATEGORIES.has(series[1].category);
       if (cadence.name !== 'annual' && !billed) continue;
       const [a, b] = amountsRaw;
@@ -323,7 +344,7 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     const dayOfMonth = cadence.months ? usualDayOfMonth(series) : null;
     const weekday = cadence.name === 'monthly' ? nthWeekday(series) : null;
     const nextExpected = nextOnCadence({ cadence: cadence.name, cadenceDays: Math.round(cadence.days), dayOfMonth, daysOfMonth, yearDates, nthWeekday: weekday }, last.date);
-    const monthlyCost = round2(typical * cadence.perMonth);
+    const monthlyCost = round2(typical * (paymentsLeft ? Math.min(paymentsLeft, 2) : cadence.perMonth));
     const group = serviceGroup(last.description, merchant);
 
     const rec = {
@@ -345,7 +366,9 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
       nthWeekday: weekday,
       typicalAmount: typical,
       monthlyCost,
-      annualCost: round2(monthlyCost * 12),
+      annualCost: round2(paymentsLeft ? typical * paymentsLeft : monthlyCost * 12),
+      paymentsLeft,
+      endsOn: paymentsLeft ? addDays(last.date, 14 * paymentsLeft) : null,
       count: series.length,
       firstCharge: series[0].date,
       lastCharge: last.date,
@@ -360,7 +383,8 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     };
 
     // --- A price step inside the recent window.
-    if (!variable && !purchase && changePoint > 0) {
+    // Interest follows what is owed: it has no price to go up or down.
+    if (!variable && !purchase && changePoint > 0 && !isInterest(last)) {
       const from = round2(median(recent.slice(0, changePoint)));
       const to = typical;
       const changedOn = series[series.length - recent.length + changePoint].date;
@@ -382,7 +406,7 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     }
 
     // --- Brand new commitment.
-    if (diffDays(asOf, series[0].date) <= 45) rec.flags.push({ type: 'new', since: series[0].date });
+    if (diffDays(asOf, series[0].date) <= 45 && !paymentsLeft) rec.flags.push({ type: 'new', since: series[0].date });
 
     // --- Not in yet: due after the account's latest download ends.
     const through = seen.get(last.accountId);

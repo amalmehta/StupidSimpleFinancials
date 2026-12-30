@@ -94,6 +94,8 @@ export function renderHero() {
     : unsure
       ? a.allowance > 0
         ? `About ${safe} ${r.daysLeft > 1 ? 'a day' : 'more'} looks safe, going by this month alone. ${budget('Set your budget')} for a surer figure.`
+        // Income is known, and it's all spoken for: asking for it again was no answer.
+        : a.income > 0 && !a.provisional ? `Nothing is left over for extras in a usual month. About ${money(a.income)} comes in and ${money(a.fixedExpenses)} goes on essentials${a.savingsTarget > 0 ? `, with ${money(a.savingsTarget)} put aside for savings` : ''}. ${budget('Change these')} if that isn't right.`
         : `${budget('Set your income and living expenses')} to see what's safe to spend each day.`
     // Payments to people count as nothing until you say, which makes this too high.
     : daily && data.people?.thisMonth > 0
@@ -217,6 +219,7 @@ export const COACH_HEADINGS = {
   duplicate_charge: 'How to get it back',
   zombie_charge: 'How to get it back',
   fees_charged: 'How to get these back',
+  interest_charged: 'How to pay less of it',
   large_purchase: 'If it wasn\'t meant',
   new_merchant: 'What to check',
   income_missing: 'What to check',
@@ -552,6 +555,7 @@ export function sparkline(history, flagged) {
 const cardsDue = () => (data.cardPayments || []).map((c) => ({ ...c, card: true, name: cardName(c) }));
 const cardName = (c, d = data) => (d.accounts || []).find((a) => a.id === c.accountId)?.name || `${nameOf(c.merchant).replace(/( (autopay|payment|e-?pay(ment)?|pmt|card|online))+$/i, '')} card`;
 /** Money you regularly move out of checking or savings, in the same lists. */
+const owedDue = () => data.advances || [];
 const movesDue = () => (data.regularMoves || []).map((m) => ({ ...m, move: true }));
 const byDay = (a, b) => a.inDays - b.inDays;
 
@@ -560,12 +564,12 @@ export function renderComingUp() {
   const kindOf = new Map((data.activeRecurring || []).map((s) => [s.merchant, s.kind || (!s.essential && !s.variable ? 'subscription' : 'bill')]));
   const fixed = (data.activeRecurring || []).filter((s) => kindOf.get(s.merchant) !== 'regular');
   const next = (data.upcoming?.items || []).filter((i) => kindOf.has(i.merchant) && kindOf.get(i.merchant) !== 'regular')
-    .concat(cardsDue(), movesDue()).sort(byDay).slice(0, 3);
+    .concat(cardsDue(), movesDue(), owedDue()).sort(byDay).slice(0, 3);
   if (!fixed.length && !next.length) {
     $('#coming-body').innerHTML = paydayLine() + '<p class="quiet-line">Nothing that repeats has turned up yet. Bills and subscriptions show here once each has charged twice.</p>';
     return;
   }
-  const all = fixed.length + cardsDue().length + movesDue().length; // everything the Bills screen lists
+  const all = fixed.length + cardsDue().length + movesDue().length + owedDue().length; // everything the Bills screen lists
   $('#coming-body').innerHTML = `${paydayLine()}
     ${next.length ? `<div class="rows">${next.map(dueRow).join('')}</div>` : '<p class="quiet-line">Nothing due in the next 30 days.</p>'}
     <div class="card-foot"><button class="linkish" data-go-view="bills">${all < 2 ? 'See it in Bills' : all === 2 ? 'See both in Bills' : `See all ${all} in Bills`}</button></div>`;
@@ -593,6 +597,7 @@ export function paydayLine(d = data) {
   const payment = (c) => `your ${esc(cardName(c, d))} payment`;
   const uses = [r.billsBefore > 0 && `${money(r.billsBefore)} of bills`,
     before.length > 0 && `about ${money(r.cardsBefore)} for ${before.length === 1 ? payment(before[0]) : `${before.length} card payments`}`,
+    r.owedBefore > 0 && `${money(r.owedBefore)} to pay back to ${(d.advances || []).filter((a) => a.inDays <= (r.daysToIncome ?? 30)).map((a) => esc(a.name)).join(' and ')}`,
     r.movesBefore > 0 && `${money(r.movesBefore)} of regular transfers`,
     r.variableBefore > 0 && `about ${money(r.variableBefore)} of everyday spending`].filter(Boolean);
   const later = after.length === 1 ? ` ${payment(after[0]).replace(/^y/, 'Y')}, about ${money(after[0].amount)}, comes after that, around ${esc(dt(after[0].date))}.`
@@ -608,12 +613,12 @@ export function paydayLine(d = data) {
 /** One charge that is on its way: what, when, how much. */
 function dueRow(i) {
   const when = i.inDays < 0 ? `due ${dt(i.date)}` : i.inDays === 0 ? 'today' : i.inDays === 1 ? 'tomorrow' : `in ${i.inDays} days`;
-  const category = i.card ? 'Debt' : i.move ? i.category : (data.activeRecurring || []).find((s) => s.merchant === i.merchant)?.category;
+  const category = i.card || i.owed ? 'Debt' : i.move ? i.category : (data.activeRecurring || []).find((s) => s.merchant === i.merchant)?.category;
   return `
       <div class="row with-ico">
         ${catIcon(category)}
-        <div style="min-width:0"><div class="name">${i.card ? `${esc(i.name)} payment` : esc(nameOf(i.merchant))}</div>
-          <div class="meta">${esc(when)} · ${i.inDays < 0 ? 'not in yet' : esc(dt(i.date))}${i.variable ? ' · amount varies' : ''}${i.card ? (i.from === 'bought' ? ' · already spent' : ' · your usual amount') : i.move ? ' · moved, not spent' : ''}</div></div>
+        <div style="min-width:0"><div class="name">${i.card ? `${esc(i.name)} payment` : i.owed ? `Pay back ${esc(i.name)}` : esc(nameOf(i.merchant))}</div>
+          <div class="meta">${esc(when)} · ${i.inDays < 0 ? 'not in yet' : esc(dt(i.date))}${i.variable ? ' · amount varies' : ''}${i.card ? (i.from === 'bought' ? ' · already spent' : ' · your usual amount') : i.move ? ' · moved, not spent' : i.owed ? ' · borrowed, not spent' : ''}</div></div>
         <div class="amt">${i.card ? `about ${money(i.amount)}` : money(i.amount, { cents: true })}</div>
       </div>`;
 }
@@ -700,10 +705,10 @@ export function renderSubs() {
             <div class="meta">${s.cadence === 'monthly' ? '' : `${esc(howOften(s.cadence))}, ${s.variable ? 'about ' : ''}${money(s.typicalAmount, { cents: true })} each time · `}${habit
               ? `last ${esc(dt(s.lastCharge))}, ${agoText(s.daysSinceLast)}`
               : s.notIn ? `due ${esc(dt(s.nextExpected))}, not added yet`
-              : `next ${esc(dt(s.nextExpected))}${s.daysUntilNext <= 7 ? `, ${dueText(s.daysUntilNext)}` : ''}`}${s.cadence === 'monthly' && s.variable ? ' · amount varies' : ''}</div>
+              : `next ${esc(dt(s.nextExpected))}${s.daysUntilNext <= 7 ? `, ${dueText(s.daysUntilNext)}` : ''}`}${s.paymentsLeft ? ` · ${s.paymentsLeft} payment${s.paymentsLeft === 1 ? '' : 's'} left` : ''}${s.cadence === 'monthly' && s.variable ? ' · amount varies' : ''}</div>
           </div>
           ${tidy ? `<button class="btn tiny" data-not-bill="${esc(s.merchant)}" aria-label="${esc(nameOf(s.merchant))} is not a bill">Not a bill</button>` : `${moved ? sparkline(s.history, true) : ''}
-          <div class="bill-side"><span class="amt">${exactMonthly(s) ? money(s.typicalAmount, { cents: true }) : money(s.monthlyCost)}</span><span class="per"> a month</span></div>`}
+          <div class="bill-side"><span class="amt">${s.paymentsLeft ? money(s.annualCost) : exactMonthly(s) ? money(s.typicalAmount, { cents: true }) : money(s.monthlyCost)}</span><span class="per">${s.paymentsLeft ? ' to go' : ' a month'}</span></div>`}
         </${tag}>`;
       }, title)}
     </section>`;
@@ -713,7 +718,7 @@ export function renderSubs() {
   const fixed = new Set([...subs, ...bills].map((s) => s.merchant));
   const toCards = cardsDue();
   const moves = movesDue();
-  const ahead = (data.upcoming?.items || []).filter((i) => fixed.has(i.merchant)).concat(toCards, moves).sort(byDay);
+  const ahead = (data.upcoming?.items || []).filter((i) => fixed.has(i.merchant)).concat(toCards, moves, owedDue()).sort(byDay);
   const week = ahead.filter((i) => i.inDays <= 7);
   const soon = week.length ? week : ahead.slice(0, 1);
   const dueCard = !soon.length ? '' : `
@@ -730,6 +735,11 @@ export function renderSubs() {
     <section class="card" id="bills-cards">
       <div class="card-head"><h2>Card payments</h2><p>${toCards.length === 1 ? 'Pays' : 'Pay'} for things already counted</p></div>
       <div class="rows">${toCards.map(dueRow).join('')}</div>
+    </section>` : '') +
+    (owedDue().length ? `
+    <section class="card" id="bills-owed">
+      <div class="card-head"><h2>Advances to pay back</h2><p>Borrowed until payday, so not counted as pay</p></div>
+      <div class="rows">${owedDue().map(dueRow).join('')}</div>
     </section>` : '') +
     (moves.length ? `
     <section class="card" id="bills-moves">

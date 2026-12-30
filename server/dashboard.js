@@ -15,7 +15,7 @@ import { detectRecurring, activeRecurring } from './analysis/recurring.js';
 import { buildBudget, buildGoals, suggestBudgets } from './analysis/budget.js';
 import { buildNetWorth, buildDebtPayoff, makeSnapshot, investmentIds } from './analysis/networth.js';
 import { buildUpcoming, buildRunway } from './analysis/insights.js';
-import { cardPayments, regularMoves } from './analysis/card-payments.js';
+import { advancesOwed, cardPayments, regularMoves } from './analysis/card-payments.js';
 import { cardsNotHere, findTransferPairs, movesToAsk, paidInto, transferPartners } from './analysis/transfers.js';
 import { attachCoaching, buildRunAlerts, findSpendingRuns } from './analysis/coach.js';
 import { findLeakage } from './analysis/leakage.js';
@@ -160,6 +160,7 @@ function compute(store, asOf) {
   const upcoming = buildUpcoming(recurring, asOf, 30);
   const toCards = cardPayments(transactions, accounts, asOf);
   const movesOut = regularMoves(transactions, allAccounts, asOf, seen);
+  const advances = advancesOwed(transactions, asOf);
   // What is bought on a card whose payment is forecast leaves the bank in that
   // payment, so day-to-day spending until payday is what the bank pays itself.
   const paidByCard = new Set(toCards.map((c) => c.accountId).filter(Boolean));
@@ -167,7 +168,7 @@ function compute(store, asOf) {
   const bankBills = paidByCard.size ? detectRecurring(fromBank, asOf, seen).filter((r) => !notBills[r.merchant]) : recurring;
   const runway = buildRunway(allAccounts, paidByCard.size ? buildUpcoming(bankBills, asOf, 30) : upcoming,
     paidByCard.size ? buildReport(fromBank, settings, asOf) : report,
-    incomeRecurring, asOf, activeRecurring(bankBills).filter((r) => r.kind !== 'regular'), toCards, movesOut);
+    incomeRecurring, asOf, activeRecurring(bankBills).filter((r) => r.kind !== 'regular'), toCards, movesOut, advances);
   const transfers = findTransferPairs(transactions);
   const moves = movesToAsk(transactions, store.state.moves || {}, store.state.overrides || {});
   // One question at a time about a row: not also who it was paid to.
@@ -206,6 +207,7 @@ function compute(store, asOf) {
     upcoming,
     cardPayments: toCards,
     regularMoves: movesOut,
+    advances,
     runway,
     // Cards whose bills are counted whole: what is owed on them isn't known.
     cardsCounted: countedCards.length,

@@ -37,10 +37,14 @@ export function renderSave() {
   const annual = couldKeep();
   // What is left of the rounded total, so the two said beside it add up to it.
   const cut = (t.habits || 0) + (t.delivery || 0) + (t.watchlist || 0) > 0 ? Math.round(annual) - Math.round(t.subscriptions || 0) : 0;
+  // A fee isn't cancelled: it's asked for back.
+  const open = (data.bloat?.items || []).filter((i) => ['open', 'queued'].includes(i.status) && i.annualSaving > 0);
+  const fees = open.filter((i) => i.kind === 'fee_waste').length;
+  const how = !fees ? 'by cancelling' : fees === open.length ? 'in bank fees' : 'in subscriptions and fees';
   $('#save-note').textContent = annual > 0
     ? `You could keep about ${money(annual)} a year${t.subscriptions > 0 && cut > 0
-      ? `: ${money(t.subscriptions)} by cancelling and ${money(cut)} by cutting back`
-      : cut > 0 ? ' by cutting back' : ' by cancelling'}.`
+      ? `: ${money(t.subscriptions)} ${how} and ${money(cut)} by cutting back`
+      : cut > 0 ? ' by cutting back' : ` ${how}`}.`
     : `${tooSoon() ? '' : 'Nothing stands out right now. '}Anything worth cancelling or cutting back shows here.`;
   renderCleanup();
   renderLeaks();

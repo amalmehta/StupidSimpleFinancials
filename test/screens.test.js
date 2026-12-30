@@ -414,6 +414,20 @@ test('Coming up says whether the money lasts until payday', { skip }, async () =
   assert.match(said, /in checking and savings, less .*everyday spending/);
 });
 
+test('with nothing left over for extras, the Overview says so instead of asking for income it knows', { skip }, async () => {
+  await goto('dashboard');
+  const said = await run(`const base = await import('/js/base.js'); const { renderHero } = await import('/js/overview.js');
+    const a = base.data.report.affordability, was = { ...a };
+    Object.assign(a, { allowance: 0, income: 2429, fixedExpenses: 2473, savingsTarget: 0, provisional: false });
+    renderHero(); const some = $('#hero').innerText;
+    Object.assign(a, { income: 0, provisional: true }); renderHero(); const none = $('#hero').innerText;
+    Object.assign(a, was); renderHero();
+    return [some, none];`);
+  assert.match(said[0], /Nothing is left over for extras in a usual month\. About \$2,429 comes in and \$2,473 goes on essentials\./);
+  assert.doesNotMatch(said[0], /Set your income/);
+  assert.match(said[1], /Set your income/);
+});
+
 test('net worth names the accounts you send money to that are not here', { skip }, async () => {
   const said = (moves) => run(`const base = await import('/js/base.js'); const { renderNetWorth } = await import('/js/networth.js');
     const was = base.data.regularMoves;

@@ -26,7 +26,7 @@ you can see every feature working before pointing it at anything real.
 
 ```bash
 npm start   # your own data, http://localhost:4173
-npm test    # 612 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
+npm test    # 617 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
 ```
 
 ![The Reports tab: seven months of income against spending, $21,390 kept, and spending by day of the week](docs/images/reports.png)
@@ -141,12 +141,12 @@ server/
     settings.js         the dashboard, settings, notifications, starting over
 public/                 the UI — markup, app.js and a module per screen in js/, one stylesheet, the icon and fonts, no framework
 mac/                    the Mac app: a native window that runs the same server and page (build-app.sh builds it)
-test/engine.test.js     109 engine and parser tests
+test/engine.test.js     111 engine and parser tests
 test/api.test.js        59 HTTP-level tests (routing, validation, concurrency)
 test/security.test.js   45 tests: encryption, auth, CSRF, headers, throttling,
                         backups, corruption recovery, export, shutdown,
                         setting a passphrase on a vault that had none
-test/product.test.js    90 tests: budgets, goals, net worth, forecasting, transfers
+test/product.test.js    92 tests: budgets, goals, net worth, forecasting, transfers
 test/simplefin.test.js  52 adapter tests, incl. an end-to-end sync against a stub Bridge
 test/competing.test.js  39 tests: migration, household, profiles, currency,
                         learned categorization, portfolio
@@ -161,7 +161,7 @@ test/browser.test.js     26 tests in a real Chrome: unlock, import through the f
                         picker, search, a category change, the budget, phone width
 test/answers.test.js    22 tests: people, moves, not a bill, renaming, statement
                         checks, Downloads, loading a backup
-test/screens.test.js    36 tests in a real Chrome of what you add, answer and change
+test/screens.test.js    37 tests in a real Chrome of what you add, answer and change
 test/chrome.js          starts the app and a headless Chrome for the two above
 scripts/check-docs.mjs  asserts this tree and the counts above still match the repo
 ```

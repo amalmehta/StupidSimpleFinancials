@@ -80,6 +80,7 @@ once (rules version 7), and names you've given the merchant follow.
 | `duplicate_charge` | identical same-day charges — usually a double-bill |
 | `new_merchant` | a first-ever charge, large enough to be worth recognising |
 | `fees_charged` | bank fees this month (usually refundable if you ask) |
+| `interest_charged` | card interest in the last 35 days, with what it has cost over the year. It isn't in `fees_charged` or *Ways to save*: a bank gives a fee back if you ask, and stops charging interest when the balance is paid |
 | `income_missing` | a paycheck that lands on a regular cadence hasn't, in rows from after the day it was due (an import that stops before payday says nothing) |
 | `card_missing` | an account here pays a credit card that isn't here, so what was bought with it is counted nowhere. It asks you to add the card or to count its bill instead, and can't be dismissed: dismissed, it left "$1,150 a day safe to spend" beside a $1,705 bill no total showed. Counted, each payment to that card is spending under *Card bills*, until another card is added and its purchases can count instead. While it stands, the Overview shows what's been spent rather than what's safe to spend, and Reports doesn't say "kept". Not said when it can't be told: the cards here don't have rows from both sides of the payment, or don't list payments |
 | `missing_rows` | a bank file gives a balance after every row (Chase checking does), and in the last hundred days that balance moved more than the rows here explain. It says between which days and by how much, and goes by itself once those days are added. Money that left this month is said beside the main figure too. An account a bank connection fills isn't held to this |
@@ -483,6 +484,18 @@ isn't a payday.
 spending, but it won't be there on payday. The same amount leaving three times on
 a rhythm is expected again, unless it goes to checking or savings that are here.
 Each is listed in Bills under *Regular transfers*, "moved, not spent".
+
+*Advances come off too.* Money from EarnIn, Dave, Brigit and the like is borrowed
+until payday, so it is neither income when it comes nor spending when it goes
+back. One not paid back yet comes off by the day and the amount earlier ones went
+by, and is listed as "Pay back EarnIn". A first one has nothing to go by.
+
+*Pay in 4 ends.* Each Klarna, Afterpay or Affirm purchase paid every two weeks is
+its own plan: "2 payments left", then nothing. Read as one bill, the next purchase
+was "Afterpay raised its price 31%", and payments were expected for good.
+
+*When essentials take it all.* With nothing over for extras in a usual month, the
+Overview says so, with what comes in and what goes out, in place of a daily figure.
 
 *A bill stays in the sum until it's seen to leave.* Rent due since your last
 download, or a few days past its day, still comes off, shown as "due Jan 2 · not

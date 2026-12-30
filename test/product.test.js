@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 import { detectIncomeRecurring } from '../server/analysis/alerts.js';
-import { cardPayments, regularMoves } from '../server/analysis/card-payments.js';
+import { advancesOwed, cardPayments, regularMoves } from '../server/analysis/card-payments.js';
 import { buildBudget, buildGoals, runEnvelopes, suggestBudgets, budgetFor } from '../server/analysis/budget.js';
 import { buildNetWorth, buildDebtPayoff, estimatePast, makeSnapshot, normalizeAccount } from '../server/analysis/networth.js';
 import {
@@ -1284,4 +1284,33 @@ test('every small word can be read: the palette clears 4.5:1 on every surface, b
   }
   // Labels are said in words, not stamped in capitals.
   assert.equal((css.match(/text-transform: uppercase/g) || []).length, 1, 'only the first letter of a screen\'s line');
+});
+
+test('an advance until payday is neither pay nor spending, and what is owed comes off by its day', () => {
+  const lent = [
+    txn('2026-10-01', 'DAVE INC         EXTRACASH  PPD ID: 88213', 75), txn('2026-10-10', 'DAVE INC         EXTRACASH  PPD ID: 88213', -80),
+    txn('2026-10-14', 'EARNIN           TRANSFER   PPD ID: 1462883', 100), txn('2026-10-16', 'EARNIN           REPAYMENT  PPD ID: 1462883', -100),
+  ];
+  assert.deepEqual(lent.map((t) => t.category), ['Transfer', 'Transfer', 'Transfer', 'Transfer']);
+  assert.deepEqual(advancesOwed(lent, '2026-10-20'), [], 'all paid back');
+  const owed = advancesOwed([...lent, txn('2026-10-15', 'DAVE INC         EXTRACASH  PPD ID: 88213', 75)], '2026-10-20');
+  assert.deepEqual(owed.map((o) => [o.name, o.amount, o.date]), [['Dave', 80, '2026-10-24']]);
+  // The first one has nothing to go by.
+  assert.deepEqual(advancesOwed([txn('2026-10-19', 'BRIGIT.COM NY', 100)], '2026-10-20'), []);
+  const bank = [{ id: 'chk', name: 'Checking', kind: 'cash', balance: 500 }];
+  const left = (a) => buildRunway(bank, buildUpcoming([], ASOF), { baseline: { spend: 0 } }, [], ASOF, [], [], [], a);
+  assert.equal(left([]).projected - left(owed).projected, 80);
+  assert.equal(left(owed).owedBefore, 80);
+  // Owed, not a transfer you chose to make.
+  const monthly = ['07', '08', '09', '10'].map((m) => txn(`2026-${m}-10`, 'DAVE INC         EXTRACASH  PPD ID: 88213', -80));
+  assert.deepEqual(regularMoves(monthly, bank, '2026-10-20'), []);
+});
+
+test('names close to a lender or a shop are left alone', () => {
+  const cat = (d, a = -20) => categorize(d, a).category;
+  assert.equal(cat('DAVE.COM SUBSCRIPTION', -1) === 'Transfer', false, 'what the app itself charges is spending');
+  assert.equal(cat('DAVE & BUSTERS 77') === 'Transfer', false);
+  assert.equal(cat('NORTH MART 22') === 'Groceries', false);
+  assert.equal(cat('ZELLE PAYMENT TO WENDY 123') === 'Dining', false);
+  assert.deepEqual(['FOOD LION #1153', 'WENDY S 1123', 'DOLLAR GENERAL #4021'].map((d) => cat(d)), ['Groceries', 'Dining', 'Shopping']);
 });

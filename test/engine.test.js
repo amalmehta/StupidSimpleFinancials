@@ -7,6 +7,7 @@ import { apartFrom, ofxAccounts, ofxLabel, parseOFX } from '../server/ingest/ofx
 import { categorize, serviceGroup, isEssential, readableName, withName, merchantNames, setMerchantNames, say } from '../server/analysis/categorize.js';
 import { detectRecurring, findOverlaps, subscriptionsOnly, committedBills, regularSpending } from '../server/analysis/recurring.js';
 import { buildReport, buildMonthly, accountSummary } from '../server/analysis/report.js';
+import { buildUpcoming } from '../server/analysis/insights.js';
 import { buildBudget } from '../server/analysis/budget.js';
 import { buildAlerts, detectIncomeRecurring } from '../server/analysis/alerts.js';
 import { dueNotifications, digest } from '../server/dashboard.js';
@@ -1368,4 +1369,36 @@ test('a balance column that cannot be followed says nothing, and one that goes u
   // A bank connection words and dates its rows its own way: no alarm from that.
   const { transactions, meta } = readChase(chaseRows);
   assert.equal(addsUp(transactions.slice(1).map((t) => ({ ...t, source: 'simplefin' })), meta.balances.list), null);
+});
+
+test('four payments two weeks apart are one plan with an end, and the next purchase is another', () => {
+  const pay = (days, amount, who = 'AFTERPAY 855-2896014 CA') => days.map((n) => txn(back(n), who, -amount));
+  const plans = (rows) => detectRecurring(rows, ASOF);
+  // Two of four paid: two to go, then nothing.
+  const [open] = plans(pay([18, 4], 30));
+  assert.equal(open.paymentsLeft, 2);
+  assert.equal(open.annualCost, 60);
+  assert.deepEqual(buildUpcoming([open], ASOF, 90).items.map((i) => i.date), [back(-10), back(-24)]);
+  // Paid off: nothing more is expected.
+  assert.deepEqual(plans(pay([46, 32, 18, 4], 30)), []);
+  // A bigger purchase after it isn't a price rise.
+  const both = plans([...pay([88, 74, 60, 46], 30), ...pay([18, 4], 52)]);
+  assert.equal(both.length, 1);
+  assert.deepEqual(both[0].flags, []);
+  assert.equal(both[0].typicalAmount, 52);
+  // Two at once are kept apart.
+  assert.deepEqual(plans([...pay([18, 4], 30), ...pay([20, 6], 52)]).map((r) => r.typicalAmount).sort(), [30, 52]);
+});
+
+test('interest is said for what it costs, never as a fee to ask back', () => {
+  const rows = [...budgetFixture(), ...[63, 33, 3].map((n) => txn(back(n), 'INTEREST CHARGED TO STANDARD PURCH', -80 - n / 10)), txn(back(4), 'OVERDRAFT FEE FOR A $62.11 CARD PURCHASE', -34, 'f1'), txn(back(3), 'OVERDRAFT FEE FOR A $9.00 CARD PURCHASE', -34, 'f2')];
+  const { alerts } = alertsFor(rows);
+  const interest = alerts.filter((a) => a.type === 'interest_charged');
+  assert.equal(interest.length, 1);
+  assert.match(interest[0].title, /^Interest has cost you \$250 in the last year$/);
+  const waste = bloatFor(rows).items.find((i) => i.kind === 'fee_waste');
+  assert.equal(waste.annualSaving, 68);
+  assert.equal(readableName('INTEREST CHARGED TO STANDARD PURCH'), 'Card interest');
+  assert.equal(readableName('OVERDRAFT FEE FOR A $62.11 CARD PURCHASE'), 'Overdraft fee');
+  assert.equal(readableName('CAPITAL ONE AUTO CARPAY'), 'Capital One Auto');
 });

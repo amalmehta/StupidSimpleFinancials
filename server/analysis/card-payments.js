@@ -5,7 +5,7 @@
 // had it. But it is often the most that leaves in a month, and "$26,969 left by
 // payday, Jan 15" said nothing of the $2,171 going to Citi the day before.
 
-import { isCardPaymentSent, isTransfer } from './categorize.js';
+import { isAdvance, isCardPaymentSent, isTransfer, lenderOf } from './categorize.js';
 import { creditIds, transferPartners } from './transfers.js';
 import { buildUpcoming } from './insights.js';
 import { couldTake, hasCash, normalizeAccount } from './networth.js';
@@ -110,6 +110,36 @@ export function cardPayments(transactions, accounts, asOf = today()) {
 }
 
 /**
+ * Borrowed from a cash-advance app and not paid back yet. The day and the
+ * amount go by how earlier ones went: EarnIn two days on, Dave nine days on
+ * and $5 more. A first advance has nothing to go by, so nothing is said.
+ * @returns {Array<{merchant, name, accountId, amount, date, inDays, owed}>} soonest first
+ */
+export function advancesOwed(transactions, asOf = today()) {
+  const by = new Map();
+  for (const t of transactions) {
+    const name = t.date <= asOf && isTransfer(t.category) && lenderOf(t.description);
+    if (name) by.set(name, [...(by.get(name) || []), t]);
+  }
+  const out = [];
+  for (const [name, list] of by) {
+    list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.amount - b.amount));
+    const past = [];
+    let open = null;
+    for (const t of list) {
+      if (t.amount > 0) open = { sum: addMoney(open?.sum || 0, t.amount), row: t };
+      else if (open) { past.push({ days: diffDays(t.date, open.row.date), times: -t.amount / open.sum }); open = null; }
+    }
+    if (!open || !past.length) continue;
+    const due = addDays(open.row.date, Math.round(median(past.map((p) => p.days))));
+    if (diffDays(asOf, due) > LATE_DAYS) continue;
+    const date = due < asOf ? asOf : due;
+    out.push({ merchant: open.row.merchant, name, accountId: open.row.accountId, amount: round2(open.sum * Math.max(1, median(past.map((p) => p.times)))), date, inDays: diffDays(date, asOf), owed: true });
+  }
+  return out.sort((a, b) => a.inDays - b.inDays);
+}
+
+/**
  * Transfers you make regularly to somewhere that isn't checking or savings
  * here: $1,000 to Fidelity on the 1st isn't spending, but it won't be there on
  * payday. The same amount in the same words, on a rhythm, three times or more.
@@ -132,7 +162,7 @@ export function regularMoves(transactions, accounts, asOf = today(), seen = new 
   const series = new Map();
   const staying = new Set();
   for (const t of transactions) {
-    if (t.amount >= 0 || !own.has(t.accountId) || !isTransfer(t.category) || cards.has(partners.get(t.id)?.accountId) || isCardPaymentSent(t.description, t.amount)) continue;
+    if (t.amount >= 0 || !own.has(t.accountId) || !isTransfer(t.category) || cards.has(partners.get(t.id)?.accountId) || isCardPaymentSent(t.description, t.amount) || isAdvance(t.description)) continue;
     const key = `${t.accountId}|${t.merchant}|${Math.round(-t.amount * 100)}`;
     if (stays(t)) staying.add(key);
     series.set(key, [...(series.get(key) || []), t]);

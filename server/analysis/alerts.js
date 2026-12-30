@@ -2,9 +2,9 @@
 // ask, and every alert carries the evidence that produced it — no black boxes.
 
 import { detectRecurring, findOverlaps, activeRecurring, subscriptionsOnly, committedBills } from './recurring.js';
-import { isEssential, say } from './categorize.js';
+import { isEssential, say, isInterest, feeList } from './categorize.js';
 import { isSpend } from './report.js';
-import { aboutMoney, dateText, diffDays, fmtMoney, hashId, howOften, monthKey, round2, today } from '../util.js';
+import { aboutMoney, addDays, dateText, diffDays, fmtMoney, hashId, howOften, monthKey, round2, today } from '../util.js';
 import { sumMoney } from '../money.js';
 
 const SEVERITY_RANK = { critical: 0, warn: 1, info: 2 };
@@ -357,7 +357,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
   }
 
   // ------------------------------------------------------------- fees
-  const fees = txns.filter((t) => t.category === 'Fees' && monthKey(t.date) === month && t.amount < 0);
+  const fees = txns.filter((t) => t.category === 'Fees' && monthKey(t.date) === month && t.amount < 0 && !isInterest(t));
   if (fees.length) {
     const total = round2(fees.reduce((s, t) => s + Math.abs(t.amount), 0));
     out.push(alert({
@@ -366,10 +366,31 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
       date: fees[fees.length - 1].date,
       severity: 'warn',
       title: `${money(total)} in bank fees this month`,
-      body: `${fees.length} fee${fees.length === 1 ? '' : 's'}: ${fees.map((f) => `${say(f.merchant)} ${money(f.amount)}`).join(', ')}. These are usually refundable if you ask once.`,
+      body: `${fees.length} fee${fees.length === 1 ? '' : 's'}: ${feeList(fees)}. These are usually refundable if you ask once.`,
       amount: -total,
       category: 'Fees',
       evidence: { transactions: fees.map((t) => t.id) },
+    }));
+  }
+
+  // --------------------------------------------------------- interest
+  // Once a card's balance is carried over, everything bought on it costs more
+  // than it says. The bill shows one month of it; the year is what it costs.
+  const interest = txns.filter((t) => isInterest(t) && t.date > addDays(asOf, -365) && t.date <= asOf);
+  const lately = interest.filter((t) => diffDays(asOf, t.date) <= 35);
+  if (lately.length) {
+    const year = sumMoney(interest, (t) => -t.amount);
+    const now = sumMoney(lately, (t) => -t.amount);
+    out.push(alert({
+      type: 'interest_charged',
+      key: lately.at(-1).date.slice(0, 7),
+      date: lately.at(-1).date,
+      severity: 'warn',
+      title: interest.length > lately.length ? `Interest has cost you ${about(year)} in the last year` : `You were charged ${money(now)} in interest`,
+      body: `${interest.length > lately.length ? `${money(now)} of it was charged on ${dateText(lately.at(-1).date, asOf)}. ` : ''}It's charged when a card isn't paid in full, on everything bought with it. It stops once the whole balance is paid.`,
+      amount: -now,
+      category: 'Fees',
+      evidence: { transactions: lately.map((t) => t.id), year },
     }));
   }
 

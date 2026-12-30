@@ -7,7 +7,7 @@
 // It never cancels anything. Cancelling requires your credentials at each
 // merchant, which this app deliberately cannot hold.
 
-import { say } from './categorize.js';
+import { say, isInterest, feeList } from './categorize.js';
 import { sumMoney } from '../money.js';
 import { activeRecurring, subscriptionsOnly } from './recurring.js';
 import { assessUsage, cancelRoute } from './usage.js';
@@ -331,7 +331,7 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
 
   // ------------------------------------- 7. bank fee drip
   const yearAgo = addDays(asOf, -365);
-  const fees = txns.filter((t) => t.category === 'Fees' && t.amount < 0 && t.date >= yearAgo);
+  const fees = txns.filter((t) => t.category === 'Fees' && t.amount < 0 && t.date >= yearAgo && !isInterest(t));
   if (fees.length) {
     const total = sumMoney(fees, (f) => Math.abs(f.amount));
     add({
@@ -344,7 +344,7 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
       annualSaving: total,
       wasted: total,
       title: `${about(total)} of bank fees in the last year`,
-      reason: `${fees.length} charge${fees.length === 1 ? '' : 's'}: ${fees.slice(-4).map((f) => `${say(f.merchant)} ${money(f.amount)}`).join(', ')}. Banks often give these back if you call, and an account with no fees stops them.`,
+      reason: `${fees.length} charge${fees.length === 1 ? '' : 's'}: ${feeList(fees)}. Banks often give these back if you call, and an account with no fees stops them.`,
       evidence: { count: fees.length, transactions: fees.map((f) => f.id).slice(-10) },
       action: { intent: 'call_bank', url: null, method: 'phone', note: 'Call the number on your card, ask for a courtesy refund of the recent fees, then ask what it takes to avoid them.' },
       watch: { category: 'Fees' },

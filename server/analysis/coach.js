@@ -350,6 +350,14 @@ export function coachFor(alert, ctx) {
       ];
     }
 
+    case 'interest_charged': {
+      return [
+        `Pay more than the minimum when you can. Whatever you add comes straight off what you owe, and the interest with it.`,
+        `Ask the card's bank for a lower rate. It's one call, it's free, and they often agree.`,
+        `Until it's paid off, buy with your bank card instead: on this one, new purchases usually start costing interest right away.`,
+      ];
+    }
+
     case 'card_missing': {
       return [
         `Best: download that card's transactions from its bank and add the file here. Each purchase shows, and the payment isn't counted twice.`,

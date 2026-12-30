@@ -34,6 +34,9 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   billed a few times. Property tax in two halves is expected once both
   have been paid. A yearly bill paid only once isn't known to be yearly, so
   the second one comes as a surprise.
+- **Pay in 4 shows from its second payment.** The first looks like any other
+  purchase, so the three still to come aren't expected until the next one is in.
+  A first cash advance has no earlier one to say when it's paid back.
 - **Balances are only as good as the source.** An imported statement with a
   running Balance column (Chase's does) sets the account's balance, and so
   does a [Quicken file](CONNECTING-ACCOUNTS.md#quicken-files). Citi's

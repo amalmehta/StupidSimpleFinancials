@@ -225,9 +225,10 @@ export function paydays(income, report = {}) {
  *   is bought on those leaves the bank in the payment, so the report, bills and
  *   upcoming given with them are of the other accounts alone.
  * @param {Array} moves  regular transfers out, from regularMoves()
+ * @param {Array} advances  borrowed and due back, from advancesOwed()
  * @param {Array} income every deposit that repeats; paydays() says which of them is pay
  */
-export function buildRunway(accounts, upcoming, report, income, asOf = today(), bills = [], cards = [], moves = []) {
+export function buildRunway(accounts, upcoming, report, income, asOf = today(), bills = [], cards = [], moves = [], advances = []) {
   const pay = paydays(income, report);
   const liquid = accounts
     .filter(hasCash)
@@ -281,7 +282,8 @@ export function buildRunway(accounts, upcoming, report, income, asOf = today(), 
   const variableBefore = round2(dailyVariable * horizonDays);
   const cardsBefore = sumMoney(cards.filter((c) => c.inDays <= horizonDays), (c) => c.amount);
   const movesBefore = sumMoney(moves.filter((m) => m.inDays <= horizonDays && !inBalance(m, m.date)), (m) => m.amount);
-  const projected = round2(available + incomeToday + incomeSince - billsBefore - cardsBefore - movesBefore - variableBefore);
+  const owedBefore = sumMoney(advances.filter((a) => a.inDays <= horizonDays), (a) => a.amount);
+  const projected = round2(available + incomeToday + incomeSince - billsBefore - cardsBefore - movesBefore - owedBefore - variableBefore);
 
   // A card's balance is spent already, and usually paid out of the same money.
   // One whose next payment is known is said by that payment instead.
@@ -302,6 +304,7 @@ export function buildRunway(accounts, upcoming, report, income, asOf = today(), 
     billsBefore,
     cardsBefore,
     movesBefore,
+    owedBefore,
     variableBefore,
     dailyVariable,
     projected,

@@ -659,6 +659,8 @@ function dueRow(i) {
       </div>`;
 }
 
+const daysBefore = (date, n) => new Date(Date.parse(date) - n * 864e5).toISOString().slice(0, 10);
+
 /** Taking things off the Bills list: every row shows its button instead of its price. */
 let tidying = false;
 
@@ -749,6 +751,21 @@ export function renderSubs() {
       }, title)}
     </section>`;
 
+  // Gone from the lists above, so said here: what you cancelled, or what now
+  // goes on a card that isn't in the app.
+  const stopped = (data.recurring || []).filter((s) => kind(s) !== 'regular' && s.category !== 'Housing' && !s.paymentsLeft && s.flags.some((f) => f.type === 'lapsed') && s.lastCharge >= daysBefore(data.asOf, s.cadence === 'annual' ? 460 : 150));
+  const stoppedList = !stopped.length ? '' : `
+    <section class="card" id="bills-stopped">
+      <div class="card-head"><h2>No longer charging you</h2><p>${money(total(stopped) * 12)} a year less</p></div>
+      <div class="bill-rows">${stopped.map((s) => `
+          <a class="bill-row drill" href="#transactions" data-drill-q="${esc(s.merchant)}" title="See every ${esc(nameOf(s.merchant))} charge">
+            ${catIcon(s.category)}
+            <div class="bill-main"><div class="name">${esc(nameOf(s.merchant))}</div><div class="meta">last charged ${esc(dt(s.lastCharge))}</div></div>
+            <div class="bill-side"><span class="amt">${money(s.monthlyCost, { cents: exactMonthly(s) })}</span><span class="per"> a month</span></div>
+          </a>`).join('')}</div>
+      <p class="chart-note">Still paying for ${stopped.length === 1 ? 'it' : 'one of these'}? It may be on a card that isn't here.</p>
+    </section>`;
+
   // What leaves the account this week, before the whole list: the question
   // someone opens Bills with.
   const fixed = new Set([...subs, ...bills].map((s) => s.merchant));
@@ -785,6 +802,7 @@ export function renderSubs() {
     // Recurring, but a habit rather than a commitment: no per-year total,
     // which read as money already spoken for.
     group('Places you go back to', 'What a usual month costs', regular, true) +
+    stoppedList +
     `<div class="bills-foot"><button class="linkish" id="bills-tidy">${tidying ? 'Done' : "Something here isn't a bill?"}</button>${offList}</div>`;
   wire();
 }

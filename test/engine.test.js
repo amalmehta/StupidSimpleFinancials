@@ -1288,6 +1288,23 @@ test('one charge at a new price is a price rise, not an amount that varies', () 
   assert.ok(!at([17.99, 17.99, 17.99, 17.99, 17.99, 90])?.flags.some((f) => f.type === 'price_increase'), 'five times as much is something else');
 });
 
+test('a subscription that misses its day has ended; a bill gets longer', () => {
+  const at = (merchant, category, days, amount, asOf, through = asOf) => detectRecurring(days.map((date) => ({ id: merchant + date, accountId: 'card', date, description: merchant, merchant, amount: -amount, category })), asOf, new Map([['card', through]]))[0];
+  const ended = (r) => r.flags.some((f) => f.type === 'lapsed');
+  const monthly = ['2026-07-08', '2026-08-08', '2026-09-08', '2026-10-08'];
+  assert.equal(ended(at('HULU', 'Subscriptions', monthly, 18.99, '2026-11-18')), false, 'ten days late');
+  assert.equal(ended(at('HULU', 'Subscriptions', monthly, 18.99, '2026-11-19')), true, 'eleven');
+  assert.equal(ended(at('HULU', 'Subscriptions', monthly, 18.99, '2026-12-01', '2026-11-10')), false, 'the download it would be in is not here');
+  assert.equal(ended(at('COMCAST', 'Utilities', monthly, 79.99, '2026-12-01')), false, 'a late bill is still owed');
+  assert.equal(ended(at('COMCAST', 'Utilities', monthly, 79.99, '2026-12-20')), true);
+  const yearly = ['2024-03-02', '2025-03-02'];
+  assert.deepEqual(['2026-03-20', '2026-03-25'].map((d) => ended(at('NYTIMES', 'Subscriptions', yearly, 120, d))), [false, true], 'a year is not waited for twice');
+  // So nothing is said to be paid for twice when one of the two has gone.
+  const rows = [['HULU', monthly], ['NETFLIX.COM', [...monthly, '2026-11-08', '2026-12-08']]].flatMap(([m, days]) => days.map((date) => ({ ...txn(date, m, -17.99), accountId: 'card' })));
+  assert.equal(findOverlaps(detectRecurring(rows, '2026-12-12', new Map([['card', '2026-12-11']]))).length, 0);
+  assert.equal(findOverlaps(detectRecurring(rows.filter((t) => t.date < '2026-11'), '2026-10-20', new Map([['card', '2026-10-19']]))).length, 1);
+});
+
 test('a charge due after the download ends is not late, and nothing has lapsed', () => {
   const rows = ['2026-03-03', '2026-04-03', '2026-05-03'].map((d) => ({ ...txn(d, 'NETFLIX.COM', -17.99), accountId: 'card' }));
   const [away] = detectRecurring(rows, '2026-07-20', new Map([['card', '2026-05-20']]));

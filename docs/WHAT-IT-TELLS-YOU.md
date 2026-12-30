@@ -480,6 +480,14 @@ payday* and the net worth chart ask for it instead of answering from the old
 account: a closed Chase's $0 said "$3,415 short before payday" to someone with
 $28,000 at Citi. An account emptied to $0.00 isn't asked about again.
 
+### When you cancel something
+
+A subscription that hasn't charged ten days after its day (twenty for a yearly
+one), in rows that run past it, has ended: it leaves the totals, *coming up*
+and any advice about having two of a kind, and is listed on Bills under *No
+longer charging you* for about five months. If it charges again it goes back.
+A bill waits about two months instead, since a late one is still owed.
+
 ### When you move home
 
 A usual month is the middle one of your last three, so after a move it would

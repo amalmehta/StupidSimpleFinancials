@@ -418,7 +418,11 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     if (away && nextExpected < asOf && nextExpected > through) rec.notIn = true;
 
     // --- Stopped charging, or about to renew for a year.
-    if (merchant === home?.from || diffDays(away ? through : asOf, last.date) > cadence.days * 2 + cadence.tolerance) {
+    // A subscription charges on its day or it has ended: two months of waiting
+    // told someone who had cancelled Hulu to drop Netflix, since they had
+    // both. A bill gets the longer wait: a late one is still owed.
+    const ended = kind === 'subscription' && cadence.months && through && diffDays(through, nextExpected) > (cadence.months > 1 ? 20 : 10);
+    if (merchant === home?.from || ended || diffDays(away ? through : asOf, last.date) > cadence.days * 2 + cadence.tolerance) {
       rec.flags.push({ type: 'lapsed', lastCharge: last.date });
     } else if (cadence.name === 'annual' && rec.daysUntilNext >= 0 && rec.daysUntilNext <= 21) {
       rec.flags.push({ type: 'annual_renewal_soon', on: nextExpected, amount: typical });

@@ -486,6 +486,18 @@ test('a chart opens on the last month with anything in it', { skip }, async () =
   assert.match(said[1], /^January 2027 so far: \$1,650 spent/);
 });
 
+test('what has stopped charging is listed apart, and not in the totals', { skip }, async () => {
+  const said = await run(`const base = await import('/js/base.js'); const { renderSubs } = await import('/js/overview.js');
+    const keep = base.data, r = (merchant, category, lastCharge, more = {}) => ({ merchant, category, kind: 'subscription', cadence: 'monthly', typicalAmount: 18, monthlyCost: 18, annualCost: 216, lastCharge, nextExpected: '2027-01-11', daysUntilNext: 30, flags: [{ type: 'lapsed' }], history: [], ...more });
+    const on = r('NETFLIX COM', 'Subscriptions', '2026-12-11', { flags: [] });
+    const show = (all) => { base.setData({ ...keep, asOf: '2026-12-12', recurring: all, activeRecurring: [on], upcoming: { items: [] } }); renderSubs(); return [$('#subs-note').textContent, ($('#bills-stopped')?.innerText || '').replace(/\\s+/g, ' ').trim()]; };
+    const out = [show([on, r('HULU', 'Subscriptions', '2026-10-08'), r('OLD GYM', 'Fitness', '2026-03-01'), r('PARKVIEW', 'Housing', '2026-11-01', { kind: 'bill' })]), show([on])];
+    base.setData(keep); renderSubs(); return out;`);
+  assert.match(said[0][0], /^\$18 a month in subscriptions/);
+  assert.match(said[0][1], /^No longer charging you ?\$216 a year less Hulu ?last charged Oct 8(, 2026)? \$18\.00 a month Still paying for it\? It may be on a card that isn't here\.$/i);
+  assert.equal(said[1][1], '', 'nothing stopped, nothing said');
+});
+
 test('someone who changed banks is asked for the new balance, not told they are short', { skip }, async () => {
   const said = await run(`const base = await import('/js/base.js'); const { paydayLine } = await import('/js/overview.js'); const { renderNetWorth } = await import('/js/networth.js');
     const d = await fetch('/api/dashboard').then((r) => r.json()), keep = base.data, p = document.createElement('div');

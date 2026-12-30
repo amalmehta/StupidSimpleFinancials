@@ -187,7 +187,19 @@ export function steadyPay(txns, asOf = today()) {
     (r) => round2(r.typicalAmount * Math.round(30.4 / r.cadenceDays)));
 }
 
-export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
+/**
+ * What to put by each month for essential bills that don't come every month:
+ * tax four times a year, car insurance twice. A usual month has none of them,
+ * so "$149 a day looks safe" was said with $719 a month of them on the way.
+ * @returns {{bills: Array, merchants: string[], monthly: number}} the biggest first
+ */
+function putBy(recurring) {
+  const bills = activeRecurring(recurring).filter((r) => r.kind === 'bill' && r.essential && r.cadenceDays > 35);
+  return { bills, merchants: bills.map((r) => r.merchant), monthly: sumMoney(bills, (r) => r.monthlyCost) };
+}
+
+/** @param {Array} recurring  what detectRecurring found, less what you said isn't a bill */
+export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today(), recurring = []) {
   const cfg = { ...DEFAULT_SETTINGS, ...settings };
 
   // Every total below adds bare numbers, so a row in another currency would be
@@ -265,7 +277,19 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
   // Estimates, so in whole dollars, as they are shown: what is left after them
   // then comes to the same however it is said.
   const income = incomeSet ? cfg.monthlyIncome : Math.round(baseline.income > 0 ? baseline.income : thisMonth.income);
-  const fixedExpenses = fixedSet ? cfg.fixedExpensesOverride : Math.round(baseline.essential > 0 ? baseline.essential : thisMonth.essential);
+  // Months with one of those bills in them are counted without it, or it would
+  // be held back twice.
+  const occasional = putBy(recurring);
+  const setAside = fixedSet || !baseline.monthsUsed ? 0 : Math.round(occasional.monthly);
+  const monthlyOnly = occasional.merchants.length ? txns.filter((t) => !occasional.merchants.includes(t.merchant)) : null;
+  const usual = (all, window, days) => {
+    if (!monthlyOnly) return round2(median(window.map((m) => m.essential)));
+    const without = buildMonthly(monthlyOnly, months, days);
+    return round2(median(window.map((m) => without[all.indexOf(m)].essential)));
+  };
+  const usualEssential = usual(monthly, baselineWindow);
+  const usualByNow = usual(partial, partialWindow, elapsedDays);
+  const fixedExpenses = fixedSet ? cfg.fixedExpensesOverride : Math.round(usualEssential > 0 ? usualEssential : thisMonth.essential) + setAside;
   const provisional = (!incomeSet && baseline.income <= 0) || (!fixedSet && baseline.essential <= 0);
   // What has actually been moving into savings lately (Savings rows, from the
   // side the money left), a median like income so one bonus month doesn't
@@ -315,9 +339,13 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
   // paid on the 1st — so add only what normally follows this point in the
   // month (groceries, the utilities that bill late). Never below a normal
   // month: a rent that is late this time is still coming.
-  const projectedEssential = round2(Math.max(
-    timed ? essentialMTD + rest(baseline.essential, pacedBaseline.essential) : essentialMTD,
-    baseline.essential,
+  // A bill that isn't monthly counts in the month it is paid or due, on top.
+  const occasionalMTD = sumMoney(txns.filter((t) => monthlyOnly && monthKey(spendDate(t)) === current && isSpend(t) && occasional.merchants.includes(t.merchant)), (t) => -t.amount);
+  const occasionalDue = sumMoney(occasional.bills.filter((r) => r.nextExpected > asOf && monthKey(r.nextExpected) === current), (r) => r.typicalAmount);
+  const monthlyMTD = essentialMTD - occasionalMTD;
+  const projectedEssential = round2(occasionalMTD + occasionalDue + Math.max(
+    timed ? monthlyMTD + rest(usualEssential, usualByNow) : monthlyMTD,
+    usualEssential,
   ));
   const projectedSpend = round2(projectedEssential + projectedDiscretionary);
 
@@ -394,6 +422,8 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today()) {
       incomeInferred: !incomeSet,
       fixedExpenses,
       fixedExpensesInferred: !fixedSet,
+      setAside, // of fixedExpenses: bills that don't come every month
+      setAsideFor: setAside ? occasional.merchants : [],
       savingsTarget,
       savingsTargetInferred: !savingsTargetSet && savingsTarget > 0,
       observedSavings,

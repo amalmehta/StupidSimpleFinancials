@@ -24,6 +24,30 @@ const MONTHS_PER = Object.fromEntries(CADENCES.filter((c) => c.months).map((c) =
 // own: only a biweekly match that keeps to two days of the month becomes this.
 const TWICE_MONTHLY = { name: 'twice-monthly', days: 15.2, tolerance: 3, perMonth: 2 };
 
+// Estimated tax: four times a year, two to four months apart, so no even
+// spacing finds it, and a freelancer's biggest bill was never seen coming.
+const TAX_QUARTERS = { name: 'tax-quarters', days: 91, tolerance: 40, perMonth: 1 / 3 };
+const TAX_DAYS = ['01-15', '04-15', '06-15', '09-15'];
+/** Every one of them from `date`'s year, `back` years before it, to `on` years after. */
+const taxDays = (date, back, on) => Array.from({ length: back + on + 1 }, (_, i) => +date.slice(0, 4) - back + i)
+  .flatMap((y) => TAX_DAYS.map((d) => `${y}-${d}`));
+
+/** The next of the four dates, on the Monday when it falls on a weekend. */
+function nextTaxDay(date) {
+  // Paid up to three weeks early, it still counts for its own date.
+  const day = taxDays(date, 0, 1).find((d) => diffDays(d, date) > 21);
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  return addDays(day, weekday === 6 ? 2 : weekday === 0 ? 1 : 0);
+}
+
+/** Were these payments, one after another, for those dates? */
+function onTaxDays(series) {
+  if (series[0].category !== 'Taxes') return false;
+  const all = taxDays(series.at(-1).date, +series.at(-1).date.slice(0, 4) - +series[0].date.slice(0, 4), 1);
+  const which = series.map((t) => all.findIndex((d) => diffDays(d, t.date) <= 21 && diffDays(d, t.date) >= -7));
+  return which.every((n, i) => n >= 0 && (!i || n - which[i - 1] === 1 || n === which[i - 1]));
+}
+
 /** Days from `date` to the nearest date that falls on `day` of a month. */
 function daysFromDay(date, day) {
   let best = Infinity;
@@ -70,6 +94,7 @@ function twiceMonthlyDays(series) {
  * second rent "still to come" this month that never arrives.
  */
 export function nextOnCadence(rec, date) {
+  if (rec.cadence === TAX_QUARTERS.name) return nextTaxDay(date);
   // Twice a month: the next of its two days at least a week on, so a
   // paycheck posted early (Dec 31 for Jan 1) still counts for its own date.
   if (rec.daysOfMonth?.length) {
@@ -184,7 +209,8 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
 
     const gaps = [];
     for (let i = 1; i < series.length; i++) gaps.push(diffDays(series[i].date, series[i - 1].date));
-    let cadence = matchCadence(median(gaps));
+    const taxed = onTaxDays(series);
+    let cadence = taxed ? TAX_QUARTERS : matchCadence(median(gaps));
     if (!cadence) continue;
     const daysOfMonth = cadence.name === 'biweekly' ? twiceMonthlyDays(series) : null;
     if (daysOfMonth) cadence = TWICE_MONTHLY;
@@ -197,7 +223,7 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     // apart count — flagged as lower confidence. So do two six months apart to
     // an insurer or the like; at a shop that is two visits.
     const amountsRaw = series.map((t) => Math.abs(t.amount));
-    if (series.length < 3) {
+    if (series.length < 3 && !taxed) {
       const billed = cadence.name === 'twice-yearly' && BILL_CATEGORIES.has(series[1].category);
       if (cadence.name !== 'annual' && !billed) continue;
       const [a, b] = amountsRaw;
@@ -213,7 +239,7 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     if (changePoint === null) {
       // No stable level. Still a real bill if it recurs dependably and the
       // amount only wobbles — utilities, phone bills with usage, and the like.
-      if (series.length < 4 || onCadence < 0.75 || coefficientOfVariation(amounts) > 0.5) continue;
+      if (!taxed && (series.length < 4 || onCadence < 0.75 || coefficientOfVariation(amounts) > 0.5)) continue;
       variable = true;
     }
 
@@ -325,14 +351,14 @@ export function activeRecurring(recurring) {
 
 // What a bill is by its category, whatever the amount does: the power bill
 // varies and is still a bill.
-const BILL_CATEGORIES = new Set(['Housing', 'Utilities', 'Insurance', 'Debt', 'Card bills', 'Childcare', 'Fees']);
+const BILL_CATEGORIES = new Set(['Housing', 'Utilities', 'Insurance', 'Debt', 'Card bills', 'Childcare', 'Taxes', 'Fees']);
 const BILL_SIZED = 100; // a month
 // Essential, but bought rather than billed: a steady $60 of gas is still a fill-up.
 const PURCHASE_CATEGORIES = new Set(['Groceries', 'Fuel']);
 
 /**
  * A recurring merchant is one of three things:
- *  - a bill: housing, utilities, insurance, debt, childcare, fees, or any
+ *  - a bill: housing, utilities, insurance, debt, childcare, taxes, fees, or any
  *    essential at a steady price (a transit pass, a prescription), or a
  *    large steady charge nothing here recognises;
  *  - a subscription: a steady charge for something you chose (Netflix, a gym);

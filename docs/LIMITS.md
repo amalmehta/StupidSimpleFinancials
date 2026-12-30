@@ -29,9 +29,10 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   can't check yet rather than "All clear", and the category comparison says
   what it compares with ("vs last month, the only full one so far").
 - **Recurring detection needs history.** Three charges normally, or two for
-  annual plans and for bills that come twice a year (marked *seen only twice so
-  far*). Estimated tax isn't expected ahead: its four dates aren't evenly spaced. A brand-new subscription won't be
-  spotted until it has billed a few times.
+  annual plans, bills that come twice a year and estimated tax (marked *seen
+  only twice so far*). A brand-new subscription won't be spotted until it has
+  billed a few times. Property tax paid in unequal halves of the year, like
+  December and April, isn't expected ahead.
 - **Balances are only as good as the source.** An imported statement with a
   running Balance column (Chase's does) sets the account's balance, and so
   does a [Quicken file](CONNECTING-ACCOUNTS.md#quicken-files). Citi's

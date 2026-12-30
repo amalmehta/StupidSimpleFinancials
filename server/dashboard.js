@@ -74,7 +74,7 @@ function compute(store, asOf) {
   const detected = detectRecurring(transactions, asOf, seen);
   const recurring = detected.filter((r) => !notBills[r.merchant]);
   const incomeRecurring = detectIncomeRecurring(transactions, asOf, seen);
-  const report = buildReport(transactions, settings, asOf);
+  const report = buildReport(transactions, settings, asOf, recurring);
   const { alerts } =
     buildAlerts(transactions, report, settings, asOf, {
       recurring,

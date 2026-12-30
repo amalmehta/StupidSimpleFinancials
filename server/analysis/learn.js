@@ -12,7 +12,7 @@
 // file or a network call.
 
 import { CATEGORIES, isTransfer } from './categorize.js';
-import { normalizeMerchant } from '../util.js';
+import { normalizeMerchant, plainLine } from '../util.js';
 
 const PROMOTE_AFTER = 2;     // same answer twice is a pattern, not a slip
 const MIN_TOKEN_LENGTH = 3;
@@ -27,7 +27,7 @@ const STOP = new Set([
 ]);
 
 export function tokenize(text) {
-  return String(text || '')
+  return plainLine(text)
     .toUpperCase()
     .split(/[^A-Z0-9&']+/)
     .filter((w) => w.length >= MIN_TOKEN_LENGTH && !STOP.has(w.toLowerCase()) && !/^\d+$/.test(w));

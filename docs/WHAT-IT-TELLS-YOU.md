@@ -262,7 +262,8 @@ the month ends and you never pass what's left (shared over the days *after*
 today, $838 on December 28 read "$279 a day", $1,116 by the 31st). On the last
 day it is simply what's left. The whole sum
 opens under it, a step to a line: what comes in, what essentials and savings
-take, what that leaves, and what is spent. Figures said together add up as
+take, what is held back for bills that don't come every month, what that
+leaves, and what is spent. Figures said together add up as
 they are shown ($3,205 out of $1,171 is $2,034 over), and an account's balance
 is given to the cent, to hold against the bank's. Money sent to people this
 month isn't counted until you say what it was, and the figure says how much. The biggest ways to save, month by month and recent
@@ -461,6 +462,13 @@ what has landed or a normal month", so on the 19th, with rent paid, it added
 almost nothing for the groceries and late bills still to come. Essentials never
 project below a normal month, so a rent that is late this time still counts.
 
+An essential bill that comes less than monthly (estimated tax, car insurance
+twice a year) is in no normal month, so it is counted in two other ways. Each
+month **holds back** its share, a third of a quarterly bill, from what's safe
+to spend. And the month it is paid or due in is forecast with all of it, on top
+of a normal month. Before this, "$62 a day looks safe" was said ten days ahead
+of an $1,850 tax payment.
+
 *Does the money last until payday?* heads **Coming up**: "About $1,240 left by
 payday, Jan 1", or "About $180 short before payday" in red. Under it is the
 sum: what's in checking and savings, less the bills due before then and a usual
@@ -504,6 +512,10 @@ spent and $1,279 kept", with "so far" while its last charges may still be
 arriving), and **Compared with last year** in Reports compares all of that month
 instead of the first few days of this one. In January, **Year in review** comes
 first in Reports, and opens on the year just finished.
+
+Estimated tax is expected on its own four dates (January, April, June and
+September 15, or the Monday after a weekend) once two payments have been made
+for them. Those are two to four months apart, so no even spacing finds them.
 
 Monthly, quarterly, twice-yearly and yearly charges are expected on their own day of the
 month (the median of the last three), not a fixed 30.4 days later. Counting in

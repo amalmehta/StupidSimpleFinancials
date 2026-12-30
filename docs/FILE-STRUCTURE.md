@@ -11,7 +11,7 @@ StupidSimpleFinancials/
 ├── server/          the Node process: API, store, crypto, ingest, analysis
 ├── public/          the front end, served as-is
 ├── mac/             the Mac app: a native window that runs the same server and page
-├── test/            node --test suites, 604 tests
+├── test/            node --test suites, 608 tests
 ├── scripts/         the one build-time check that is not a test
 ├── docs/            the instructions, the reference docs, the system design, screenshots
 ├── Dockerfile       single-stage image, non-root, /data volume
@@ -175,7 +175,7 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`Info.plist`](../mac/Info.plist) | 58 | Bundle name, id, icon, finance category, local networking only |
 | [`AppIcon.svg`](../mac/AppIcon.svg) | 17 | The icon on the macOS grid; `build-app.sh` renders it to `.icns` |
 
-## `test/` — 604 tests, `node --test`
+## `test/` — 608 tests, `node --test`
 
 Every suite runs offline against a temporary data directory; nothing touches
 `.data/` or the network.

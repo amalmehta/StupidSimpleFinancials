@@ -162,6 +162,7 @@ const CATEGORY_SYNONYMS = {
   'pets': 'Pets', 'pet food & supplies': 'Pets', 'veterinary': 'Pets',
   'gifts & donations': 'Gifts', 'gift': 'Gifts', 'charity': 'Gifts',
   'kids': 'Childcare', 'child care': 'Childcare', 'childcare': 'Childcare', 'education': 'Childcare',
+  'taxes': 'Taxes', 'tax': 'Taxes', 'federal tax': 'Taxes', 'state tax': 'Taxes', 'property tax': 'Taxes',
   'loan payment': 'Debt', 'student loan': 'Debt', 'loans': 'Debt',
   'cash & atm': 'Cash', 'atm': 'Cash', 'cash': 'Cash',
 };

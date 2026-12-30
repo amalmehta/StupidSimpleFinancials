@@ -26,7 +26,7 @@ you can see every feature working before pointing it at anything real.
 
 ```bash
 npm start   # your own data, http://localhost:4173
-npm test    # 604 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
+npm test    # 608 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
 ```
 
 ![The Reports tab: seven months of income against spending, $21,390 kept, and spending by day of the week](docs/images/reports.png)
@@ -141,7 +141,7 @@ server/
     settings.js         the dashboard, settings, notifications, starting over
 public/                 the UI — markup, app.js and a module per screen in js/, one stylesheet, the icon and fonts, no framework
 mac/                    the Mac app: a native window that runs the same server and page (build-app.sh builds it)
-test/engine.test.js     103 engine and parser tests
+test/engine.test.js     107 engine and parser tests
 test/api.test.js        59 HTTP-level tests (routing, validation, concurrency)
 test/security.test.js   45 tests: encryption, auth, CSRF, headers, throttling,
                         backups, corruption recovery, export, shutdown,

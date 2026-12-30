@@ -13,6 +13,7 @@ const PATHS = {
   Debt: '<rect x="3" y="5" width="14" height="10" rx="2"/><path d="M3 8.6h14M6 12.2h2.6"/>',
   'Card bills': '<rect x="3" y="4" width="14" height="9" rx="2"/><path d="M3 7.2h14M6 16.4h8"/>',
   Childcare: '<circle cx="10" cy="10" r="6.5"/><path d="M7.4 11.6c.6 1.2 1.4 1.8 2.6 1.8s2-.6 2.6-1.8M8 8.2v.1M12 8.2v.1"/>',
+  Taxes: '<path d="M3.4 8.2 10 4l6.6 4.2zM5.4 8.2v5.6M8.5 8.2v5.6M11.5 8.2v5.6M14.6 8.2v5.6M3.4 16h13.2"/>',
   Fees: '<path d="M5 3.7v12.8l1.7-1.2 1.6 1.2 1.7-1.2 1.7 1.2 1.6-1.2 1.7 1.2V3.7zM7.7 7.4h4.6M7.7 10.4h4.6"/>',
   Dining: '<path d="M5 3.6v3.8a2 2 0 0 0 4 0V3.6M7 3.6v12.8M14.4 16.4V3.6c-1.8.8-2.6 2.9-2.6 5.4v2h2.6"/>',
   // Not a category of its own: the habit most people have.

@@ -291,6 +291,21 @@ export function dropLocation(description) {
   return raw.split(/\s+/).slice(0, keep).join(' ');
 }
 
+/**
+ * Chase can write a bank payment out in full: "ORIG CO NAME:GEICO  ORIG
+ * ID:… DESC DATE:… CO ENTRY DESCR:PREM COLL SEC:PPD … IND NAME:JANE DOE". Its
+ * first three words are the same on every one, so GEICO, the IRS and your pay
+ * were a single merchant, and your own name could decide the category. This
+ * gives the short form Chase uses elsewhere: "GEICO PREM COLL".
+ */
+export function plainLine(description) {
+  const s = String(description || '');
+  const name = s.match(/^\s*ORIG CO NAME:\s*(.*?)\s*(?:\b(?:ORIG ID|DESC DATE|CO ENTRY DESCR|SEC|TRACE#|EED|IND ID|IND NAME|TRN):|$)/i)?.[1];
+  if (!name) return s;
+  const what = s.match(/CO ENTRY DESCR:\s*(.*?)\s*(?:SEC:|TRACE#:|EED:|IND ID:|IND NAME:|TRN:|$)/i)?.[1];
+  return what ? `${name} ${what}` : name;
+}
+
 /** Collapse a raw bank description into a comparable merchant name. */
 export function normalizeMerchant(description) {
   let s = String(description || '').toUpperCase();

@@ -169,7 +169,7 @@ opens to how your data is protected and what is connected.
 
 Press **Settings** in the sidebar, under **More** on a phone, or behind **⋯** on a small window. Each box you leave empty shows, in grey,
 the figure the app is using instead: *Monthly income* what your deposits show,
-*Fixed living expenses* your own 3-month average, *Monthly savings target* what
+*Fixed living expenses* your own 3-month average plus a share of the bills that don't come every month, *Monthly savings target* what
 you already move into savings, and the large-purchase line 5% of income (at
 least $150). Type a number to set your own; empty the box to go back. Under
 those: whether it tells you when something is worth a look, as a notification
@@ -341,7 +341,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 604 tests, around 30s on an idle machine (26 of them drive
+npm test     # 608 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```
@@ -416,7 +416,7 @@ lands in *Other* if there isn't one; correcting one offers to make it
 a rule, and the rule is retroactive.
 
 **No recurring charges found.** The detector needs three charges, or two a year
-apart for annual plans and two six months apart for a bill like car insurance. Three months of history is usually enough.
+apart for annual plans and two six months apart for a bill like car insurance. Estimated tax needs two payments. Three months of history is usually enough.
 
 **A sync returns 409.** One sync at a time, by design — a second request is
 refused rather than interleaved.

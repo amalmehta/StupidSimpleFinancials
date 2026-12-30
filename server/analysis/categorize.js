@@ -1,7 +1,7 @@
 // Rule-based categorization. Deliberately boring and inspectable: a user can
 // read this file and understand exactly why a charge landed where it did.
 
-import { fmtMoney, dropLocation, normalizeMerchant, round2 } from '../util.js';
+import { dropLocation, fmtMoney, normalizeMerchant, plainLine, round2 } from '../util.js';
 
 /**
  * `essential` drives the affordability math: essentials come out of the
@@ -22,6 +22,7 @@ export const CATEGORIES = {
   // the same purchases twice.
   'Card bills':  { essential: true, auto: true },
   Childcare:     { essential: true },
+  Taxes:         { essential: true },
   Fees:          { essential: true },
   Dining:        { essential: false },
   Shopping:      { essential: false },
@@ -69,13 +70,13 @@ const NOT_A_CARD = /MORTGAGE|\bMTG\b|LOAN|LENDING|AUTO FIN|HOME EQUITY|STUDENT/;
 
 /** Is this debit a card bill being paid from a bank account? */
 export function isCardPaymentSent(description, amount) {
-  const hay = String(description || '').toUpperCase();
+  const hay = plainLine(description).toUpperCase();
   return amount < 0 && CARD_PAYMENT_SENT.test(hay) && !NOT_A_CARD.test(hay);
 }
 
 /** Is this credit the card being paid off, rather than pay or a refund? */
 export function isCardPaymentReceived(description, amount) {
-  return amount > 0 && CARD_PAYMENT_RECEIVED.test(String(description || '').toUpperCase());
+  return amount > 0 && CARD_PAYMENT_RECEIVED.test(plainLine(description).toUpperCase());
 }
 
 // Pay that says it is pay, whoever sends it: a Walgreens paycheck was a negative
@@ -87,14 +88,16 @@ const PAYOUT = /^(STRIPE|SHOPIFY|SQUARE|ETSY|EBAY|AMAZON|AIRBNB|VRBO|TURO|UBER|L
 
 /** Is this money in somebody paying you, in the bank's own words? */
 export function isPay(description, amount) {
-  const hay = String(description || '').toUpperCase();
+  const hay = plainLine(description).toUpperCase();
   return amount > 0 && !/REFUND|RETURN|REVERSAL/.test(hay) && !CARD_PAYMENT_RECEIVED.test(hay) && (PAYCHECK.test(hay) || PAYOUT.test(hay));
 }
 
 // Order matters — first match wins.
 const RULES = [
   [/PAYROLL|DIRECT DEP|SALARY|ACH CREDIT|EMPLOYER|PAYCHECK/, 'Income'],
-  [/INTEREST PAID|DIVIDEND|REIMBURSE|CASHBACK|CASH BACK|DAILY CASH|TAX REF/, 'Income'],
+  [/INTEREST PAID|DIVIDEND|REIMBURSE|CASHBACK|CASH BACK|DAILY CASH|TAX REF|\bTREAS 310\b/, 'Income'],
+  // Paid to the government. In Other, a quarter's estimated tax was $1,850 of extras.
+  [/USATAXPYMT|\bIRS\b|FRANCHISE TAX|\bTAX(ES)? (PYMT|PMT|PAYMENT|COLLECTOR|BOARD|COMM)|TAXPYMT|TAXPMT|(PROPERTY|COUNTY|STATE|CITY) TAX\b|DEPT OF (REVENUE|TAX)|DEPT\.? REVENUE|\bDTF\b.*\bTAX\b/, 'Taxes'],
 
   // Perk memberships: classify by what they are, not by the merchant they ride on.
   [/UBER ONE|UBER PASS|DASHPASS|GRUBHUB\+|INSTACART\+|INSTACART EXPRESS|AMAZON PRIME|PRIME MEMBERSHIP|WALMART\+|LYFT PINK|AMC A-?LIST|SHIPT|COSTCO MEMBER|SAM'?S CLUB MEMBER|TARGET CIRCLE 360|BJ'?S MEMBER|PANERA UNLIMITED|SIP CLUB|GOPUFF FAM|CHEWY\+|CHEWY PLUS|CAVIAR\+|POSTMATES UNLIMITED/, 'Subscriptions'],
@@ -158,10 +161,11 @@ const RULES = [
  * ids come from normalizeMerchant on the raw description and never change.
  *   Bank of America: "NORTHWIND INC DES:PAYROLL ID:… INDN:… PPD"
  *   Wells Fargo:     "PURCHASE AUTHORIZED ON 12/17 STARBUCKS … S586351234 CARD 1234"
+ *   Chase's long form: see plainLine
  *   US Bank:         "WEB AUTHORIZED PMT OAKWOOD MGMT", "ELECTRONIC DEPOSIT NORTHWIND"
  */
 export function dropBankWording(description) {
-  return String(description || '')
+  return plainLine(description)
     .replace(/\s+(DES|ID|INDN|CO ID|CONF#|PPD ID|WEB ID):.*$/i, '')
     .replace(/^(RECURRING )?PURCHASE (AUTHORIZED|RETURN AUTHORIZED) ON \d{1,2}\/\d{1,2}\s+/i, '')
     .replace(/\s+S\d{6,}\s+CARD\s+\d{4}\s*$/i, '')
@@ -210,7 +214,7 @@ export function categorize(description, amount, hint) {
   // "Other" from another app or a bank's own column is the absence of an
   // answer; taken as one, Apple Card's "Other" kept Amazon out of Shopping.
   if (hint && hint !== 'Other' && CATEGORIES[hint]) return { category: hint, merchant };
-  const hay = String(description || '').toUpperCase().replace(/\s+/g, ' '); // banks pad the name out to a column
+  const hay = plainLine(description).toUpperCase().replace(/\s+/g, ' '); // banks pad the name out to a column
   // A payment arriving on a card is the other half of a transfer from your
   // bank. Citi writes "ONLINE PAYMENT, THANK YOU" or "AUTOPAY … AUTO-PMT";
   // read as income, every card payoff would count twice — once as spending
@@ -223,7 +227,8 @@ export function categorize(description, amount, hint) {
   // Shopping $25 smaller rather than making you $25 richer. Counted as income,
   // a refund raised both the spending and the income it came from.
   for (const [re, cat] of RULES) {
-    if (re.test(hay)) return { category: cat, merchant };
+    // Tax coming back is money in, not a purchase undone.
+    if (re.test(hay)) return { category: cat === 'Taxes' && amount > 0 ? 'Income' : cat, merchant };
   }
   // A shop nothing here knows, but the card's own file says what it sells.
   const said = bankCategory(hint, amount);
@@ -255,7 +260,7 @@ const SERVICE_GROUPS = [
 ];
 
 export function serviceGroup(description, merchant = '') {
-  const hay = `${description || ''} ${merchant || ''}`.toUpperCase();
+  const hay = `${plainLine(description)} ${merchant || ''}`.toUpperCase();
   for (const [group, re] of SERVICE_GROUPS) {
     if (re.test(hay)) return group;
   }
@@ -405,7 +410,7 @@ function titleWord(w, i) {
 // CALIFORNIA CS 1X", "VERIZON WRLS MYACCT VP".
 const BILLERS = [
   [/^COMCAST\b/, 'Comcast'], [/^(VERIZON|VZWRLSS|VZW)\b/, 'Verizon'], [/^GEICO\b/, 'GEICO'],
-  [/^FID BKG SVC\b/, 'Fidelity'], [/^(PGANDE|PG&E)\b/, 'PG&E'], [/^(AT&T|ATT\b)/, 'AT&T'], [/^PLANET FIT/, 'Planet Fitness'], [/^CVS\b/, 'CVS'],
+  [/USATAXPYMT/, 'IRS taxes'], [/^FRANCHISE TAX B/, 'Franchise Tax Board'], [/^FID BKG SVC\b/, 'Fidelity'], [/^(PGANDE|PG&E)\b/, 'PG&E'], [/^(AT&T|ATT\b)/, 'AT&T'], [/^PLANET FIT/, 'Planet Fitness'], [/^CVS\b/, 'CVS'],
 ];
 
 // Chase's own words for a move between accounts: "Online Transfer to SAV

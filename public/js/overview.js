@@ -108,7 +108,7 @@ export function renderHero() {
   const known = a.allowance > 0 && !behind && !gap;
   const essentials = rest(r.totals.spendMTD, a.discretionaryMTD);
   const workings = [
-    known && `About ${money(a.income)} comes in each month. ${money(a.fixedExpenses)} goes on essentials, ${data.cardsCounted ? 'like housing, groceries and the card bills you pay' : 'like housing, groceries, bills and getting around'}${a.savingsTarget ? `, and ${money(a.savingsTarget)} is put aside for savings${a.savingsTargetInferred ? ', as you usually do' : ''}` : ''}. That leaves ${money(x.had)} for everything else: your extras.`,
+    known && `About ${money(a.income)} comes in each month. ${money(a.fixedExpenses - (a.setAside || 0))} goes on essentials, ${data.cardsCounted ? 'like housing, groceries and the card bills you pay' : 'like housing, groceries, bills and getting around'}${a.setAside ? `. ${money(a.setAside)} is held back for bills that don't come every month, like ${a.setAsideFor.slice(0, 2).map(nameOf).join(' and ')}` : ''}${a.savingsTarget ? `, and ${money(a.savingsTarget)} is put aside for savings${a.savingsTargetInferred ? ', as you usually do' : ''}` : ''}. That leaves ${money(x.had)} for everything else: your extras.`,
     known && (x.left < 0 ? `You've spent ${money(x.used)} on extras so far, ${money(-x.left)} more than that.`
       : `You've spent ${money(x.used)} on extras so far, so ${money(x.left)} is left${r.daysLeft > 1 ? `: ${money(a.safeToSpendPerDay)} a day for ${r.daysLeft} days, counting today` : ' for today, the last day'}.`),
     `${money(r.totals.spendMTD)} has been spent in all: ${money(essentials)} on essentials and ${money(x.used)} on extras.`,

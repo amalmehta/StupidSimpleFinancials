@@ -11,6 +11,7 @@ import { buildBudget } from '../server/analysis/budget.js';
 import { buildAlerts, detectIncomeRecurring } from '../server/analysis/alerts.js';
 import { dueNotifications, digest } from '../server/dashboard.js';
 import { addDays, normalizeMerchant } from '../server/util.js';
+import { merchantsMatch } from '../server/ingest/dedupe.js';
 
 const ASOF = '2026-08-22';
 const back = (n) => addDays(ASOF, -n);
@@ -193,6 +194,51 @@ test('pay is pay whoever sends it, and a refund or a card payment is not', () =>
   const not = { 'AMAZON.COM PAYMENT - THANK YOU': 'Transfer', 'UBER *TRIP REFUND PAYMENT': 'Transport', 'AIRBNB * HMX4K2': 'Travel', 'WALGREENS #4421': 'Health', 'AMAZON MKTPL*2K4F': 'Shopping' };
   for (const [d, category] of Object.entries(not)) assert.equal(categorize(d, 40).category, category, d);
   assert.equal(categorize('ETSY.COM PAYMENTS', -40).category, 'Shopping', 'money out is a purchase');
+});
+
+const IRS = 'IRS              USATAXPYMT 270 WEB ID: 3387702000';
+const quarterlyTax = (...paid) => paid.map(([date, amount]) => txn(date, IRS, -amount));
+
+test('estimated tax is expected on its own four dates', () => {
+  const next = (asOf, ...paid) => detectRecurring(quarterlyTax(...paid), asOf)[0];
+  const four = next('2026-12-16', ['2026-01-15', 1850], ['2026-04-15', 1850], ['2026-06-15', 1850], ['2026-09-15', 1850]);
+  assert.deepEqual([four.kind, four.cadence, four.nextExpected, four.monthlyCost], ['bill', 'tax-quarters', '2027-01-15', 616.67]);
+  assert.equal(next('2026-10-01', ['2026-06-12', 900], ['2026-09-10', 1400]).nextExpected, '2027-01-15', 'two of different sizes are enough');
+  assert.equal(next('2027-01-05', ['2026-06-15', 900], ['2026-09-15', 900], ['2026-12-28', 900]).nextExpected, '2027-04-15', 'paid early, it still counts for January');
+  assert.equal(next('2025-05-01', ['2025-01-15', 900], ['2025-04-15', 900]).nextExpected, '2025-06-16', 'June 15 is a Sunday');
+  assert.equal(next('2026-05-01', ['2025-04-15', 700], ['2026-04-14', 720]).cadence, 'annual', 'once a year is not four times');
+});
+
+test("Chase's long wording reads the same as its short one", () => {
+  const long = (name, what, who = 'JANE DOE') => `ORIG CO NAME:${name.padEnd(23)}ORIG ID:1234567890 DESC DATE:261215 CO ENTRY DESCR:${what.padEnd(10)}SEC:PPD    TRACE#:021000021234567 EED:261215   IND ID:123456789              IND NAME:${who} TRN: 3501234567TC`;
+  for (const [name, what, amount] of [['HARBOR MEDIA GRP', 'PAYROLL', 2600], ['GEICO', 'PREM COLL', -612], ['IRS', 'USATAXPYMT', -1850], ['CITI AUTOPAY', 'PAYMENT', -800], ['VENMO', 'CASHOUT', 90], ['ACME WIDGETS', 'SALE', -30]]) {
+    assert.deepEqual(categorize(long(name, what, 'RENT SHELL'), amount), categorize(`${name} ${what}`, amount), name);
+    assert.equal(readableName(long(name, what)), readableName(`${name} ${what}`), name);
+  }
+  assert.equal(readableName('ORIG CO NAME:HARBOR MEDIA GRP'), 'Harbor Media Grp', 'cut short by the bank');
+  assert.equal(merchantsMatch(long('GEICO', 'PREM COLL'), long('COMCAST', 'CABLE')), false);
+  assert.equal(merchantsMatch(long('GEICO', 'PREM COLL'), 'GEICO PREM COLL'), true);
+});
+
+test('tax is an essential bill, and tax coming back is income', () => {
+  for (const d of [IRS, 'FRANCHISE TAX BO PAYMENTS PPD ID: 1282532045', 'ALAMEDA COUNTY TAX COLLECTOR']) assert.equal(categorize(d, -500).category, 'Taxes', d);
+  for (const d of ['IRS TREAS 310 TAX REF', 'FRANCHISE TAX BO CASTTAXRFD', 'IRS TREAS 310 CHILDCTC']) assert.equal(categorize(d, 500).category, 'Income', d);
+  for (const d of ['CITY TAXI', 'TURBOTAX']) assert.notEqual(categorize(d, -40).category, 'Taxes', d);
+});
+
+test("a bill that isn't monthly is held back for a little each month, and forecast in the month it lands", () => {
+  const rows = ['07', '08', '09', '10', '11', '12'].flatMap((m) => [txn(`2026-${m}-02`, 'EMPLOYER PAYROLL', 5000), txn(`2026-${m}-03`, 'RENT PAYMENT', -2000)]);
+  const tax = quarterlyTax(['2026-06-15', 1800], ['2026-09-15', 1800]);
+  const at = (asOf, all) => { const seen = all.filter((t) => t.date <= asOf); return buildReport(seen, {}, asOf, detectRecurring(seen, asOf)).affordability; };
+  const without = at('2026-12-10', rows);
+  const held = at('2026-12-10', [...rows, ...tax]);
+  assert.equal(held.setAside, 600);
+  assert.equal(held.fixedExpenses, without.fixedExpenses + 600, 'once: the months it was paid in are counted without it');
+  assert.equal(held.allowance, without.allowance - 600);
+  assert.equal(held.projectedEssential, 2000, 'none is due in December');
+  const january = at('2027-01-05', [...rows, ...tax, txn('2027-01-03', 'RENT PAYMENT', -2000)]);
+  assert.equal(january.projectedEssential, 3800, 'rent, and the tax due on the 15th');
+  assert.equal(buildReport([...rows, ...tax], { fixedExpensesOverride: 2500 }, '2026-12-10', detectRecurring([...rows, ...tax], '2026-12-10')).affordability.fixedExpenses, 2500, 'your own figure is used as it is');
 });
 
 test('a bill that comes twice a year is expected on its day', () => {

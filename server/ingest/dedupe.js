@@ -11,7 +11,7 @@
 // like something already present from another source are held back by default
 // — reported, never discarded quietly, and importable anyway on request.
 
-import { normalizeMerchant } from '../util.js';
+import { normalizeMerchant, plainLine } from '../util.js';
 
 const DATE_WINDOW_DAYS = 2;
 
@@ -21,8 +21,8 @@ function dayNumber(iso) {
 
 /** Do two merchant strings plausibly name the same business? */
 export function merchantsMatch(a, b) {
-  const x = normalizeMerchant(a);
-  const y = normalizeMerchant(b);
+  const x = normalizeMerchant(plainLine(a));
+  const y = normalizeMerchant(plainLine(b));
   if (!x || !y) return false;
   if (x === y) return true;
   if (x.startsWith(y) || y.startsWith(x)) return true;

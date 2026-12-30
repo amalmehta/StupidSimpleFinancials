@@ -78,8 +78,8 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   "EXPENSIFY" or "CONCUR" isn't pay: it comes off Travel, in the month of the
   last travel you bought before it. All of it comes off Travel, though some was
   meals and rides. If your employer's line says something else ("AP PAYMENT"), it
-  counts as income until you file it under Travel, once for all of them. Until a
-  trip is paid back, it counts as your own spending.
+  counts as income until you file it under Travel; after two, the app offers to
+  do the rest. Until a trip is paid back, it counts as your own spending.
 - **A check has no payee.** Chase's file says "CHECK 1043" and nothing more,
   so it lands in Other until you recategorise it. One for the same amount
   each month is taken for a bill, and as rent from $400 up, and asked about.

@@ -543,6 +543,7 @@ export function showImported(name, res, again) {
     ${quiet ? `No transactions for ${res.account.created ? 'a new account, ' : ''}<strong>${esc(res.account.name)}</strong> in this file, only its balance.` : !res.added && res.duplicates
       ? `Nothing new: all ${res.duplicates} row${res.duplicates === 1 ? ' was' : 's were'} already here${res.account ? ` in <strong>${esc(res.account.name)}</strong>` : ''}.`
       : `${res.added} added${res.account ? ` to ${res.account.created ? 'a new account, ' : ''}<strong>${esc(res.account.name)}</strong>` : ''}${res.duplicates ? `, ${res.duplicates} already here` : ''}.`}
+    ${res.sorted ? `<br>${res.sorted} of those already here ${res.sorted === 1 ? 'is' : 'are'} now in a better category.` : ''}
     ${res.elsewhere ? `<button class="linkish" data-other-account>From a different ${res.elsewhere.kind}?</button>` : ''}
     ${res.capped ? `<br><strong>Exactly ${res.capped.rows.toLocaleString()} rows</strong>, the most Chase and Citi put in one download, so anything before ${esc(dt(res.capped.earliest))} was probably left out. Download the dates before it separately and drop that file here too.` : ''}
     ${res.gap ? `<br><strong>Nothing between ${esc(dt(res.gap.from))} and ${esc(dt(res.gap.to))}</strong>${res.gap.account ? ` in ${esc(res.gap.account)}` : ''}, ${res.gap.days} days, longer than this account has gone quiet before. To fill it, download ${esc(dt(res.gap.from))} to ${esc(dt(res.gap.to))} from the bank and drop it here; rows already here are skipped.` : ''}
@@ -561,7 +562,7 @@ export function showImported(name, res, again) {
   wireImportActions(note, res, name, again);
   const to = res.account ? ` added to ${res.account.name}` : ` added from ${name}`;
   if (outside && (res.nearDuplicateCount || res.gap || res.capped || res.adds?.ok === false)) show();
-  else toast('info', res.added ? `${res.added.toLocaleString()} transaction${res.added === 1 ? '' : 's'}${to}` : quiet ? `Balance updated for ${res.account.name}` : 'Nothing new in it', res.adds?.ok ? "They add up to the bank's own balance, to the cent." : res.added || quiet ? `From ${name}.` : `Everything in ${name} was already here.`, outside ? show : null);
+  else toast('info', res.added ? `${res.added.toLocaleString()} transaction${res.added === 1 ? '' : 's'}${to}` : quiet ? `Balance updated for ${res.account.name}` : res.sorted ? `${res.sorted} transaction${res.sorted === 1 ? '' : 's'} better sorted` : 'Nothing new in it', res.adds?.ok ? "They add up to the bank's own balance, to the cent." : res.added || quiet ? `From ${name}.` : `Everything in ${name} was already here.`, outside ? show : null);
 }
 
 export function renderSync() {

@@ -339,7 +339,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 595 tests, around 30s on an idle machine (26 of them drive
+npm test     # 600 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```
@@ -409,7 +409,8 @@ can open the data.
 Use the address it gives, or stop that one first.
 
 **Nothing is categorised properly.** Categorisation is regex rules, not a
-model. Unrecognised merchants land in *Other*; correcting one offers to make it
+model. A shop they don't know takes the category in the card's own file, and
+lands in *Other* if there isn't one; correcting one offers to make it
 a rule, and the rule is retroactive.
 
 **No recurring charges found.** The detector needs three charges, or two a year

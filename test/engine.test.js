@@ -186,6 +186,43 @@ test('the town a card was used in is not part of the merchant', () => {
     categorize('TRADER JOE\'S #118 OAKLAND CA', -5).merchant);
 });
 
+test('who a bill is paid to is known by the way the bank writes it', () => {
+  const paid = {
+    Housing: ['MR COOPER        NSM DBAMR.', 'NEWREZ-SHELLPOIN ACH PMT', 'RENTCAFE PAYMENTS'],
+    Utilities: ['EBMUD            WATER BILL WEB ID: 2946000590', 'FPL DIRECT DEBIT ELEC PYMT', 'SOCALGAS PAID SCGC', 'MINT MOBILE', 'PUGET SOUND ENERGY'],
+    Debt: ['TOYOTA ACH LEASE PPD ID: 1953666000', 'HONDA PMT        8004489307', 'CARMAX AUTO FINANCE', 'AFFIRM INC       AFFIRM PAY'],
+    Insurance: ['LIBERTY MUTUAL   PAYMENT', 'FARMERS INS      EFT PYMT', 'METLIFE          INS PYMT'],
+    Health: ['BLUE SHIELD OF C PREMIUM', 'COVERED CA'],
+    Childcare: ['BRIGHT HORIZONS CHILD CARE 617-673-8000 MA', 'LITTLE SPROUTS CHILD CARE'],
+  };
+  for (const [category, list] of Object.entries(paid)) for (const d of list) assert.equal(categorize(d, -120).category, category, d);
+  // And not the shops that share a word with them.
+  const shops = { 'SHELL OIL 574': 'Fuel', 'SPROUTS FARMERS MARKET': 'Groceries', 'WASHINGTON GAS STATION': 'Fuel', 'OFFICEMAX 1234': 'Shopping', 'CELSIUS ENERGY DRINK': 'Other', 'HONDA OF OAKLAND SERVICE': 'Other' };
+  for (const [d, category] of Object.entries(shops)) assert.equal(categorize(d, -20).category, category, d);
+});
+
+test("a shop nobody knows takes the card's own word for what it sells", () => {
+  const said = [
+    ['Food & Drink', 'Dining'], ['Gas', 'Fuel'], ['Health & Wellness', 'Health'], ['Bills & Utilities', 'Utilities'], // Chase
+    ['Supermarkets', 'Groceries'], ['Gasoline', 'Fuel'], ['Merchandise', 'Shopping'],                              // Discover
+    ['Phone/Cable', 'Utilities'], ['Airfare', 'Travel'], ['Gas/Automotive', 'Fuel'],                               // Capital One
+    ['Merchandise & Supplies-Groceries', 'Groceries'], ['Restaurant-Restaurant', 'Dining'],                        // Amex
+    ['Services', 'Other'], ['Personal', 'Other'],                                                                  // too vague to use
+  ];
+  for (const [theirs, ours] of said) assert.equal(categorize('NOPALITO', -20, theirs).category, ours, theirs);
+  assert.equal(categorize('NETFLIX.COM', -20, 'Bills & Utilities').category, 'Subscriptions', 'a shop it knows keeps its own');
+  assert.equal(categorize('NOPALITO', 30, 'Food & Drink').category, 'Dining', 'money back from it is not pay');
+  assert.equal(categorize('DEPOSIT', 30, 'Gifts & Donations').category, 'Income');
+});
+
+test('a large steady charge nobody recognises is a bill, a small one a subscription', () => {
+  const every = (description, amount) => [150, 120, 90, 60, 30, 0].map((n) => txn(back(n), description, -amount));
+  const kindOf = (description, amount) => detectRecurring(every(description, amount), ASOF)[0].kind;
+  assert.equal(kindOf('OAK LANE ASSOC', 340), 'bill');
+  assert.equal(kindOf('OAK LANE ASSOC', 12), 'subscription');
+  assert.equal(kindOf('NETFLIX.COM', 140), 'subscription', 'one it knows is what it is');
+});
+
 test('a refund stays in the category it came back to, not income', () => {
   assert.equal(categorize('AMAZON.COM REFUND', 42).category, 'Shopping');
   assert.equal(categorize('AMAZON.COM', -42).category, 'Shopping');

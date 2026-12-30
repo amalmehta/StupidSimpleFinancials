@@ -307,11 +307,12 @@ async function importOne({ filename = 'upload.csv', content = '', accountName, s
       return {
         added: acc.added + r.added,
         updated: acc.updated + r.updated,
+        sorted: acc.sorted + r.sorted,
         duplicates: acc.duplicates + r.duplicates,
         addedIds: [...acc.addedIds, ...r.addedIds],
         accountCreated: acc.accountCreated || r.accountCreated,
       };
-    }, { added: 0, updated: 0, duplicates: 0, addedIds: [], accountCreated: false });
+    }, { added: 0, updated: 0, sorted: 0, duplicates: 0, addedIds: [], accountCreated: false });
     // A file with a running balance keeps the account's balance current,
     // unless an older statement is being imported after a newer one.
     const bal = !migrated && parsed.meta?.balance;
@@ -366,6 +367,7 @@ async function importOne({ filename = 'upload.csv', content = '', accountName, s
       elsewhere: unsure && result.added ? { kind: sniffed.accountType === 'credit' ? 'card' : 'account', suggested: nextName(bankLabel, store.accounts) } : null,
       added: result.added,
       duplicates: result.duplicates,
+      sorted: result.sorted,
       nearDuplicates: duplicates.slice(0, 20).map((d) => ({
         date: d.incoming.date,
         description: d.incoming.description,

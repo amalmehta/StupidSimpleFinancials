@@ -225,7 +225,7 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     const cents = recent.map((a) => Math.round(a * 100));
     const repeated = cents.filter((c) => cents.indexOf(c) !== cents.lastIndexOf(c)).length;
     const amountsDiffer = recent.length >= 3 && repeated / recent.length < 0.5;
-    const kind = recurringKind({ category: last.category, essential: isEssential(last.category), variable, amountsDiffer });
+    const kind = recurringKind({ category: last.category, essential: isEssential(last.category), variable, amountsDiffer, monthlyCost: median(recent) * cadence.perMonth });
     const purchase = kind === 'regular';
 
     // Current price = the level in force now, not the all-time average.
@@ -323,13 +323,15 @@ export function activeRecurring(recurring) {
 // What a bill is by its category, whatever the amount does: the power bill
 // varies and is still a bill.
 const BILL_CATEGORIES = new Set(['Housing', 'Utilities', 'Insurance', 'Debt', 'Card bills', 'Childcare', 'Fees']);
+const BILL_SIZED = 100; // a month
 // Essential, but bought rather than billed: a steady $60 of gas is still a fill-up.
 const PURCHASE_CATEGORIES = new Set(['Groceries', 'Fuel']);
 
 /**
  * A recurring merchant is one of three things:
  *  - a bill: housing, utilities, insurance, debt, childcare, fees, or any
- *    essential at a steady price (a transit pass, a prescription);
+ *    essential at a steady price (a transit pass, a prescription), or a
+ *    large steady charge nothing here recognises;
  *  - a subscription: a steady charge for something you chose (Netflix, a gym);
  *  - regular spending: a routine purchase whose amount moves (the weekly
  *    shop, a lunch spot, gas). Recurring, but not committed: calling the
@@ -343,6 +345,9 @@ export function recurringKind(r) {
   if (PURCHASE_CATEGORIES.has(r.category)) return 'regular';
   if (r.amountsDiffer) return 'regular';
   if (r.essential && !r.variable) return 'bill';
+  // Nobody has heard of it, and it takes $100 a month or more: a local daycare or
+  // a lease sooner than something to cancel.
+  if (r.category === 'Other' && !r.variable && r.monthlyCost >= BILL_SIZED) return 'bill';
   if (!r.essential && !r.variable) return 'subscription';
   return 'regular';
 }

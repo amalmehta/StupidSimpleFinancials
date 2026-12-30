@@ -15,11 +15,14 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   versions by itself. Its data folder is separate from the
   repo's `.data/`. Its notifications arrive only while it is running, in
   view or not.
-- **Categorization is rules, not magic.** Unrecognised merchants land in
+- **Categorization is rules, not magic.** A shop the rules don't know takes
+  the category in the card's own file, if it has one; otherwise it lands in
   *Other*. Adding a line to the rules list fixes it permanently. When the
   built-in rules learn a merchant (PG&E paying as "PGANDE WEB ONLINE", Duke
   Energy, Lowe's), rows already stored in Other are re-read on the next
-  start; a category you chose yourself is never touched.
+  start; a category you chose yourself is never touched. The card's own
+  category isn't kept, so for rows imported before 1.6.9 bring the same file in
+  again: nothing is added twice, and what was in Other is sorted.
 - **"Unusual" needs a usual.** A category is only flagged as running high
   once there are two full months to compare against; with one, it would be
   measuring against a single month. Until then the Overview says what it

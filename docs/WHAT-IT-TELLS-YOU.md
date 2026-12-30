@@ -55,6 +55,9 @@ which is how it catches:
   amount is the median of recent visits. Groceries and fuel are regular
   spending by category; anything else is when its charges are rarely the same
   to the cent, as a lunch spot's never are and a subscription's always are.
+  A steady charge of $100 a month or more to someone the app has never heard of
+  is a bill, not a subscription: a small daycare or a lease sooner than
+  something to cancel. File it under Subscriptions if it is one.
   A new habit doesn't raise "New recurring charge … worth deciding on now".
 
 A merchant is one merchant across its branches: a store number after "#"

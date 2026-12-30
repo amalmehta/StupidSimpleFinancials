@@ -18,6 +18,7 @@ const { personOf } = await import('../server/analysis/people.js');
 const { checkStatement } = await import('../server/analysis/statement-check.js');
 const { findDownloads } = await import('../server/ingest/downloads.js');
 const { addDays, today } = await import('../server/util.js');
+const { parseCSV } = await import('../server/ingest/csv.js');
 
 let base;
 before(async () => {
@@ -403,4 +404,23 @@ test('a Quicken file with checking and savings fills two accounts, each undone o
   assert.equal(find(back.body.dashboard, 'Chase savings ··5678'), undefined);
   assert.ok(find(back.body.dashboard, 'Joint'), 'the other one stays');
   await store.mutate(() => { const { revision } = store.state; store.state = kept; store.state.revision = revision; store.touch(); });
+});
+
+test('the same file again sorts what was left unsorted, and leaves your own choices', async () => {
+  const content = ['Transaction Date,Post Date,Description,Category,Type,Amount,Memo',
+    ...[[9, 'NOPALITO', 'Food & Drink', 'Sale', -80], [7, 'NOPALITO', 'Food & Drink', 'Return', 30], [5, 'QT 881', 'Gas', 'Sale', -40]]
+      .map(([d, s, c, k, a]) => `${ago(d)},${ago(d)},${s},${c},${k},${a},`)].join('\n');
+  // Straight to the store: the app takes 30 files a minute, and this file has sent them.
+  const bring = () => store.mutate(() => store.addTransactions(parseCSV(content, { accountId: 'chase-4477' }).transactions, { id: 'chase-4477', name: 'Chase ··4477', type: 'credit' }));
+  assert.equal((await bring()).added, 3);
+  const mine = () => Object.fromEntries(store.rawTransactions.filter((t) => /NOPALITO|QT 881/.test(t.description)).map((t) => [`${t.description} ${t.amount}`, t]));
+  assert.deepEqual(Object.values(mine()).map((t) => t.category), ['Dining', 'Dining', 'Fuel']);
+
+  // As an older version left them.
+  mine()['NOPALITO -80'].category = 'Other';
+  mine()['NOPALITO 30'].category = 'Income';
+  mine()['QT 881 -40'].category = 'Shopping';
+  const again = await bring();
+  assert.deepEqual([again.added, again.duplicates, again.sorted], [0, 3, 2]);
+  assert.deepEqual(Object.values(mine()).map((t) => t.category), ['Dining', 'Dining', 'Shopping']);
 });

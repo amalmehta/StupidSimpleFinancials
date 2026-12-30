@@ -58,7 +58,8 @@ export const DATA_DIR = dataDirFor(process.env.SSF_MODE === 'demo' ? 'demo' : 'l
 
 const ID_VERSION = 2;       // content-addressed transaction ids
 const SYNC_SCHEMA = 2;      // SimpleFIN ids scoped by connection
-const RULES_VERSION = 13;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income. 11: Chase's transfer to savings is savings. 12: "AT&amp;T" from a QFX file is AT&T. 13: Chase's "ATT*BILL PAYMENT" is a phone bill
+const RULES_VERSION = 14;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income. 11: Chase's transfer to savings is savings. 12: "AT&amp;T" from a QFX file is AT&T. 13: Chase's "ATT*BILL PAYMENT" is a phone bill. 14: lenders, insurers, daycare, water and gas companies
+const BILL_READ_AS_A_SHOP = /SHELLPOIN|CARMAX AUTO|RENTCAFE|\bCHILD ?CARE\b/i;
 const BACKUP_KEEP = 30;     // daily snapshots retained
 const ALERT_TTL_DAYS = 90;  // how long an untouched alert record is kept
 const UNDOABLE_IMPORTS = 5; // how many imports keep their row ids for undo
@@ -582,6 +583,13 @@ export class Store {
         const next = categorize(t.description, t.amount).category;
         if (next !== t.category && next !== 'Other') { t.category = next; reread++; }
       }
+      // 14: who bills are paid to. Mostly in Other; these few by a shop's word
+      // in their name (Shellpoint as Shell, CarMax's loan as Max). Nothing else
+      // is moved: another app's category for it may have been your choice.
+      if (from < 14 && (t.category === 'Other' || BILL_READ_AS_A_SHOP.test(t.description))) {
+        const next = categorize(t.description, t.amount).category;
+        if (next !== t.category && next !== 'Other') { t.category = next; reread++; }
+      }
       // 13: "ATT*BILL PAYMENT" was named AT&T and still left in Other.
       if (from < 13 && t.category === 'Other') {
         const next = categorize(t.description, t.amount).category;
@@ -789,6 +797,7 @@ export class Store {
     const byId = new Map(this.state.transactions.map((t) => [t.id, t]));
     const fresh = [];
     let updated = 0;
+    let sorted = 0;
 
     for (const t of txns) {
       const existing = byId.get(t.id);
@@ -796,6 +805,12 @@ export class Store {
         fresh.push(t);
         byId.set(t.id, t);
         continue;
+      }
+      // The same file again, read better than it was: a shop left in Other, or a
+      // refund taken for pay. What you filed yourself is kept apart, and wins.
+      if (['Other', 'Income'].includes(existing.category) && t.category !== 'Other' && t.category !== existing.category) {
+        existing.category = t.category;
+        sorted++;
       }
       if (!transactionChanged(existing, t)) continue;
       // Update in place, keeping the identity. A user's category override is
@@ -815,6 +830,7 @@ export class Store {
     return {
       added: fresh.length,
       updated,
+      sorted, // already here, and in a better category than before
       duplicates: txns.length - fresh.length - updated,
       addedIds: fresh.map((t) => t.id),
       accountCreated,

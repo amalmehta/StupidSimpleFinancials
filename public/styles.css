@@ -1116,6 +1116,7 @@ a.bill-row:hover, a.row.drill:hover { background: var(--bg); box-shadow: -10px 0
 
 /* Questions on the Overview: a file found in Downloads, money sent to someone. */
 .ask-acts { display: flex; gap: 8px; align-items: center; }
+.ask-acts .btn { flex: none; white-space: nowrap; }
 .ask-acts select { font: inherit; font-size: 13px; height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text); max-width: 160px; }
 .guess { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 6px; font-size: 13px; color: var(--text); }
 
@@ -1142,6 +1143,7 @@ a.bill-row:hover, a.row.drill:hover { background: var(--bg); box-shadow: -10px 0
   .row.ask-row .name { white-space: normal; }
   .row.ask-row.with-ico { grid-template-columns: 34px minmax(0, 1fr); }
   .row.ask-row.with-ico .ask-acts { grid-column: 2; }
+  .ask-acts { flex-wrap: wrap; }
 }
 
 /* ---- calm: one thing at a time ---- */

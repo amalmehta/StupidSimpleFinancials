@@ -7,7 +7,7 @@
 // from someone is asked about too: a client paying by Zelle wasn't income.
 
 import { addMoney } from '../money.js';
-import { addMonthsKeepDay, dropLocation } from '../util.js';
+import { addMonthsKeepDay, dropLocation, median, round2 } from '../util.js';
 import { isTransfer } from './categorize.js';
 
 const APPS = [
@@ -57,10 +57,22 @@ export function holderOf(description, amount) {
 }
 
 /**
+ * Cashed out of Venmo or Cash App: what friends paid you there. It is your own
+ * balance, but that balance isn't here, so half the rent paid back that way
+ * was counted nowhere.
+ */
+function cashedOut(description, amount) {
+  if (!(amount > 0)) return null;
+  const s = String(description || '').toUpperCase();
+  const app = /CASH ?OUT/.test(s) && APPS.find(([re]) => re.test(s))?.[1];
+  return app ? { key: `(${app} cash-outs)`, name: app, app: '', sentAs: `(${app})` } : null;
+}
+
+/**
  * Whoever a row's money came from or went to, when the app asks about them.
  * @param {Set} invested  investment accounts, whose own rows all name the holder
  */
-export const partyOf = (t, invested = new Set()) => personOf(t.description) || (invested.has(t.accountId) || t.investment ? null : holderOf(t.description, t.amount));
+export const partyOf = (t, invested = new Set()) => personOf(t.description) || cashedOut(t.description, t.amount) || (invested.has(t.accountId) || t.investment ? null : holderOf(t.description, t.amount));
 const asksAbout = (t) => t.category === 'Transfer' || (t.category === 'Savings' && t.amount > 0);
 
 /**
@@ -104,6 +116,7 @@ export function peopleToAsk(transactions, people = {}, overrides = {}, paired = 
   const from = new Map();
   const months = {}; // the months a brokerage sent money in
   let thisMonth = 0;
+  const sent = {}; // what was sent and not said, by month
   for (const t of transactions) {
     if (t.splitOf || t.hidden) continue;
     const who = partyOf(t, invested);
@@ -127,6 +140,7 @@ export function peopleToAsk(transactions, people = {}, overrides = {}, paired = 
     cur.count++;
     cur.total = addMoney(cur.total, -t.amount);
     if (t.date > cur.last) cur.last = t.date;
+    sent[t.date.slice(0, 7)] = addMoney(sent[t.date.slice(0, 7)] || 0, -t.amount);
     if (cur.app !== who.app) cur.app = 'Venmo, Zelle or Cash App';
     if (month && t.date.startsWith(month)) thisMonth = addMoney(thisMonth, -t.amount);
     ask.set(who.key, cur);
@@ -134,8 +148,29 @@ export function peopleToAsk(transactions, people = {}, overrides = {}, paired = 
   return {
     ask: [...ask.values()].sort((a, b) => b.total - a.total),
     // Money back from savings once is a move. Month after month, someone may be living on it.
-    from: [...from].filter(([key, p]) => (!p.holder || (months[key].size >= 3 && month && addMonthsKeepDay(`${month}-01`, -2).slice(0, 7) <= p.last.slice(0, 7))) && p.total - (ask.get(key)?.total || 0) >= WORTH_ASKING).map(([, p]) => p).sort((a, b) => b.total - a.total),
+    from: [...from].filter(([key, p]) => (!p.holder || (months[key].size >= 3 && month && addMonthsKeepDay(`${month}-01`, -2).slice(0, 7) <= p.last.slice(0, 7))) && p.total - (ask.get(p.sentAs || key)?.total || 0) >= WORTH_ASKING).map(([, p]) => p).sort((a, b) => b.total - a.total),
     answered: [...answered.values()],
     thisMonth,
+    usual: month ? round2(median(lastMonths(month).map((m) => sent[m] || 0))) : 0,
   };
+}
+
+/** The three full months before this one, latest first. */
+const lastMonths = (month) => [1, 2, 3].map((n) => addMonthsKeepDay(`${month}-01`, -n).slice(0, 7));
+
+/**
+ * Money sent to people and not explained yet, when it is a real part of the
+ * month: "$146 a day looks safe" left out $2,700 of rent sent by Zelle.
+ * `now` when it is this month's own, not what a usual month has.
+ */
+export function unsaid({ thisMonth, usual }, income) {
+  const sum = Math.max(thisMonth, usual);
+  return sum > 0 && sum >= (income || 0) * 0.1 ? { sum, now: thisMonth >= usual } : null;
+}
+
+/** What people pay you back in a usual month: a flatmate's share of the rent, say. */
+export function paidBack(transactions, month) {
+  const by = {};
+  for (const t of transactions) if (t.amount > 0 && t.categorySource === 'person' && t.category !== 'Income') by[t.date.slice(0, 7)] = addMoney(by[t.date.slice(0, 7)] || 0, t.amount);
+  return round2(median(lastMonths(month).map((m) => by[m] || 0)));
 }

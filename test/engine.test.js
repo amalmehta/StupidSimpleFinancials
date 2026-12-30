@@ -1266,6 +1266,7 @@ test('the notification says what is left only when the page would', () => {
   const d = (over) => ({ report: { monthLabel: 'December 2026', affordability: { allowance: 3000, remaining: 2900, safeToSpendPerDay: 580, ...over }, totals: { spendMTD: 80 } }, openAlerts: [] });
   assert.match(digest(d()), /\$2,900 left/);
   assert.doesNotMatch(digest(d({ provisional: true })), /left/);
+  assert.doesNotMatch(digest({ ...d(), people: { unsaid: { sum: 2700 } } }), /left/, 'rent sent by Zelle and not explained');
   assert.doesNotMatch(digest({ ...d(), openAlerts: [{ type: 'card_missing' }] }), /left/);
   assert.doesNotMatch(digest({ ...d(), dataBehind: { days: 9 } }), /left/);
 });

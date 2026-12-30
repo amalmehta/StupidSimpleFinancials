@@ -380,6 +380,15 @@ test('money a client sends by Zelle is one press from being income', { skip }, a
   assert.equal(await came() - before, 3000);
   await undoFromToast();
   await until(`!$('#from-card').hidden`, 'the question back');
+  // Or it is a flatmate's share: neither income nor lost, but off what was spent.
+  const housing = async () => (await dashboard()).report.monthly.reduce((n, m) => n + (m.byCategory.Housing || 0), 0);
+  const rent = await housing();
+  await run(`$('#from-card').open = true; const s = $('[data-from-back]'); s.value = 'Housing'; s.dispatchEvent(new Event('change'));`);
+  await until(`$('#from-card').hidden`, 'answered as paid back');
+  assert.equal(await came(), before);
+  assert.equal(await housing() - rent, -3000);
+  await undoFromToast();
+  await until(`!$('#from-card').hidden`, 'the question back again');
   await store.mutate(() => { store.state.transactions = store.state.transactions.filter((t) => !t.id.startsWith('client-')); store.touch(); });
   await reload();
   await clearToasts();

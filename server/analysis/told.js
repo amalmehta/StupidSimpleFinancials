@@ -34,7 +34,7 @@ export function whatYouSaid(state, transactions, names = new Map()) {
     out.push({
       kind: check ? 'check' : 'person', key, count: 0,
       what: check ? `Check for ${fmtMoney(amount, amount % 1 !== 0)}` : app ? `${app[1]} payments` : from ? `Money from ${from.startsWith('(') ? from.slice(1, -1) : readableName(from)}` : `Money to ${readableName(key)}`,
-      said: from ? (category === 'Transfer' ? 'not income' : `counted as ${category}`) : category === 'Transfer' ? 'not spending' : `counted as ${category}`,
+      said: from ? (category === 'Transfer' ? 'not income' : category === 'Income' ? 'counted as Income' : `paying you back for ${category}`) : category === 'Transfer' ? 'not spending' : `counted as ${category}`,
     });
   }
   for (const [key, mine] of Object.entries(state.moves || {})) {

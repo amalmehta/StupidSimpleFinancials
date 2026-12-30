@@ -211,14 +211,18 @@ export function renderFrom() {
         <div style="min-width:0"><div class="name">${esc(p.name)}</div>
           <div class="meta">${money(p.total)} in ${p.count} payment${p.count === 1 ? '' : 's'}${p.app ? ` by ${esc(p.app)}` : ''} · last ${esc(dt(p.last))}</div></div>
         <div class="ask-acts">
-          <button class="btn tiny primary" data-from-yes="${esc(p.key)}" aria-label="Money from ${esc(p.name)} is income">Yes, it's income</button>
-          <button class="btn tiny" data-from-no="${esc(p.key)}" aria-label="Money from ${esc(p.name)} isn't income">No</button>
+          <button class="btn tiny${p.holder ? ' primary' : ''}" data-from-yes="${esc(p.key)}" aria-label="Money from ${esc(p.name)} is income">Yes, it's income</button>
+          ${p.holder ? '' : `<select data-from-back="${esc(p.key)}" aria-label="What does money from ${esc(p.name)} pay you back for?">
+            <option value="">Paying me back…</option>
+            ${spendingCategories().map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+          </select>`}
+          <button class="btn tiny" data-from-no="${esc(p.key)}" aria-label="Money from ${esc(p.name)} isn't income">${p.holder ? 'No' : 'Neither'}</button>
         </div>
       </div>`;
   el.innerHTML = `
     <summary><span class="flag-dot"></span><span class="flag-title">Is money ${ask.length === 1 ? `from ${esc(ask[0].name)}` : 'sent to you'} income?</span><span class="flag-meta">${ask.length === 1 ? 'one question' : `${ask.length} questions`}</span></summary>
     <div class="flag-body">
-    <p class="lead">${ask.every((p) => p.holder) ? 'It could be money you live on, like a pension or an IRA, or savings you moved back' : 'It could be pay, or someone paying you back'}, and the bank doesn't say which. Until you answer, it isn't counted as income.</p>
+    <p class="lead">${ask.every((p) => p.holder) ? 'It could be money you live on, like a pension or an IRA, or savings you moved back' : 'It could be pay, or someone paying you back, like a flatmate for the rent'}, and the bank doesn't say which. Until you answer, it isn't counted${ask.every((p) => p.holder) ? ' as income' : ". What's paid back comes off what you spent"}.</p>
     <div class="rows">${ask.slice(0, 3).map(row).join('')}</div>
     ${ask.length > 3 ? `<details class="flag-more" data-key="from-more"><summary>${ask.length - 3} more</summary><div class="rows">${ask.slice(3, 40).map(row).join('')}</div></details>` : ''}
     </div>`;
@@ -226,11 +230,12 @@ export function renderFrom() {
     try {
       const res = await api('/api/people/answer', { key, category });
       apply(res);
-      toast('info', category === 'Income' ? 'Counted as income' : 'Not counted as income',
+      toast('info', category === 'Income' ? 'Counted as income' : category === 'Transfer' ? 'Not counted as income' : `Taken off ${category}`,
         `Everything from ${ask.find((p) => p.key === key).name}, so far and from now on.`, null, { undo: res.undo });
     } catch (err) { toast('warn', "Couldn't save that", err.message); }
   };
   for (const b of el.querySelectorAll('[data-from-yes]')) b.onclick = () => send(b.dataset.fromYes, 'Income');
+  for (const s of el.querySelectorAll('[data-from-back]')) s.onchange = () => { if (s.value) send(s.dataset.fromBack, s.value); };
   for (const b of el.querySelectorAll('[data-from-no]')) b.onclick = () => send(b.dataset.fromNo, 'Transfer');
 }
 

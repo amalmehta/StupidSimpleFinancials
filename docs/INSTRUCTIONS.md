@@ -248,7 +248,8 @@ it. The same box takes a note.
 they were for, so the Overview asks once per person. Pick a category, or
 **No** if it was your own money moving. It asks the same about someone who has
 sent you $200 or more than you sent them: a client paying by Zelle is income
-once you say **Yes, it's income**.
+once you say **Yes, it's income**. A flatmate's share of the rent isn't: pick
+**Paying me back…** and *Housing*, and it comes off what you spent.
 
 **Money you move yourself** — when a transfer between two of your accounts is
 worded so vaguely that it reads as spending and income, the Overview asks **Did
@@ -341,7 +342,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 617 tests, around 30s on an idle machine (26 of them drive
+npm test     # 618 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```

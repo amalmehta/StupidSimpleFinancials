@@ -85,7 +85,10 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   they stay out of spending until you say, once per person, on the Overview.
   Money that comes in the same way waits too, and is asked about once someone
   has sent you $200 more than you sent them; less than that stays uncounted.
-  The question says how much is waiting. The answer goes by the name on the
+  The question says how much is waiting, and when it comes to a tenth of your
+  income or more, no daily figure is given until you answer. A person has one
+  answer: a flatmate who pays you for rent and for power has both come off
+  Housing unless you change a payment in Transactions. The answer goes by the name on the
   bank's line: a payment that names nobody ("VENMO PAYMENT") shares one answer
   with every other like it, and two people with the same name share theirs. A
   payment to a name that reads as housing ("… MGMT", "PROPERTIES", "LEASING",

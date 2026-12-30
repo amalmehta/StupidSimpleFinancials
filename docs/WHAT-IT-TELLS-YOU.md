@@ -893,12 +893,16 @@ one answer, kept, with Undo.
   each person with what you've sent them, and one press says which category it
   was, or **No**. Every payment to them, past and future, follows. Until you
   answer they aren't counted, and the question says how much that leaves out this
-  month. Change your mind from any payment to them, in Transactions.
+  month. When that is a tenth of your income or more, as rent sent by Zelle is,
+  the Overview shows what's been spent instead of what's safe to spend. Change your mind from any payment to them, in Transactions.
 - **Is money people sent you income?** A client paying by Zelle looks the same
   as a friend paying you back, so it isn't counted until you say. Only someone
   who has sent you at least $200 more than you sent them is asked about. While a
   question waits, the Overview says how much is left out, since "safe to spend"
-  is too low without it. Money a brokerage sends every month is asked about the
+  is too low without it. **Paying me back…** is the third answer: a flatmate's
+  half of the rent comes off Housing, so the month shows your half. Money cashed
+  out of Venmo or Cash App is asked about as well, since the balance it came from
+  isn't here. Money a brokerage sends every month is asked about the
   same way: it could be an IRA you live on, or savings you moved back. It isn't
   asked when that brokerage account is here too, as then it is known to be a
   move.

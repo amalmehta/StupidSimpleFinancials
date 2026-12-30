@@ -14,7 +14,8 @@ fs.mkdirSync(DOWNLOADS);
 Object.assign(process.env, { SSF_DATA_DIR: path.join(TMP, 'data'), SSF_DOWNLOADS_DIR: DOWNLOADS, SSF_MODE: 'live', SSF_NO_LISTEN: '1', SSF_QUIET: '1' });
 
 const { server, store } = await import('../server/index.js');
-const { applyPeople, partyOf, peopleToAsk, personOf } = await import('../server/analysis/people.js');
+const { applyPeople, paidBack, partyOf, peopleToAsk, personOf, unsaid } = await import('../server/analysis/people.js');
+const { whatYouSaid } = await import('../server/analysis/told.js');
 const { checkStatement } = await import('../server/analysis/statement-check.js');
 const { findDownloads } = await import('../server/ingest/downloads.js');
 const { addDays, today } = await import('../server/util.js');
@@ -163,6 +164,21 @@ test('payments to a person count as nothing until you say, and then as what you 
   await undo(no.undo);
   assert.deepEqual((await get('/api/dashboard')).body.people.ask.map((p) => p.name), ['Pat Roe']);
   assert.equal((await post('/api/people/answer', { key: 'X', category: 'Nonsense' })).status, 400);
+});
+
+test("a flatmate's share of the rent comes off the rent, by Zelle or cashed out of Venmo", () => {
+  const list = ['09', '10', '11'].flatMap((m) => [['01', 'Zelle payment to Greg Novak JPM99a1b2c3', -2700], ['01', 'Zelle payment from PRIYA SHAH 2234567890', 900], ['02', 'VENMO            CASHOUT    1029384756      WEB ID: 5264681992', 900], ['05', 'Zelle payment from PAT ROE 77', 40]]
+    .map(([d, description, amount], n) => ({ id: `${m}-${n}`, accountId: 'chk', date: `2026-${m}-${d}`, description, amount, category: 'Transfer' })));
+  const before = peopleToAsk(list, {}, {}, new Map(), '2026-12');
+  assert.deepEqual(before.from.map((p) => [p.key, p.total]).sort(), [['from:(Venmo cash-outs)', 2700], ['from:PRIYA SHAH', 2700]]);
+  assert.deepEqual(unsaid(before, 4000), { sum: 2700, now: false }, 'too much to give a daily figure without');
+  assert.equal(unsaid(before, 40000), null);
+  const said = { 'GREG NOVAK': 'Housing', 'from:PRIYA SHAH': 'Housing', 'from:(Venmo cash-outs)': 'Housing' };
+  const after = applyPeople(list, said);
+  assert.equal(after.filter((t) => t.category === 'Housing').reduce((n, t) => n - t.amount, 0), 2700, 'her own $900, three times');
+  assert.equal(paidBack(after, '2026-12'), 1800);
+  assert.equal(unsaid(peopleToAsk(after, said, {}, new Map(), '2026-12'), 4000), null);
+  assert.equal(whatYouSaid({ people: said }, after).find((p) => p.key === 'from:PRIYA SHAH').said, 'paying you back for Housing');
 });
 
 test('money from a client is asked about, and is income once you say so', async () => {

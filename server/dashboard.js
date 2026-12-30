@@ -22,7 +22,7 @@ import { findLeakage } from './analysis/leakage.js';
 import { addsUp, buildAddsUpAlerts } from './analysis/adds-up.js';
 import { checksToAsk } from './analysis/checks.js';
 import { joinable } from './analysis/join.js';
-import { peopleToAsk } from './analysis/people.js';
+import { paidBack, peopleToAsk, unsaid } from './analysis/people.js';
 import { isConfigured as simplefinConfigured } from './ingest/simplefin.js';
 import { addDays, diffDays, setDisplayCurrency, today } from './util.js';
 
@@ -168,11 +168,12 @@ function compute(store, asOf) {
   const bankBills = paidByCard.size ? detectRecurring(fromBank, asOf, seen).filter((r) => !notBills[r.merchant]) : recurring;
   const runway = buildRunway(allAccounts, paidByCard.size ? buildUpcoming(bankBills, asOf, 30) : upcoming,
     paidByCard.size ? buildReport(fromBank, settings, asOf) : report,
-    incomeRecurring, asOf, activeRecurring(bankBills).filter((r) => r.kind !== 'regular'), toCards, movesOut, advances);
+    incomeRecurring, asOf, activeRecurring(bankBills).filter((r) => r.kind !== 'regular'), toCards, movesOut, advances, paidBack(transactions, asOf.slice(0, 7)));
   const transfers = findTransferPairs(transactions);
   const moves = movesToAsk(transactions, store.state.moves || {}, store.state.overrides || {});
   // One question at a time about a row: not also who it was paid to.
   const spokenFor = new Map([...partners, ...moves.flatMap((m) => m.ids).map((id) => [id, true])]);
+  const people = peopleToAsk(transactions, store.state.people || {}, store.state.overrides || {}, spokenFor, asOf.slice(0, 7), investmentIds(accounts));
 
   // One net-worth point a day, so the chart fills itself in over time.
   const todaysSnapshot = store.snapshots.find((s) => s.date === asOf);
@@ -218,7 +219,7 @@ function compute(store, asOf) {
     activeRecurring: activeRecurring(recurring),
     notBills: activeRecurring(detected.filter((r) => notBills[r.merchant])).map((r) => r.merchant),
     checks: checksToAsk(transactions, store.state.people || {}),
-    people: peopleToAsk(transactions, store.state.people || {}, store.state.overrides || {}, spokenFor, asOf.slice(0, 7), investmentIds(accounts)),
+    people: { ...people, unsaid: unsaid(people, report.affordability.income) },
     bloat,
     leakage,
     rules: store.state.rules,
@@ -294,8 +295,8 @@ export function digest(dashboard) {
   const open = dashboard.openAlerts.filter((a) => !a.inCleanup).length;
   const cleanup = dashboard.openAlerts.length - open;
   // Only what the page itself would say: not what's left on a guess, on old
-  // rows, or with a card's spending missing.
-  const unsure = aff.allowance <= 0 || aff.provisional || dashboard.dataBehind || dashboard.openAlerts.some((a) => a.type === 'card_missing');
+  // rows, with a card's spending missing, or with much sent to people not explained.
+  const unsure = aff.allowance <= 0 || aff.provisional || dashboard.dataBehind || dashboard.openAlerts.some((a) => a.type === 'card_missing') || (dashboard.people?.unsaid && aff.remaining >= 0);
   const budget = unsure ? null : aff.remaining < 0
     ? `${fmt(-aff.remaining)} over what you had for extras`
     : `${fmt(aff.remaining)} left${dashboard.report.daysLeft === 1 ? '' : ` (${fmt(aff.safeToSpendPerDay)}/day)`}`;

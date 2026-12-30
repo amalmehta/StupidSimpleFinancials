@@ -11,7 +11,7 @@ StupidSimpleFinancials/
 ├── server/          the Node process: API, store, crypto, ingest, analysis
 ├── public/          the front end, served as-is
 ├── mac/             the Mac app: a native window that runs the same server and page
-├── test/            node --test suites, 617 tests
+├── test/            node --test suites, 618 tests
 ├── scripts/         the one build-time check that is not a test
 ├── docs/            the instructions, the reference docs, the system design, screenshots
 ├── Dockerfile       single-stage image, non-root, /data volume
@@ -115,7 +115,7 @@ StupidSimpleFinancials/
 | [`told.js`](../server/analysis/told.js) | 54 | Every rule and answer you've given, in words, for *What you've told it* in Settings |
 | [`join.js`](../server/analysis/join.js) | 154 | Two accounts that are really one: which could be, moving the rows with your categories and notes, and taking it back |
 | [`checks.js`](../server/analysis/checks.js) | 56 | A check for the same amount each month: named for it, counted as a bill (Housing when rent-sized) until you say what it's for |
-| [`people.js`](../server/analysis/people.js) | 141 | Who a Venmo, Zelle or Cash App payment went to, your answer for them, and who is still to ask about |
+| [`people.js`](../server/analysis/people.js) | 176 | Who a Venmo, Zelle or Cash App payment went to, your answer for them, and who is still to ask about |
 | [`adds-up.js`](../server/analysis/adds-up.js) | 200 | Whether the rows move the bank's own balance the way its files say, and where they don't |
 | [`statement-check.js`](../server/analysis/statement-check.js) | 58 | Compares what is here with a statement's total and says what explains the difference |
 | [`networth.js`](../server/analysis/networth.js) | 366 | Everything you own minus everything you owe, including manually tracked assets, over time |
@@ -175,7 +175,7 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`Info.plist`](../mac/Info.plist) | 58 | Bundle name, id, icon, finance category, local networking only |
 | [`AppIcon.svg`](../mac/AppIcon.svg) | 17 | The icon on the macOS grid; `build-app.sh` renders it to `.icns` |
 
-## `test/` — 617 tests, `node --test`
+## `test/` — 618 tests, `node --test`
 
 Every suite runs offline against a temporary data directory; nothing touches
 `.data/` or the network.

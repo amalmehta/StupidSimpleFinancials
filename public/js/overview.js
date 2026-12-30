@@ -24,7 +24,7 @@ export function monthInWords(d) {
   const month = String(r.monthLabel).split(' ')[0];
   const days = r.daysLeft > 1 ? `, with ${r.daysLeft} days to go, counting today` : '. Today is the last day';
   if (d.dataBehind && d.mode !== 'demo') return `Nothing has been added since ${dt(d.dataBehind.through)}, so ${month} can't be judged yet.`;
-  if (a.allowance <= 0 || a.provisional || cardGap(d)) return `You've spent ${cardGap(d) ? 'at least ' : ''}${money(r.totals.spendMTD)} so far in ${month}${days}.`;
+  if (a.allowance <= 0 || a.provisional || cardGap(d) || (d.people?.unsaid && a.remaining >= 0)) return `You've spent ${cardGap(d) || d.people?.unsaid ? 'at least ' : ''}${money(r.totals.spendMTD)} so far in ${month}${days}.`;
   const { left } = extras(a);
   if (a.remaining < 0) return `You're ${money(-left)} over what you had for extras in ${month}${days}.`;
   return `You have ${money(left)} left for extras in ${month}${days}.`;
@@ -78,7 +78,8 @@ export function renderHero() {
   const unsure = a.allowance <= 0 || a.provisional;
   const over = isOver(data);
   const gap = !behind && !over && cardGap(data);
-  const daily = !behind && !unsure && !over && !gap;
+  const sent = !behind && !over && !gap ? data.people?.unsaid : null;
+  const daily = !behind && !unsure && !over && !gap && !sent;
   // On the last day, all that's left is today's: the same figure as the line above.
   const x = extras(a);
   const safe = money(r.daysLeft > 1 ? a.safeToSpendPerDay : Math.max(0, x.left));
@@ -88,6 +89,8 @@ export function renderHero() {
     ? `Nothing imported after ${esc(dt(behind.through))}, ${behind.days} days ago. <button class="linkish" data-open-accounts>Bring it up to date</button> to see what's safe to spend.`
     : gap
       ? `You've spent more than this: a card you pay isn't here. <button class="linkish" data-open-accounts>Add the card</button>${cardsMissing(data).length === 1 ? ` or <button class="linkish" data-count-card="${esc(cardsMissing(data)[0].evidence.card)}">count its bill instead</button>` : ''} to see what's safe to spend.`
+    : sent
+      ? `${sent.now ? `${money(sent.sum)} you sent to people this month` : `The ${money(sent.sum)} or so you send people each month`} isn't counted yet. <button class="linkish" data-open-people>Say if it was spending</button> to see what's safe to spend.`
     // Pay by Zelle counts as nothing until you say, which makes this too low.
     : data.people?.from?.length
       ? `${money(data.people.from.reduce((n, p) => n + p.total, 0))} ${data.people.from.length === 1 ? `from ${esc(data.people.from[0].name)}` : 'sent to you'} isn't counted as income. <button class="linkish" data-open-from>Say if it is</button>.`
@@ -107,14 +110,14 @@ export function renderHero() {
     : Math.abs(change) < Math.max(20, r.totals.spendLastMonth * 0.02) ? ', about the same as last month'
     : `, ${money(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than last month`;
   // The whole sum, a step to a line, so anyone can check it.
-  const known = a.allowance > 0 && !behind && !gap;
+  const known = a.allowance > 0 && !behind && !gap && !sent;
   const essentials = rest(r.totals.spendMTD, a.discretionaryMTD);
   const workings = [
     known && `About ${money(a.income)} comes in each month. ${money(a.fixedExpenses - (a.setAside || 0))} goes on essentials, ${data.cardsCounted ? 'like housing, groceries and the card bills you pay' : 'like housing, groceries, bills and getting around'}${a.setAside ? `. ${money(a.setAside)} is held back for bills that don't come every month, like ${a.setAsideFor.slice(0, 2).map(nameOf).join(' and ')}` : ''}${a.savingsTarget ? `, and ${money(a.savingsTarget)} is put aside for savings${a.savingsTargetInferred ? ', as you usually do' : ''}` : ''}. That leaves ${money(x.had)} for everything else: your extras.`,
     known && (x.left < 0 ? `You've spent ${money(x.used)} on extras so far, ${money(-x.left)} more than that.`
       : `You've spent ${money(x.used)} on extras so far, so ${money(x.left)} is left${r.daysLeft > 1 ? `: ${money(a.safeToSpendPerDay)} a day for ${r.daysLeft} days, counting today` : ' for today, the last day'}.`),
     `${money(r.totals.spendMTD)} has been spent in all: ${money(essentials)} on essentials and ${money(x.used)} on extras.`,
-    !behind && !gap && `${month} should come to about ${money(a.projectedSpend)}${against}.`,
+    !behind && !gap && !sent && `${month} should come to about ${money(a.projectedSpend)}${against}.`,
   ].filter(Boolean);
   // Being over is said above, so what would help is here rather than in an
   // alert that says it a second time.
@@ -149,7 +152,7 @@ export function renderHero() {
       ${note ? `<div class="sub${behind ? ' stale-figure' : ''}">${note}</div>` : ''}
       ${missing ? `<div class="sub stale-figure">${missing}</div>` : ''}
       ${gone ? `<div class="sub stale-figure">${gone}</div>` : ''}
-      ${a.allowance > 0 && !behind && !gap ? `
+      ${known ? `
       <div class="meter"><span class="used" style="width:${spentPct}%"></span><span class="over" style="width:${overPct}%"></span></div>
       <div class="meter-legend">${over
         ? `${money(-x.left)} more than the ${money(x.had)} you had. Extras are anything but housing, groceries, bills and getting around.`
@@ -602,11 +605,12 @@ export function paydayLine(d = data) {
     r.variableBefore > 0 && `about ${money(r.variableBefore)} of everyday spending`].filter(Boolean);
   const later = after.length === 1 ? ` ${payment(after[0]).replace(/^y/, 'Y')}, about ${money(after[0].amount)}, comes after that, around ${esc(dt(after[0].date))}.`
     : after.length ? ` ${after.length} card payments, about ${money(after.reduce((n, c) => n + c.amount, 0))} in all, come after that.` : '';
+  const back = r.paidBack > 0 ? ` What people pay you back, about ${money(r.paidBack)} a month, isn't counted until it's in.` : '';
   // Bills on the card are listed below and aren't in this sum: say why.
   const onCard = cards.some((c) => c.accountId) ? ` What goes on ${cards.length === 1 ? 'the card' : 'your cards'} isn't taken off until it's paid.` : '';
   return `<div class="payday${short ? ' short' : ''}">
       <div class="name">${short ? `About ${money(r.shortfall)} short ${until}${day ? `, ${esc(day)}` : ''}` : `About ${money(r.projected)} left by ${esc(by)}`}</div>
-      <div class="meta">${money(r.available)} in checking and savings${r.incomeToday > 0 ? ` and ${money(r.incomeToday)} of pay due today` : ''}${r.incomeSince > 0 ? ` and ${money(r.incomeSince)} of pay due since your last download` : ''}${uses.length ? `, less ${uses.length < 3 ? uses.join(' and ') : `${uses.slice(0, -1).join(', ')} and ${uses[uses.length - 1]}`}` : ''}.${later}${onCard}${r.owedOnCards > 0 ? ` You also owe ${money(r.owedOnCards)} on cards.` : r.cardsUnknown ? ' What you owe on cards comes out of that too.' : ''}</div>
+      <div class="meta">${money(r.available)} in checking and savings${r.incomeToday > 0 ? ` and ${money(r.incomeToday)} of pay due today` : ''}${r.incomeSince > 0 ? ` and ${money(r.incomeSince)} of pay due since your last download` : ''}${uses.length ? `, less ${uses.length < 3 ? uses.join(' and ') : `${uses.slice(0, -1).join(', ')} and ${uses[uses.length - 1]}`}` : ''}.${later}${back}${onCard}${r.owedOnCards > 0 ? ` You also owe ${money(r.owedOnCards)} on cards.` : r.cardsUnknown ? ' What you owe on cards comes out of that too.' : ''}</div>
     </div>`;
 }
 
@@ -649,7 +653,7 @@ export function renderSubs() {
 
   $('#subs-note').textContent = all.length
     ? [subs.length && `${money(total(subs))} a month in subscriptions`, bills.length && `${money(total(bills))} a month in bills`]
-      .filter(Boolean).join(' · ') || `${regular.length} regular place${regular.length === 1 ? '' : 's'} you spend`
+      .filter(Boolean).join(' · ') + (bills.length && data.runway?.paidBack > 0 ? `, and people pay you back about ${money(data.runway.paidBack)}` : '') || `${regular.length} regular place${regular.length === 1 ? '' : 's'} you spend`
     : 'nothing recurring detected yet';
 
   const off = data.notBills || [];

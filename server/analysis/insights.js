@@ -226,9 +226,10 @@ export function paydays(income, report = {}) {
  *   upcoming given with them are of the other accounts alone.
  * @param {Array} moves  regular transfers out, from regularMoves()
  * @param {Array} advances  borrowed and due back, from advancesOwed()
+ * @param {number} paidBack  what people pay you back in a usual month, already off `report`'s spending and not off the bills
  * @param {Array} income every deposit that repeats; paydays() says which of them is pay
  */
-export function buildRunway(accounts, upcoming, report, income, asOf = today(), bills = [], cards = [], moves = [], advances = []) {
+export function buildRunway(accounts, upcoming, report, income, asOf = today(), bills = [], cards = [], moves = [], advances = [], paidBack = 0) {
   const pay = paydays(income, report);
   const liquid = accounts
     .filter(hasCash)
@@ -270,7 +271,7 @@ export function buildRunway(accounts, upcoming, report, income, asOf = today(), 
   // It was the non-essentials alone, which left out groceries and gas and
   // counted every subscription twice. Yearly charges aren't in a usual month.
   const monthly = bills.filter((b) => b.cadenceDays <= 35);
-  const dailyVariable = round2(Math.max(0, (report.baseline.spend || 0) - sumMoney(monthly, (b) => b.monthlyCost)) / 30);
+  const dailyVariable = round2(Math.max(0, (report.baseline.spend || 0) + paidBack - sumMoney(monthly, (b) => b.monthlyCost)) / 30);
   // A shop you go back to is everyday spending, not a bill with a date.
   const billed = new Set(bills.map((b) => b.merchant));
 
@@ -305,6 +306,7 @@ export function buildRunway(accounts, upcoming, report, income, asOf = today(), 
     cardsBefore,
     movesBefore,
     owedBefore,
+    paidBack,
     variableBefore,
     dailyVariable,
     projected,

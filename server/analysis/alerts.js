@@ -210,6 +210,23 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
     }));
   }
 
+  // ------------------------------------------------------------- moved home
+  const home = aff.homeChange;
+  if (home && diffDays(asOf, home.since) <= 45) {
+    const more = round2(home.amount - home.was);
+    out.push(alert({
+      type: 'new_recurring',
+      key: home.name,
+      date: home.since,
+      severity: 'info',
+      title: `Your home now costs ${about(home.amount)} a month`,
+      body: `You pay ${say(home.name)} now, ${about(Math.abs(more))} a month ${more > 0 ? 'more' : 'less'} than before, or ${about(Math.abs(more) * 12)} a year. What's safe to spend counts the new amount.`,
+      amount: -home.amount,
+      category: 'Housing',
+      evidence: { merchant: home.name, from: home.was, to: home.amount },
+    }));
+  }
+
   // -------------------------------------------------------- subscriptions
   for (const r of active) {
     for (const f of r.flags) {
@@ -250,9 +267,10 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
           type: 'new_recurring',
           key: r.merchant,
           date: f.since,
-          severity: big ? 'warn' : 'info',
+          // Nobody decides whether they want the electricity.
+          severity: big && !r.essential ? 'warn' : 'info',
           title: `New recurring charge: ${say(r.merchant)}`,
-          body: `${money(r.typicalAmount)} ${howOften(r.cadence)}, first seen ${dateText(f.since, asOf)}. That's ${about(r.monthlyCost)} a month, ${about(r.annualCost)} a year.${big ? ' Decide now, while it is new, whether you want it.' : ''}`,
+          body: `${money(r.typicalAmount)} ${howOften(r.cadence)}, first seen ${dateText(f.since, asOf)}. That's ${about(r.monthlyCost)} a month, ${about(r.annualCost)} a year.${big && !r.essential ? ' Decide now, while it is new, whether you want it.' : ''}`,
           amount: -r.typicalAmount,
           category: r.category,
           evidence: { merchant: r.merchant, cadence: r.cadence, monthlyCost: r.monthlyCost },

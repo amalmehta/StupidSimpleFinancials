@@ -135,6 +135,7 @@ export function renderHero() {
   const essentials = rest(r.totals.spendMTD, a.discretionaryMTD);
   const workings = [
     known && `About ${money(a.income)} comes in each month. ${money(a.fixedExpenses - (a.setAside || 0))} goes on essentials, ${data.cardsCounted ? 'like housing, groceries and the card bills you pay' : 'like housing, groceries, bills and getting around'}${a.setAside ? `. ${money(a.setAside)} is held back for bills that don't come every month, like ${a.setAsideFor.slice(0, 2).map(nameOf).join(' and ')}` : ''}${a.savingsTarget ? `, and ${money(a.savingsTarget)} is put aside for savings${a.savingsTargetInferred ? ', as you usually do' : ''}` : ''}. That leaves ${money(x.had)} for everything else: your extras.`,
+    known && a.homeChange && `Your home is counted at ${money(a.homeChange.amount)} a month, what you pay ${nameOf(a.homeChange.name)} now, not the ${money(a.homeChange.was)} it was before.`,
     known && (x.left < 0 ? `You've spent ${money(x.used)} on extras so far, ${money(-x.left)} more than that.`
       : `You've spent ${money(x.used)} on extras so far, so ${money(x.left)} is left${r.daysLeft > 1 ? `: ${money(a.safeToSpendPerDay)} a day for ${r.daysLeft} days, counting today` : ' for today, the last day'}.`),
     lasts && `${lasts.have > 0 ? `You have ${money(lasts.have)} in checking and savings here${lasts.owed ? `, less ${money(lasts.owed)} owed on cards` : ''}` : 'There is nothing in checking and savings here'}. Essentials take ${money(lasts.short)} a month more than comes in, so it would last ${monthsSaid(lasts.months)}. Anything you spend beyond essentials makes that shorter.`,
@@ -497,7 +498,7 @@ export function renderCategories() {
   }
   const max = Math.max(...cats.map((c) => c.amount));
   const row = (c) => {
-    const said = againstUsual(c, r.movers.find((m) => m.category === c.category));
+    const said = c.back >= 100 && c.back >= c.amount * 0.25 ? { dir: '', text: `after ${money(c.back)} came back` } : againstUsual(c, r.movers.find((m) => m.category === c.category));
     return `
       <a class="row with-ico drill" href="#transactions" data-drill-category="${esc(c.category)}" data-drill-month="${esc(r.currentMonth || '')}" title="See this month's ${esc(c.category)} transactions">
         ${catIcon(c.category)}

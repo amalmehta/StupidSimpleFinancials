@@ -480,6 +480,17 @@ payday* and the net worth chart ask for it instead of answering from the old
 account: a closed Chase's $0 said "$3,415 short before payday" to someone with
 $28,000 at Citi. An account emptied to $0.00 isn't asked about again.
 
+### When you move home
+
+A usual month is the middle one of your last three, so after a move it would
+stay a month at the old place for a while. Once the old rent or mortgage is
+five days past due and someone else has been paid instead, the new one is used
+straight away: in essentials, *safe to spend*, a suggested budget and *left by
+payday*. A first payment for part of a month is left out of the pattern, and so
+is a deposit coming back. *How this is worked out* says what your home is
+counted at and what it was. A mortgage passed to another company for the same
+amount simply carries on.
+
 ### Forecasting
 
 Where the month *should land* is what has landed so far plus what normally lands in

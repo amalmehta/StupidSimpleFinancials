@@ -77,6 +77,10 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
 - **Citi's checking and card files have the same columns.** Checking is told by
   Citi's own words on its rows ("ACH Electronic Debit", "Debit PIN Purchase").
   A file with none of them is read as a card; Accounts & data changes that.
+- **A move is noticed once the old rent is five days late.** Until then the old
+  amount is expected, since nothing says you won't pay both. Rent in two homes
+  at once is two bills. A deposit you pay counts as an extra in the month it
+  leaves, and one handed back comes off Housing in the month it arrives.
 - **Pay that stops is noticed ten days after it was due**, or fifteen if it
   comes monthly. Until then the old figure stands. Severance looks like pay,
   so it puts this off. Unemployment pay counts once it has come twice.

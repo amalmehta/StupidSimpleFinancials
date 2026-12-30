@@ -7,6 +7,7 @@
 // at an amount that moves every month.
 
 import { isTransfer, isEssential, serviceGroup, inParts, isInterest } from './categorize.js';
+import { homeNow } from './home.js';
 import { addDays, addMonthsKeepDay, diffDays, median, round2, today } from '../util.js';
 
 const CADENCES = [
@@ -268,10 +269,13 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     byMerchant.get(t.merchant).push(t);
   }
 
+  // A new home's rent is a bill from its first whole payment.
+  const home = homeNow(txns, asOf);
   const found = [];
   for (const [merchant, all] of [...byMerchant].flatMap(([name, rows]) => (inParts(name) ? plansApart(rows) : payApart(rows)).map((part) => [name, part]))) {
-    const list = [...all].sort((a, b) => (a.date < b.date ? -1 : 1));
-    if (list.length < 2) continue;
+    const moved = merchant === home?.to;
+    const list = moved ? home.rows : [...all].sort((a, b) => (a.date < b.date ? -1 : 1));
+    if (list.length < 2 && !moved) continue;
 
     // Collapse same-day repeats — a double-bill is its own alert, not a cadence.
     const series = [];
@@ -279,19 +283,19 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
       if (series.length && series[series.length - 1].date === t.date) continue;
       series.push(t);
     }
-    if (series.length < 2) continue;
+    if (series.length < 2 && !moved) continue;
 
     const gaps = [];
     for (let i = 1; i < series.length; i++) gaps.push(diffDays(series[i].date, series[i - 1].date));
     const taxed = onTaxDays(series);
     const yearDates = taxed ? null : halfDates(series);
-    let cadence = taxed ? TAX_QUARTERS : yearDates ? TWO_HALVES : matchCadence(median(gaps));
+    let cadence = moved ? CADENCES.find((c) => c.name === 'monthly') : taxed ? TAX_QUARTERS : yearDates ? TWO_HALVES : matchCadence(median(gaps));
     if (!cadence) continue;
     const daysOfMonth = cadence.name === 'biweekly' ? twiceMonthlyDays(series) : null;
     if (daysOfMonth) cadence = TWICE_MONTHLY;
 
     const onCadence = gaps.filter((g) => Math.abs(g - cadence.days) <= cadence.tolerance).length / gaps.length;
-    if (onCadence < 0.7) continue;
+    if (onCadence < 0.7 && !moved) continue;
 
     // Three charges is the normal bar. Annual plans are the exception: demanding
     // three would mean three years of history, so two matching charges a year
@@ -299,7 +303,7 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     // an insurer or the like; at a shop that is two visits.
     const amountsRaw = series.map((t) => Math.abs(t.amount));
     const paymentsLeft = inParts(merchant) && cadence.name === 'biweekly' ? 4 - series.length : null;
-    if (series.length < 3 && !taxed && !yearDates && !paymentsLeft) {
+    if (series.length < 3 && !taxed && !yearDates && !paymentsLeft && !moved) {
       const billed = cadence.name === 'twice-yearly' && BILL_CATEGORIES.has(series[1].category);
       if (cadence.name !== 'annual' && !billed) continue;
       const [a, b] = amountsRaw;
@@ -406,7 +410,7 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     }
 
     // --- Brand new commitment.
-    if (diffDays(asOf, series[0].date) <= 45 && !paymentsLeft) rec.flags.push({ type: 'new', since: series[0].date });
+    if (diffDays(asOf, series[0].date) <= 45 && !paymentsLeft && !moved) rec.flags.push({ type: 'new', since: series[0].date });
 
     // --- Not in yet: due after the account's latest download ends.
     const through = seen.get(last.accountId);
@@ -414,7 +418,7 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     if (away && nextExpected < asOf && nextExpected > through) rec.notIn = true;
 
     // --- Stopped charging, or about to renew for a year.
-    if (diffDays(away ? through : asOf, last.date) > cadence.days * 2 + cadence.tolerance) {
+    if (merchant === home?.from || diffDays(away ? through : asOf, last.date) > cadence.days * 2 + cadence.tolerance) {
       rec.flags.push({ type: 'lapsed', lastCharge: last.date });
     } else if (cadence.name === 'annual' && rec.daysUntilNext >= 0 && rec.daysUntilNext <= 21) {
       rec.flags.push({ type: 'annual_renewal_soon', on: nextExpected, amount: typical });

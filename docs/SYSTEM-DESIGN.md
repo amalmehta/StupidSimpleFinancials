@@ -124,6 +124,7 @@ These are pure functions over the effective transaction array.
 | `told.js` | Puts every rule and answer (`rules`, `people`, `moves`, `cards`, `notBills`, `aliases`) into words for `GET /api/told`. Forgetting one goes through the route that set it, so each has its Undo. |
 | `join.js` | Joins one account into another. A row's id is made from its account, so each moved row gets the id it would have had there, or the next download would add it again; overrides, notes, splits, dismissed flags, goals and imports follow. The old name is kept (`alsoNamed`), so later files under it come here. Not from an account a sync or Fidelity's numbering would make again. |
 | `checks.js` | A bank gives a check a number, not a payee. One for the same amount in two months or more becomes a merchant of its own, a bill rather than a subscription, and Housing from $400 up until you answer (`state.people`, by amount). `guessBills` does the same for a payee left in Other that takes $400 or more about the same day each month (answers under `bill:<merchant>`), after your rules and before your answers. |
+| `home.js` | A usual month is the middle of three, so a move took months to show in it. Once the old rent is five days past due and another payee has taken over, the months behind are read as if at the new place (only to find what is usual; what was spent stays), and the new rent is a bill from its first whole payment. |
 | `people.js` | Reads the person out of a Venmo, Zelle or Cash App row and applies your answer for them (`state.people`) on read, below a per-row override. |
 | `adds-up.js` | Follows a file's balance column day by day (`readBalances`, called by `csv.js`), keeps what it shows on the account as stretches of `{from, to, open, close}` (`account.balances`, joined where files overlap), and holds the account's rows against them on every build (`addsUp`). A Quicken file's one balance makes a stretch as well (`stretchOf` in `ofx.js`, `by: 'ofx'`), which counts only once it has met another file's. The import log keeps the balance from before each file, for Undo. |
 | `statement-check.js` | Compares an account's money out between two dates with a typed total, and names what would explain the difference. |
@@ -448,7 +449,7 @@ User settings live in the state document (defaults in `analysis/report.js`).
 - Losing both the passphrase and the recovery key loses the data.
 
 ## 1.7 Build, test, deploy
-- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 635 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
+- `npm start` (127.0.0.1:4173), `npm run demo` (4174), `npm test` (`node --test`, 638 tests), `npm run ci` (tests + the docs check + the zero-deps assertion).
 - Setting it up and using it: [INSTRUCTIONS.md](INSTRUCTIONS.md). What's in which file: [FILE-STRUCTURE.md](FILE-STRUCTURE.md).
 - **Docker:** `node:24-alpine`, non-root `ssf` user, `/data` volume, `SSF_HOST=0.0.0.0`, healthcheck on `/api/health`. Recommended run: `-p 127.0.0.1:4173:4173`. No TLS or reverse-proxy setup.
 - **CI** (GitHub Actions, push and PR) has four jobs:

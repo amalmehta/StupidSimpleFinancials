@@ -11,7 +11,7 @@ StupidSimpleFinancials/
 ├── server/          the Node process: API, store, crypto, ingest, analysis
 ├── public/          the front end, served as-is
 ├── mac/             the Mac app: a native window that runs the same server and page
-├── test/            node --test suites, 635 tests
+├── test/            node --test suites, 638 tests
 ├── scripts/         the one build-time check that is not a test
 ├── docs/            the instructions, the reference docs, the system design, screenshots
 ├── Dockerfile       single-stage image, non-root, /data volume
@@ -101,20 +101,21 @@ StupidSimpleFinancials/
 | --- | --- | --- |
 | [`categorize.js`](../server/analysis/categorize.js) | 613 | Rule-based categorisation. Deliberately boring and readable: you can see exactly why a charge landed where it did |
 | [`learn.js`](../server/analysis/learn.js) | 203 | Turns repeated manual corrections into proposed rules, so fixing the same merchant twelve times teaches it something |
-| [`report.js`](../server/analysis/report.js) | 630 | Monthly buckets, trends, and the affordability arithmetic behind the single "safe to spend" number |
+| [`report.js`](../server/analysis/report.js) | 638 | Monthly buckets, trends, and the affordability arithmetic behind the single "safe to spend" number |
 | [`budget.js`](../server/analysis/budget.js) | 272 | Per-category budgets with rollover and goals |
-| [`recurring.js`](../server/analysis/recurring.js) | 521 | Recurring-charge detection. Allows one price step — which is exactly what a price rise and a converted trial look like |
+| [`recurring.js`](../server/analysis/recurring.js) | 525 | Recurring-charge detection. Allows one price step — which is exactly what a price rise and a converted trial look like |
 | [`card-payments.js`](../server/analysis/card-payments.js) | 179 | When the next payment to each card leaves the bank, and about how much, from past payments and what was bought; and the transfers you make regularly |
 | [`bloat.js`](../server/analysis/bloat.js) | 624 | Recurring money that has stopped buying anything, the cancellation queue, the later check that a cancellation actually took, and your own "I don't use this" answers |
 | [`usage.js`](../server/analysis/usage.js) | 151 | The registries that make "unused subscription" a fact: a membership fee with no spending behind it |
-| [`alerts.js`](../server/analysis/alerts.js) | 449 | The flag engine. Every rule answers a question a person would ask, and every alert carries its evidence |
+| [`alerts.js`](../server/analysis/alerts.js) | 467 | The flag engine. Every rule answers a question a person would ask, and every alert carries its evidence |
 | [`coach.js`](../server/analysis/coach.js) | 470 | A spending run caught while it can still be changed, plus the arithmetic for changing it |
 | [`leakage.js`](../server/analysis/leakage.js) | 333 | Money that leaves a little at a time: habits, what delivery costs over picking up, the watch list you choose, and one total that counts each transaction once |
 | [`insights.js`](../server/analysis/insights.js) | 579 | Year-level and merchant-level reports, and forward-looking ones |
 | [`transfers.js`](../server/analysis/transfers.js) | 227 | Pairs the two halves of a transfer between your own accounts, so moving money isn't counted as spending, and finds the vaguely worded ones to ask about |
 | [`told.js`](../server/analysis/told.js) | 55 | Every rule and answer you've given, in words, for *What you've told it* in Settings |
 | [`join.js`](../server/analysis/join.js) | 154 | Two accounts that are really one: which could be, moving the rows with your categories and notes, and taking it back |
-| [`checks.js`](../server/analysis/checks.js) | 92 | A check for the same amount each month: named for it, counted as a bill (Housing when rent-sized) until you say what it's for |
+| [`checks.js`](../server/analysis/checks.js) | 94 | A check for the same amount each month: named for it, counted as a bill (Housing when rent-sized) until you say what it's for |
+| [`home.js`](../server/analysis/home.js) | 81 | A move, or a mortgage passed to another company: who you pay now, how much, and the months before as they would be at the new place |
 | [`people.js`](../server/analysis/people.js) | 176 | Who a Venmo, Zelle or Cash App payment went to, your answer for them, and who is still to ask about |
 | [`adds-up.js`](../server/analysis/adds-up.js) | 200 | Whether the rows move the bank's own balance the way its files say, and where they don't |
 | [`statement-check.js`](../server/analysis/statement-check.js) | 58 | Compares what is here with a statement's total and says what explains the difference |
@@ -145,7 +146,7 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`js/base.js`](../public/js/base.js) | 94 | Formatting, the shared state and the helpers every screen uses. Imports nothing but `views.js`, so it is ready before any other module runs; the few values other modules change go through its setters |
 | [`js/load.js`](../public/js/load.js) | 117 | Talking to the server: the dashboard, the lists behind it, and keeping a redraw from losing your scroll, focus or open sections |
 | [`js/gate.js`](../public/js/gate.js) | 164 | The lock screen: first run, the passphrase, the recovery key; and how the data is protected |
-| [`js/overview.js`](../public/js/overview.js) | 789 | The Overview's cards: the big figures, Worth a look, where it went, coming up, ways to save, the trend. And the Bills list |
+| [`js/overview.js`](../public/js/overview.js) | 790 | The Overview's cards: the big figures, Worth a look, where it went, coming up, ways to save, the trend. And the Bills list |
 | [`js/asks.js`](../public/js/asks.js) | 253 | What the app asks on the Overview: a file found in Downloads, whether you moved some money yourself, and whether money sent to someone was spending |
 | [`js/save.js`](../public/js/save.js) | 313 | The Ways to save screen: what to cancel, habits, the watch list |
 | [`js/icons.js`](../public/js/icons.js) | 39 | A small line drawing for each category |
@@ -175,14 +176,14 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`Info.plist`](../mac/Info.plist) | 58 | Bundle name, id, icon, finance category, local networking only |
 | [`AppIcon.svg`](../mac/AppIcon.svg) | 17 | The icon on the macOS grid; `build-app.sh` renders it to `.icns` |
 
-## `test/` — 635 tests, `node --test`
+## `test/` — 638 tests, `node --test`
 
 Every suite runs offline against a temporary data directory; nothing touches
 `.data/` or the network.
 
 | File | Lines | What it covers |
 | --- | --- | --- |
-| [`engine.test.js`](../test/engine.test.js) | 1512 | Parsers, categorisation, recurring detection, the report arithmetic |
+| [`engine.test.js`](../test/engine.test.js) | 1574 | Parsers, categorisation, recurring detection, the report arithmetic |
 | [`api.test.js`](../test/api.test.js) | 783 | Routing, validation, status codes, the cross-origin guard, persistence, concurrency |
 | [`security.test.js`](../test/security.test.js) | 985 | One test per critical finding: silent corruption loss, no auth, plaintext at rest, plaintext credentials, no backups, writes lost on exit |
 | [`notify.test.js`](../test/notify.test.js) | 412 | Flags marked sent when delivery failed, 4am pop-ups, forged notification bodies |

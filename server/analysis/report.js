@@ -2,6 +2,7 @@
 // "can I actually afford this?" answerable with one number.
 
 import { isEssential, isIncome, isPay, isTransfer } from './categorize.js';
+import { asIfHome, homeChange, homeNow } from './home.js';
 import { aDay, daysInMonth, diffDays, lastMonths, median, monthKey, monthLabel, monthLabelShort, round2, sum, today } from '../util.js';
 import { addMoney, sumMoney } from '../money.js';
 import { normalizeAccount } from './networth.js';
@@ -312,7 +313,11 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today(), r
   const usable = (m) => m.count > 0 && m.key !== partMonth;
 
   // --- Baselines from the trailing completed months (median = spike-resistant).
-  const baselineWindow = priorFull.slice(-3).filter(usable);
+  // After a move, those months as they would be at the new place.
+  const home = homeNow(txns, asOf);
+  const lately = asIfHome(txns, home, asOf);
+  const asUsual = lately === txns ? monthly : buildMonthly(lately, months);
+  const baselineWindow = asUsual.slice(0, -1).slice(-3).filter(usable);
   const baseline = {
     income: round2(median(baselineWindow.map((m) => m.income))),
     spend: round2(median(baselineWindow.map((m) => m.spend))),
@@ -329,7 +334,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today(), r
   }
 
   // The same months, but only counting their first `elapsedDays` days.
-  const partial = buildMonthly(txns, months, elapsedDays);
+  const partial = buildMonthly(lately, months, elapsedDays);
   const partialWindow = partial.slice(0, -1).slice(-3).filter(usable);
   const pacedBaseline = {
     spend: round2(median(partialWindow.map((m) => m.spend))),
@@ -356,13 +361,13 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today(), r
   // be held back twice.
   const occasional = putBy(recurring);
   const setAside = fixedSet || !baseline.monthsUsed ? 0 : Math.round(occasional.monthly);
-  const monthlyOnly = occasional.merchants.length ? txns.filter((t) => !occasional.merchants.includes(t.merchant)) : null;
+  const monthlyOnly = occasional.merchants.length ? lately.filter((t) => !occasional.merchants.includes(t.merchant)) : null;
   const usual = (all, window, days) => {
     if (!monthlyOnly) return round2(median(window.map((m) => m.essential)));
     const without = buildMonthly(monthlyOnly, months, days);
     return round2(median(window.map((m) => without[all.indexOf(m)].essential)));
   };
-  const usualEssential = usual(monthly, baselineWindow);
+  const usualEssential = usual(asUsual, baselineWindow);
   const usualByNow = usual(partial, partialWindow, elapsedDays);
   const fixedExpenses = fixedSet ? cfg.fixedExpensesOverride : Math.round(usualEssential > 0 ? usualEssential : thisMonth.essential) + setAside;
   const provisional = (!incomeSet && baseline.income <= 0) || (!fixedSet && baseline.essential <= 0);
@@ -458,6 +463,8 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today(), r
       category,
       amount,
       essential: isEssential(category),
+      // Given back this month: an old deposit made $2,150 of rent read "$675".
+      back: sumMoney(txns.filter((t) => t.category === category && monthKey(spendDate(t)) === current && spendOf(t) < 0), (t) => -spendOf(t)),
       baseline: baseline.byCategory[category] || 0,
       share: thisMonth.spend > 0 ? Math.round((amount / thisMonth.spend) * 100) : 0,
     }))
@@ -499,6 +506,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today(), r
       payReplaced: pay.replaced,
       fixedExpenses,
       fixedExpensesInferred: !fixedSet,
+      homeChange: fixedSet ? null : homeChange(home, asOf),
       setAside, // of fixedExpenses: bills that don't come every month
       setAsideFor: setAside ? occasional.merchants : [],
       savingsTarget,

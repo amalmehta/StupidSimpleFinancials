@@ -45,6 +45,8 @@ const DAY = 86400000;
 /** The same payee, once a month and for about the same, three times or twice to the cent. */
 function monthly(rows) {
   const by = [...rows].sort((a, b) => (a.date < b.date ? -1 : 1));
+  // Moved in partway through a month, the first payment is for part of it.
+  if (by.length > 2 && cents(by[0]) * 1.15 < Math.max(...by.map(cents))) by.shift();
   const all = by.map(cents);
   const [low, high] = [Math.min(...all), Math.max(...all)];
   const gaps = by.slice(1).map((t, i) => (Date.parse(t.date) - Date.parse(by[i].date)) / DAY);

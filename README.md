@@ -26,7 +26,7 @@ you can see every feature working before pointing it at anything real.
 
 ```bash
 npm start   # your own data, http://localhost:4173
-npm test    # 635 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
+npm test    # 638 tests across the parsers, analysis engines, HTTP API, sync adapters and the vault
 ```
 
 ![The Reports tab: seven months of income against spending, $21,390 kept, and spending by day of the week](docs/images/reports.png)
@@ -125,6 +125,7 @@ server/
     told.js             your rules and answers in words, for Settings to list
     join.js             two accounts that are one: joining them, and back
     checks.js           a check for the same amount each month: a bill, and which
+    home.js             a move, or a mortgage passed on: what your home costs now
     people.js           who a Venmo, Zelle or Cash App payment went to, and your answer
     adds-up.js          holds the rows against the bank's own running balance
     statement-check.js  compares what is here with a statement's total
@@ -141,7 +142,7 @@ server/
     settings.js         the dashboard, settings, notifications, starting over
 public/                 the UI — markup, app.js and a module per screen in js/, one stylesheet, the icon and fonts, no framework
 mac/                    the Mac app: a native window that runs the same server and page (build-app.sh builds it)
-test/engine.test.js     118 engine and parser tests
+test/engine.test.js     121 engine and parser tests
 test/api.test.js        59 HTTP-level tests (routing, validation, concurrency)
 test/security.test.js   45 tests: encryption, auth, CSRF, headers, throttling,
                         backups, corruption recovery, export, shutdown,

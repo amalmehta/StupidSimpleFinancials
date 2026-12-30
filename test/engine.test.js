@@ -5,8 +5,10 @@ import assert from 'node:assert/strict';
 import { parseCSV, parseAmount, parseDate } from '../server/ingest/csv.js';
 import { apartFrom, ofxAccounts, ofxLabel, parseOFX } from '../server/ingest/ofx.js';
 import { categorize, serviceGroup, isEssential, readableName, withName, merchantNames, setMerchantNames, say } from '../server/analysis/categorize.js';
-import { detectRecurring, findOverlaps, subscriptionsOnly, committedBills, regularSpending } from '../server/analysis/recurring.js';
+import { activeRecurring, detectRecurring, findOverlaps, subscriptionsOnly, committedBills, regularSpending } from '../server/analysis/recurring.js';
 import { buildReport, buildMonthly, accountSummary } from '../server/analysis/report.js';
+import { guessBills } from '../server/analysis/checks.js';
+import { homeNow } from '../server/analysis/home.js';
 import { buildUpcoming } from '../server/analysis/insights.js';
 import { buildBudget } from '../server/analysis/budget.js';
 import { buildAlerts, detectIncomeRecurring } from '../server/analysis/alerts.js';
@@ -1509,4 +1511,64 @@ test('late pay is only late, and old rows never say it stopped', () => {
   // Nothing imported since October 12th: the pay may well have come.
   const old = payOf(laidOff('2026-10-09', '2026-10-12'), '2026-12-10');
   assert.deepEqual([old.a.payStopped, old.alerts], [[], []]);
+});
+
+// ------------------------------------------------------------- moving home
+/** Pay, groceries and a rent of $1,650 until November, then `next` from there. */
+function movedHome(next, { until = '2027-01-14', old = '2026-11' } = {}) {
+  const rows = [], add = (date, description, amount, category) => { if (date <= until) rows.push({ id: `${date}${description}`, accountId: 'a', date, description, merchant: description, amount, category }); };
+  for (let i = 0; i < 10; i++) {
+    const k = new Date(Date.UTC(2026, 3 + i, 1)).toISOString().slice(0, 7);
+    add(`${k}-15`, 'NORTHWIND PAYROLL', 5200, 'Income');
+    for (const d of ['04', '11', '18', '25']) add(`${k}-${d}`, 'SAFEWAY', -150, 'Groceries');
+    if (k <= old) add(`${k}-01`, 'PARKVIEW', -1650, 'Housing');
+  }
+  for (const [date, description, amount, category = 'Housing'] of next) add(date, description, amount, category);
+  return rows;
+}
+const NEW_RENT = [['2026-11-13', 'HARBORVIEW', -1218.33], ['2026-12-01', 'HARBORVIEW', -2150], ['2027-01-01', 'HARBORVIEW', -2150]];
+
+test('after a move, a usual month has the new rent in it, and the new rent is a bill', () => {
+  const at = (asOf, next = NEW_RENT, how = {}) => {
+    const rows = movedHome(next, { until: asOf, ...how }), recurring = detectRecurring(rows, asOf);
+    return { a: buildReport(rows, {}, asOf, recurring).affordability, report: buildReport(rows, {}, asOf, recurring), bills: activeRecurring(recurring).filter((r) => r.category === 'Housing').map((r) => [r.merchant, r.typicalAmount, r.nextExpected]) };
+  };
+  // Not known to have moved while the old rent isn't due yet.
+  assert.deepEqual([at('2026-11-24').a.fixedExpenses, at('2026-11-24').a.homeChange], [2250, null]);
+  assert.deepEqual(at('2026-12-12').bills, [['HARBORVIEW', 2150, '2027-01-01']], 'from its first whole month, and the old one is gone');
+  for (const d of ['2026-12-12', '2027-01-14']) {
+    const { a, report } = at(d);
+    assert.equal(a.fixedExpenses, 2750, d);
+    assert.equal(report.baseline.byCategory.Housing, 2150, d);
+    assert.deepEqual([a.homeChange.amount, a.homeChange.was], [2150, 1650]);
+  }
+  // Told once, as news: nobody decides whether they want their own rent.
+  const rows = movedHome(NEW_RENT, { until: '2026-12-12' }), recurring = detectRecurring(rows, '2026-12-12');
+  const told = buildAlerts(rows, buildReport(rows, {}, '2026-12-12', recurring), {}, '2026-12-12', { recurring }).alerts.filter((a) => a.type === 'new_recurring');
+  assert.deepEqual(told.map((a) => [a.title, a.severity]), [['Your home now costs $2,150 a month', 'info']]);
+  assert.match(told[0].body, /^You pay Harborview now, \$500 a month more than before, or \$6,000 a year\./i);
+  // What was spent each month stays as it was.
+  assert.equal(at('2026-12-12').report.monthly.find((m) => m.key === '2026-11').byCategory.Housing, 2868.33);
+  const back = at('2026-12-12', [...NEW_RENT, ['2026-12-08', 'PARKVIEW DEPOSIT REFUND', 1475]]).report.categories.find((c) => c.category === 'Housing');
+  assert.deepEqual([back.amount, back.back], [675, 1475], 'and the row can say why it is low');
+  // A deposit handed back isn't a cheaper month.
+  assert.equal(at('2027-01-14', [...NEW_RENT, ['2026-12-08', 'PARKVIEW DEPOSIT REFUND', 1475]]).a.fixedExpenses, 2750);
+  // A mortgage passed to another company, the same amount: nothing to say, and one bill.
+  const loan = at('2026-12-20', [['2026-12-02', 'MR COOPER', -1650]]);
+  assert.deepEqual([loan.a.fixedExpenses, loan.a.homeChange, loan.bills], [2250, null, [['MR COOPER', 1650, '2027-01-02']]]);
+});
+
+test('a second housing payment is not a move while the first goes on, or when it is late', () => {
+  const both = movedHome(NEW_RENT, { old: '2027-01' });
+  assert.equal(homeNow(both, '2027-01-14'), null, 'two homes');
+  assert.equal(homeNow(movedHome(NEW_RENT, { until: '2026-12-04' }), '2026-12-04'), null, 'three days late');
+  assert.equal(homeNow(movedHome([]), '2027-01-14'), null, 'nowhere new');
+  assert.equal(homeNow(movedHome([['2026-12-02', 'EXTRA SPACE STORAGE', -140], ['2027-01-02', 'EXTRA SPACE STORAGE', -140]]), '2027-01-14'), null, 'a storage unit');
+  assert.equal(homeNow(movedHome([['2026-05-02', 'OAK HOA', -700], ['2026-12-02', 'OAK HOA', -700]]), '2027-01-14'), null, 'paid all along');
+});
+
+test('a landlord the app has no name for is still rent when the first payment was for part of a month', () => {
+  const rows = movedHome(NEW_RENT.map((r) => [...r, 'Other']));
+  assert.deepEqual(guessBills(rows).filter((t) => t.merchant === 'HARBORVIEW').map((t) => t.category), ['Housing', 'Housing', 'Housing']);
+  assert.equal(homeNow(guessBills(rows), '2027-01-14').to, 'HARBORVIEW');
 });

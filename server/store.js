@@ -586,8 +586,8 @@ export class Store {
         if (next !== t.category && next !== 'Other') { t.category = next; reread++; }
       }
       // 17: borrowed until payday, which was pay and then spending; and grocers and restaurants left in Other.
-      // 18: subway and train fares, the same way.
-      if ((from < 18 && t.category === 'Other') || (from < 17 && ['Income', 'Subscriptions'].includes(t.category) && isAdvance(t.description))) {
+      // 18: subway and train fares, the same way. 20: COBRA, health cover after a job ends.
+      if ((from < 20 && t.category === 'Other') || (from < 17 && ['Income', 'Subscriptions'].includes(t.category) && isAdvance(t.description))) {
         const next = categorize(t.description, t.amount).category;
         if (next !== t.category && next !== 'Other') { t.category = next; reread++; }
       }

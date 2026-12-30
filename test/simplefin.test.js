@@ -1057,3 +1057,20 @@ test('versions 14 to 19: bills and taxes left in Other are filed, an advance is 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a saved payment is filed again on the first opening after an update, not the second', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ssf-rules20-'));
+  const prevDir = process.env.SSF_DATA_DIR;
+  process.env.SSF_DATA_DIR = dir;
+  try {
+    fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({
+      version: 2, idVersion: 2, syncSchema: 2, revision: 5, rulesVersion: 19, settings: {}, alertState: {}, rules: [], imports: [], accounts: [{ id: 'chk', name: 'Chase' }],
+      transactions: ['WEX HEALTH INC COBRA PREM', 'NOPALITO'].map((description, i) => ({ id: `r${i}`, accountId: 'chk', date: '2026-12-04', description, merchant: description, amount: -612, category: 'Other' })),
+    }));
+    const { Store } = await import(`../server/store.js?rules20=${Date.now()}`);
+    assert.deepEqual(new Store('live').rawTransactions.map((t) => t.category), ['Insurance', 'Other']);
+  } finally {
+    process.env.SSF_DATA_DIR = prevDir;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -13,7 +13,7 @@ import { buildAlerts, buildCardAlerts, sortAlerts, detectIncomeRecurring } from 
 import { findBloat, buildBloatAlerts, applyQueueDecisions, cleanupCovering, settledMerchants } from './analysis/bloat.js';
 import { detectRecurring, activeRecurring } from './analysis/recurring.js';
 import { buildBudget, buildGoals, suggestBudgets } from './analysis/budget.js';
-import { buildNetWorth, buildDebtPayoff, makeSnapshot } from './analysis/networth.js';
+import { buildNetWorth, buildDebtPayoff, makeSnapshot, investmentIds } from './analysis/networth.js';
 import { buildUpcoming, buildRunway } from './analysis/insights.js';
 import { cardPayments, regularMoves } from './analysis/card-payments.js';
 import { cardsNotHere, findTransferPairs, movesToAsk, paidInto, transferPartners } from './analysis/transfers.js';
@@ -216,7 +216,7 @@ function compute(store, asOf) {
     activeRecurring: activeRecurring(recurring),
     notBills: activeRecurring(detected.filter((r) => notBills[r.merchant])).map((r) => r.merchant),
     checks: checksToAsk(transactions, store.state.people || {}),
-    people: peopleToAsk(transactions, store.state.people || {}, store.state.overrides || {}, spokenFor, asOf.slice(0, 7)),
+    people: peopleToAsk(transactions, store.state.people || {}, store.state.overrides || {}, spokenFor, asOf.slice(0, 7), investmentIds(accounts)),
     bloat,
     leakage,
     rules: store.state.rules,

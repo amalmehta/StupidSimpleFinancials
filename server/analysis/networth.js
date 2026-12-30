@@ -54,6 +54,9 @@ export const hasCash = (a) => ['checking', 'savings', 'cash', 'depository'].incl
 /** Could money moved in these words have gone to this account? "TO SAV ...9876" isn't Fidelity. */
 export const couldTake = (a, description) => a.group === 'Cash' || (a.group === 'Investments' && !/\b(SAV|SAVINGS|CHK|CHECKING)\b/i.test(description || ''));
 
+/** Accounts that hold investments: money arriving there is your own, never pay. */
+export const investmentIds = (accounts) => new Set(accounts.filter((a) => normalizeAccount(a).group === 'Investments').map((a) => a.id));
+
 /**
  * Normalize an account from any source into the one shape net worth needs.
  * Synced accounts already carry a signed balance; manual ones carry a kind.

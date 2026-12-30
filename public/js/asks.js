@@ -209,16 +209,16 @@ export function renderFrom() {
       <div class="row with-ico ask-row">
         ${catIcon('Income')}
         <div style="min-width:0"><div class="name">${esc(p.name)}</div>
-          <div class="meta">${money(p.total)} in ${p.count} payment${p.count === 1 ? '' : 's'} by ${esc(p.app)} · last ${esc(dt(p.last))}</div></div>
+          <div class="meta">${money(p.total)} in ${p.count} payment${p.count === 1 ? '' : 's'}${p.app ? ` by ${esc(p.app)}` : ''} · last ${esc(dt(p.last))}</div></div>
         <div class="ask-acts">
           <button class="btn tiny primary" data-from-yes="${esc(p.key)}" aria-label="Money from ${esc(p.name)} is income">Yes, it's income</button>
           <button class="btn tiny" data-from-no="${esc(p.key)}" aria-label="Money from ${esc(p.name)} isn't income">No</button>
         </div>
       </div>`;
   el.innerHTML = `
-    <summary><span class="flag-dot"></span><span class="flag-title">Is money ${ask.length === 1 ? `from ${esc(ask[0].name)}` : 'people sent you'} income?</span><span class="flag-meta">${ask.length === 1 ? 'one question' : `${ask.length} questions`}</span></summary>
+    <summary><span class="flag-dot"></span><span class="flag-title">Is money ${ask.length === 1 ? `from ${esc(ask[0].name)}` : 'sent to you'} income?</span><span class="flag-meta">${ask.length === 1 ? 'one question' : `${ask.length} questions`}</span></summary>
     <div class="flag-body">
-    <p class="lead">It could be pay, or someone paying you back, and the bank doesn't say which. Until you answer, it isn't counted as income.</p>
+    <p class="lead">${ask.every((p) => p.holder) ? 'It could be money you live on, like a pension or an IRA, or savings you moved back' : 'It could be pay, or someone paying you back'}, and the bank doesn't say which. Until you answer, it isn't counted as income.</p>
     <div class="rows">${ask.slice(0, 3).map(row).join('')}</div>
     ${ask.length > 3 ? `<details class="flag-more" data-key="from-more"><summary>${ask.length - 3} more</summary><div class="rows">${ask.slice(3, 40).map(row).join('')}</div></details>` : ''}
     </div>`;

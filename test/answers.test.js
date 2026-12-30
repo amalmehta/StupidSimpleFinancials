@@ -14,7 +14,7 @@ fs.mkdirSync(DOWNLOADS);
 Object.assign(process.env, { SSF_DATA_DIR: path.join(TMP, 'data'), SSF_DOWNLOADS_DIR: DOWNLOADS, SSF_MODE: 'live', SSF_NO_LISTEN: '1', SSF_QUIET: '1' });
 
 const { server, store } = await import('../server/index.js');
-const { personOf } = await import('../server/analysis/people.js');
+const { applyPeople, partyOf, peopleToAsk, personOf } = await import('../server/analysis/people.js');
 const { checkStatement } = await import('../server/analysis/statement-check.js');
 const { findDownloads } = await import('../server/ingest/downloads.js');
 const { addDays, today } = await import('../server/util.js');
@@ -440,4 +440,20 @@ test('the same file again sorts what was left unsorted, and leaves your own choi
   const again = await bring();
   assert.deepEqual([again.added, again.duplicates, again.sorted], [0, 3, 2]);
   assert.deepEqual(Object.values(mine()).map((t) => t.category), ['Dining', 'Dining', 'Shopping']);
+});
+
+test('money a brokerage sends every month is asked about once, and only in the bank account', () => {
+  const row = (date, amount, accountId = 'chk', description = 'FID BKG SVC LLC MONEYLINE') => ({ id: `${date}${accountId}`, date, amount, accountId, description, category: 'Savings' });
+  const months = ['2026-10-09', '2026-11-10', '2026-12-10'];
+  const monthly = months.map((d) => row(d, 1500));
+  const from = (rows, people = {}, invested = new Set()) => peopleToAsk(rows, people, {}, new Map(), '2026-12', invested).from.map((p) => [p.key, p.name, p.total]);
+  assert.deepEqual(from(monthly), [['from:(Fidelity)', 'Fidelity', 4500]]);
+  assert.deepEqual(from(monthly.slice(0, 2)), [], 'twice is moving your own money');
+  assert.deepEqual(from(months.map((d) => row(d, -500))), [], 'money you put in is saving');
+  assert.deepEqual(from(monthly, {}, new Set(['chk'])), [], "the brokerage's own rows are not pay");
+  assert.deepEqual(from(monthly, { 'from:(Fidelity)': 'Transfer' }), [], 'answered');
+  const inside = row('2026-12-10', 500, 'fid');
+  const after = applyPeople([...monthly, inside, row('2026-12-11', -500)], { 'from:(Fidelity)': 'Income' }, {}, new Set(['fid']));
+  assert.deepEqual(after.map((t) => t.category), ['Income', 'Income', 'Income', 'Savings', 'Savings']);
+  assert.equal(partyOf({ description: 'Zelle payment from FIDELITY JONES', amount: 50, accountId: 'chk' }).name, 'Fidelity Jones', 'a person is a person');
 });

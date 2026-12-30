@@ -11,7 +11,7 @@ StupidSimpleFinancials/
 ├── server/          the Node process: API, store, crypto, ingest, analysis
 ├── public/          the front end, served as-is
 ├── mac/             the Mac app: a native window that runs the same server and page
-├── test/            node --test suites, 608 tests
+├── test/            node --test suites, 612 tests
 ├── scripts/         the one build-time check that is not a test
 ├── docs/            the instructions, the reference docs, the system design, screenshots
 ├── Dockerfile       single-stage image, non-root, /data volume
@@ -175,14 +175,14 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`Info.plist`](../mac/Info.plist) | 58 | Bundle name, id, icon, finance category, local networking only |
 | [`AppIcon.svg`](../mac/AppIcon.svg) | 17 | The icon on the macOS grid; `build-app.sh` renders it to `.icns` |
 
-## `test/` — 608 tests, `node --test`
+## `test/` — 612 tests, `node --test`
 
 Every suite runs offline against a temporary data directory; nothing touches
 `.data/` or the network.
 
 | File | Lines | What it covers |
 | --- | --- | --- |
-| [`engine.test.js`](../test/engine.test.js) | 1305 | Parsers, categorisation, recurring detection, the report arithmetic |
+| [`engine.test.js`](../test/engine.test.js) | 1371 | Parsers, categorisation, recurring detection, the report arithmetic |
 | [`api.test.js`](../test/api.test.js) | 783 | Routing, validation, status codes, the cross-origin guard, persistence, concurrency |
 | [`security.test.js`](../test/security.test.js) | 985 | One test per critical finding: silent corruption loss, no auth, plaintext at rest, plaintext credentials, no backups, writes lost on exit |
 | [`notify.test.js`](../test/notify.test.js) | 412 | Flags marked sent when delivery failed, 4am pop-ups, forged notification bodies |
@@ -190,10 +190,10 @@ Every suite runs offline against a temporary data directory; nothing touches
 | [`product.test.js`](../test/product.test.js) | 1287 | Envelopes, goals, net worth, debt payoff, cash flow, forecasting, transfer pairing |
 | [`competing.test.js`](../test/competing.test.js) | 538 | Migration, household sharing, profiles, currency conversion, learned categorisation, investment performance |
 | [`coach.test.js`](../test/coach.test.js) | 360 | That a detected run arrives while it can still be changed, with something to do about it |
-| [`leakage.test.js`](../test/leakage.test.js) | 344 | Habits, delivery, the watch list, that nothing is counted twice, and the "I don't use this" round trip |
+| [`leakage.test.js`](../test/leakage.test.js) | 355 | Habits, delivery, the watch list, that nothing is counted twice, and the "I don't use this" round trip |
 | [`banks.test.js`](../test/banks.test.js) | 848 | Fidelity, Citi, Chase, Bank of America, Wells Fargo, Amex, Discover, Capital One, Apple Card and US Bank exports, parsed and imported end to end |
 | [`overview.test.js`](../test/overview.test.js) | 218 | That the Overview says each thing once: a flagged purchase left out of its category's spike, cancelled services out of overlaps, big new commitments raised, flags Cleanup already covers folded into it |
-| [`answers.test.js`](../test/answers.test.js) | 443 | What you tell the app: people, your own money moving, not a bill, renaming, statement checks, Downloads, and a backup that loads back whole |
+| [`answers.test.js`](../test/answers.test.js) | 459 | What you tell the app: people, your own money moving, not a bill, renaming, statement checks, Downloads, and a backup that loads back whole |
 | [`screens.test.js`](../test/screens.test.js) | 754 | What you add, answer and change, clicked and typed in a real Chrome |
 | [`chrome.js`](../test/chrome.js) | 174 | Starts the app and a headless Chrome for the two browser suites, with the helpers they share |
 | [`browser.test.js`](../test/browser.test.js) | 631 | The app as someone uses it, in a real headless Chrome over the DevTools protocol with no dependency: first run, importing two downloads through the file picker, every screen drawing, search, a category change, creating the budget, Settings saved unchanged, no screen wider than a phone, no page errors. Skipped where there is no Chrome |

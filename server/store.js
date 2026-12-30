@@ -20,6 +20,7 @@ import { plain } from './ingest/ofx.js';
 import { applyChecks, nameChecks } from './analysis/checks.js';
 import { joinAccounts } from './analysis/join.js';
 import { applyPeople } from './analysis/people.js';
+import { investmentIds } from './analysis/networth.js';
 import { applyCards, applyMoves, creditIds } from './analysis/transfers.js';
 import { DEFAULT_SETTINGS, matchReturns } from './analysis/report.js';
 import { generateDemoData } from './ingest/demo.js';
@@ -58,7 +59,7 @@ export const DATA_DIR = dataDirFor(process.env.SSF_MODE === 'demo' ? 'demo' : 'l
 
 const ID_VERSION = 2;       // content-addressed transaction ids
 const SYNC_SCHEMA = 2;      // SimpleFIN ids scoped by connection
-const RULES_VERSION = 16;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income. 11: Chase's transfer to savings is savings. 12: "AT&amp;T" from a QFX file is AT&T. 13: Chase's "ATT*BILL PAYMENT" is a phone bill. 14: lenders, insurers, daycare, water and gas companies. 15: paychecks from shops and schools, Stripe and other payouts. 16: taxes
+const RULES_VERSION = 16;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income. 11: Chase's transfer to savings is savings. 12: "AT&amp;T" from a QFX file is AT&T. 13: Chase's "ATT*BILL PAYMENT" is a phone bill. 14: lenders, insurers, daycare, water and gas companies. 15: paychecks from shops and schools, Stripe and other payouts. 16: taxes, giving, Chase's long wording
 const BILL_READ_AS_A_SHOP = /SHELLPOIN|CARMAX AUTO|RENTCAFE|\bCHILD ?CARE\b/i;
 const BACKUP_KEEP = 30;     // daily snapshots retained
 const ALERT_TTL_DAYS = 90;  // how long an untouched alert record is kept
@@ -584,12 +585,12 @@ export class Store {
         const next = categorize(t.description, t.amount).category;
         if (next !== t.category && next !== 'Other') { t.category = next; reread++; }
       }
-      // 16: tax payments, left in Other, and Chase's long form, filed by any word in it.
+      // 16: tax payments and giving, left in Other, and Chase's long form, filed by any word in it.
       if (from < 16 && /^\s*ORIG CO NAME:/i.test(t.description)) {
         const next = categorize(t.description, t.amount).category;
         if (next !== t.category) { t.category = next; reread++; }
-      } else if (from < 16 && t.category === 'Other' && categorize(t.description, t.amount).category === 'Taxes') {
-        t.category = 'Taxes';
+      } else if (from < 16 && t.category === 'Other' && ['Taxes', 'Gifts'].includes(categorize(t.description, t.amount).category)) {
+        t.category = categorize(t.description, t.amount).category;
         reread++;
       }
       // 15: a paycheck filed by what its sender sells, a payout as a transfer.
@@ -707,7 +708,7 @@ export class Store {
           nameChecks(this.state.transactions),
           compileRules(this.state.rules),
           this.state.overrides,
-        ), this.state.people), this.state.people, this.state.overrides), this.state.moves, this.state.overrides), this.state.cards, this.state.accounts, this.state.overrides),
+        ), this.state.people), this.state.people, this.state.overrides, investmentIds(this.state.accounts)), this.state.moves, this.state.overrides), this.state.cards, this.state.accounts, this.state.overrides),
         this.state.txnMeta,
         this.state.aliases,
       ));

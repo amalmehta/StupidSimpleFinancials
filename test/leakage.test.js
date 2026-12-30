@@ -342,3 +342,14 @@ test('rows with no readable merchant are never grouped into a habit', () => {
   const habits = findHabits(sorted(rows), NONE, ASOF);
   assert.ok(!habits.some((h) => /UNKNOWN/.test(h.label) || h.key === 'merchant:UNKNOWN'), JSON.stringify(habits.map((h) => h.label)));
 });
+
+test('giving is never a habit to cut, or a subscription to cancel', () => {
+  const rows = Array.from({ length: 13 }, (_, i) => {
+    const description = 'TITHE.LY* ST PAULS CHURCH';
+    return { id: `g${i}`, accountId: 'chk', date: addDays(ASOF, -7 * i - 1), description, amount: -40, ...categorize(description, -40) };
+  });
+  assert.equal(rows[0].category, 'Gifts');
+  assert.deepEqual(findHabits(rows, new Set(), ASOF), []);
+  assert.equal(detectRecurring(rows, ASOF)[0].kind, 'bill');
+  for (const d of ["CHURCH'S CHICKEN 221", 'PARKING 14 CHURCH ST']) assert.notEqual(categorize(d, -9).category, 'Gifts', d);
+});

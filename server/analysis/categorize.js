@@ -97,7 +97,7 @@ const RULES = [
   [/PAYROLL|DIRECT DEP|SALARY|ACH CREDIT|EMPLOYER|PAYCHECK/, 'Income'],
   [/INTEREST PAID|DIVIDEND|REIMBURSE|CASHBACK|CASH BACK|DAILY CASH|TAX REF|\bTREAS 310\b/, 'Income'],
   // Paid to the government. In Other, a quarter's estimated tax was $1,850 of extras.
-  [/USATAXPYMT|\bIRS\b|FRANCHISE TAX|\bTAX(ES)? (PYMT|PMT|PAYMENT|COLLECTOR|BOARD|COMM)|TAXPYMT|TAXPMT|(PROPERTY|COUNTY|STATE|CITY) TAX\b|DEPT OF (REVENUE|TAX)|DEPT\.? REVENUE|\bDTF\b.*\bTAX\b/, 'Taxes'],
+  [/USATAXPYMT|\bIRS\b|FRANCHISE TAX|\bTAX(ES)? (PYMT|PMT|PAYMENT|COLLECTOR|BOARD|COMM)|TAXPYMT|TAXPMT|PROP(ERTY)? ?TAX|(COUNTY|STATE|CITY) TAX\b|DEPT OF (REVENUE|TAX)|DEPT\.? REVENUE|\bDTF\b.*\bTAX\b/, 'Taxes'],
 
   // Perk memberships: classify by what they are, not by the merchant they ride on.
   [/UBER ONE|UBER PASS|DASHPASS|GRUBHUB\+|INSTACART\+|INSTACART EXPRESS|AMAZON PRIME|PRIME MEMBERSHIP|WALMART\+|LYFT PINK|AMC A-?LIST|SHIPT|COSTCO MEMBER|SAM'?S CLUB MEMBER|TARGET CIRCLE 360|BJ'?S MEMBER|PANERA UNLIMITED|SIP CLUB|GOPUFF FAM|CHEWY\+|CHEWY PLUS|CAVIAR\+|POSTMATES UNLIMITED/, 'Subscriptions'],
@@ -151,6 +151,8 @@ const RULES = [
   [/LOAN|STUDENT LN|FINANCE CHARGE|AUTO FIN|MOTOR CREDIT|CAR PAYMENT/, 'Debt'],
   [/FEE|OVERDRAFT|SERVICE CHARGE|ATM SURCH|LATE CHARGE|INTEREST CHARGE|FOREIGN TRANS/, 'Fees'],
   [/ATM WITHDRAW|CASH WITHDRAW|WITHDRAWAL/, 'Cash'],
+  // Giving, and never something to do "a third less often". Not Church's Chicken, nor a shop on Church Street.
+  [/TITHE\.?LY|PUSHPAY|GIVELIFY|\bCHURCH\b(?!'?S? CHICKEN| ST\b| STREET| AVE)|\bPARISH\b|SYNAGOGUE|\bMOSQUE\b|GOFUNDME|DONATION|CHARIT(Y|IES)\b|RED CROSS|SALVATION ARMY|UNICEF|ST\.? JUDE CH/, 'Gifts'],
   [/GIFT|FLORIST|1-800-FLOWERS/, 'Gifts'],
   [/SAVINGS|VANGUARD|FIDELITY|FID BKG|MONEYLINE|SCHWAB|BETTERMENT|WEALTHFRONT|ROBINHOOD|COINBASE|401K|IRA /, 'Savings'],
   [/TRANSFER|ZELLE|VENMO|CASH APP|WIRE |INTERNAL XFER/, 'Transfer'],
@@ -392,7 +394,7 @@ const BRAND_CASE = new Map(Object.entries({
   LLC: 'LLC', WHOLEFDS: 'Whole Foods', MKT: 'Market', MKTPL: 'Marketplace', MKTP: 'Marketplace', NYTIMES: 'NYTimes', OPENAI: 'OpenAI', CHATGPT: 'ChatGPT', 'PG&E': 'PG&E', PGANDE: 'PG&E', SDGE: 'SDG&E', US: 'US', ETF: 'ETF', IRA: 'IRA',
   'T-MOBILE': 'T-Mobile', TJMAXX: 'TJ Maxx', UPS: 'UPS', USPS: 'USPS', YOUTUBE: 'YouTube', '1PASSWORD': '1Password',
   ITUNES: 'iTunes', MCDONALD: "McDonald", "MCDONALD'S": "McDonald's", PAYPAL: 'PayPal', LINKEDIN: 'LinkedIn',
-  WSJ: 'WSJ', HSA: 'HSA', IRS: 'IRS', DMV: 'DMV', HOA: 'HOA', ESPN: 'ESPN', XFINITY: 'Xfinity',
+  UHC: 'UHC', CALPERS: 'CalPERS', AARP: 'AARP', WSJ: 'WSJ', HSA: 'HSA', IRS: 'IRS', DMV: 'DMV', HOA: 'HOA', ESPN: 'ESPN', XFINITY: 'Xfinity',
 }));
 const SMALL_WORDS = new Set(['OF', 'AND', 'THE', 'AT', 'FOR', 'IN', 'ON', 'TO', 'BY']);
 
@@ -436,6 +438,8 @@ export function readableName(description) {
   // Only at the end of the name or before a store number, so "US BANK S CORP"
   // is left alone.
   s = s.replace(/\b([A-Z]{2,}) S(?=\s*(#|\d|$))/g, "$1'S");
+  // What the payment is, in the bank's shorthand, after who it is to.
+  s = s.replace(/(\S)\s+(INS (PREM|PYMT|PMT)|PREM COLL|EZ-?PAY|WEB ONLINE)$/, '$1').replace(/\bPROP(ERTY)? ?TAX$/, 'PROPERTY TAX');
   const words = s.split(/\s+/).filter(Boolean)
     // A web address: the first word's is the brand ("APPLE.COM/BILL" is
     // Apple); a later one is the support site ("UBER *TRIP HELP.UBER.COM").

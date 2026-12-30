@@ -4,7 +4,8 @@
 import { CATEGORIES, PICKABLE, categorize, matchesSearch, merchantNames, withName } from '../analysis/categorize.js';
 import { buildLearning, recordCorrection } from '../analysis/learn.js';
 import { spendDate, spendOf } from '../analysis/report.js';
-import { fromKey, personOf } from '../analysis/people.js';
+import { investmentIds } from '../analysis/networth.js';
+import { fromKey, partyOf } from '../analysis/people.js';
 import { whatYouSaid } from '../analysis/told.js';
 import { transferPartners } from '../analysis/transfers.js';
 import { judgementId } from '../analysis/bloat.js';
@@ -134,10 +135,11 @@ export default {
     const counts = new Map();
     for (const t of store.transactions) { const k = monthKey(t.date); counts.set(k, (counts.get(k) || 0) + 1); }
     const months = [...counts].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([key, count]) => ({ key, label: monthLabel(key), count }));
+    const invested = investmentIds(store.accounts);
     return {
       transactions: ordered.slice(offset, offset + limit).map(withName).map((t) => {
         const pair = partnersNow().get(t.id);
-        const person = pair ? null : personOf(t.description);
+        const person = pair ? null : partyOf(t, invested);
         const guesses = pair || t.splitOf ? null : guessesNow();
         const guess = guesses && (guesses.get(String(t.aliasOf || t.merchant).toUpperCase()) || guesses.get(String(t.merchant).toUpperCase()));
         return { ...t, ...(pair && { pair }), ...(person && { person: t.amount > 0 && person.name ? fromKey(person.key) : person.key }), ...(guess && { guess }) };

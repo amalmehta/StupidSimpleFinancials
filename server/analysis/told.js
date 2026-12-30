@@ -33,7 +33,7 @@ export function whatYouSaid(state, transactions, names = new Map()) {
     const from = key.startsWith('from:') && key.slice(5);
     out.push({
       kind: check ? 'check' : 'person', key, count: 0,
-      what: check ? `Check for ${fmtMoney(amount, amount % 1 !== 0)}` : app ? `${app[1]} payments` : from ? `Money from ${readableName(from)}` : `Money to ${readableName(key)}`,
+      what: check ? `Check for ${fmtMoney(amount, amount % 1 !== 0)}` : app ? `${app[1]} payments` : from ? `Money from ${from.startsWith('(') ? from.slice(1, -1) : readableName(from)}` : `Money to ${readableName(key)}`,
       said: from ? (category === 'Transfer' ? 'not income' : `counted as ${category}`) : category === 'Transfer' ? 'not spending' : `counted as ${category}`,
     });
   }

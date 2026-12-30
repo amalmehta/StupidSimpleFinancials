@@ -516,6 +516,9 @@ first in Reports, and opens on the year just finished.
 Estimated tax is expected on its own four dates (January, April, June and
 September 15, or the Monday after a weekend) once two payments have been made
 for them. Those are two to four months apart, so no even spacing finds them.
+Property tax paid in two halves, like December and April, is expected on both
+dates. Social Security is expected on its own Wednesday (the second, third or
+fourth), and two payments in one house are told apart by their size.
 
 Monthly, quarterly, twice-yearly and yearly charges are expected on their own day of the
 month (the median of the last three), not a fixed 30.4 days later. Counting in
@@ -741,7 +744,8 @@ time and is never really decided on. It is computed over the last 90 days, from
 your own transactions only: no benchmarks against other people, and no scores.
 
 **Habits.** A kind of purchase bought at least six times in 90 days (about twice
-a month) and worth at least $120 a year:
+a month) and worth at least $120 a year. Giving to a church or a charity is
+never one, and is listed with your bills rather than your subscriptions:
 
 | Habit | What counts |
 | --- | --- |
@@ -881,7 +885,10 @@ one answer, kept, with Undo.
   as a friend paying you back, so it isn't counted until you say. Only someone
   who has sent you at least $200 more than you sent them is asked about. While a
   question waits, the Overview says how much is left out, since "safe to spend"
-  is too low without it.
+  is too low without it. Money a brokerage sends every month is asked about the
+  same way: it could be an IRA you live on, or savings you moved back. It isn't
+  asked when that brokerage account is here too, as then it is known to be a
+  move.
 - **Did you move this money yourself?** One question for each pair of accounts
   and wordings, when a move between them could be counted as spent and earned.
   See [Transfers](#transfers).

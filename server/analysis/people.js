@@ -7,7 +7,7 @@
 // from someone is asked about too: a client paying by Zelle wasn't income.
 
 import { addMoney } from '../money.js';
-import { dropLocation } from '../util.js';
+import { addMonthsKeepDay, dropLocation } from '../util.js';
 import { isTransfer } from './categorize.js';
 
 const APPS = [
@@ -42,6 +42,27 @@ export function personOf(description) {
     : { key: `(${app})`, name: '', app };
 }
 
+// Who holds savings, and pays them out: money from an IRA is what many people live on.
+const HOLDERS = [
+  [/\bFID BKG|FIDELITY/, 'Fidelity'], [/VANGUARD/, 'Vanguard'], [/SCHWAB/, 'Charles Schwab'], [/\bTIAA\b/, 'TIAA'], [/\bT\.? ?ROWE/, 'T. Rowe Price'],
+  [/MORGAN STANLEY/, 'Morgan Stanley'], [/MERRILL/, 'Merrill'], [/EDWARD ?JONES/, 'Edward Jones'], [/AMERIPRISE/, 'Ameriprise'], [/EMPOWER/, 'Empower'],
+];
+
+/** The brokerage money came in from, as personOf gives a person, or null. */
+export function holderOf(description, amount) {
+  if (!(amount > 0)) return null;
+  const s = String(description || '').toUpperCase();
+  const name = HOLDERS.find(([re]) => re.test(s))?.[1];
+  return name && !personOf(s) ? { key: `(${name})`, name, app: '', holder: true } : null;
+}
+
+/**
+ * Whoever a row's money came from or went to, when the app asks about them.
+ * @param {Set} invested  investment accounts, whose own rows all name the holder
+ */
+export const partyOf = (t, invested = new Set()) => personOf(t.description) || (invested.has(t.accountId) || t.investment ? null : holderOf(t.description, t.amount));
+const asksAbout = (t) => t.category === 'Transfer' || (t.category === 'Savings' && t.amount > 0);
+
 /**
  * Money that came from someone has its own answer, so a client you also pay
  * back for lunch can be income one way and Dining the other.
@@ -58,12 +79,12 @@ const WORTH_ASKING = 200;
  * category you chose for the row itself wins.
  * @param {object} people  person key -> category, 'Transfer' for "not spending"
  */
-export function applyPeople(transactions, people = {}, overrides = {}) {
+export function applyPeople(transactions, people = {}, overrides = {}, invested = new Set()) {
   if (!Object.keys(people).length) return transactions;
   let changed = false;
   const out = transactions.map((t) => {
-    if (t.category !== 'Transfer' || overrides[t.id] || String(t.categorySource || '').startsWith('rule:')) return t;
-    const key = personOf(t.description)?.key;
+    if (!asksAbout(t) || overrides[t.id] || String(t.categorySource || '').startsWith('rule:')) return t;
+    const key = partyOf(t, invested)?.key;
     const category = (t.amount > 0 && people[fromKey(key)]) || people[key];
     if (!category || category === 'Transfer') return t;
     changed = true;
@@ -77,23 +98,25 @@ export function applyPeople(transactions, people = {}, overrides = {}) {
  * about the rest. A payment matched to money arriving in another of your
  * accounts is a move between them, not a question.
  */
-export function peopleToAsk(transactions, people = {}, overrides = {}, paired = new Map(), month = '') {
+export function peopleToAsk(transactions, people = {}, overrides = {}, paired = new Map(), month = '', invested = new Set()) {
   const ask = new Map();
   const answered = new Map();
   const from = new Map();
+  const months = {}; // the months a brokerage sent money in
   let thisMonth = 0;
   for (const t of transactions) {
     if (t.splitOf || t.hidden) continue;
-    const who = personOf(t.description);
+    const who = partyOf(t, invested);
     if (!who) continue;
     const said = t.amount > 0 && people[fromKey(who.key)];
     if (said) { answered.set(fromKey(who.key), { ...who, key: fromKey(who.key), answer: said }); continue; }
     if (people[who.key]) { answered.set(who.key, { ...who, answer: people[who.key] }); continue; }
-    if (!isTransfer(t.category) || overrides[t.id] || paired.has(t.id)
+    if (!(isTransfer(t.category) || (who.holder && asksAbout(t))) || overrides[t.id] || paired.has(t.id)
       || String(t.categorySource || '').startsWith('rule:')) continue;
     if (t.amount > 0) {
       if (!who.name) continue; // "ZELLE CREDIT" could be anyone, you included
       const got = from.get(who.key) || { ...who, key: fromKey(who.key), count: 0, total: 0, last: t.date };
+      if (who.holder) (months[who.key] ||= new Set()).add(t.date.slice(0, 7));
       got.count++;
       got.total = addMoney(got.total, t.amount);
       if (t.date > got.last) got.last = t.date;
@@ -110,7 +133,8 @@ export function peopleToAsk(transactions, people = {}, overrides = {}, paired = 
   }
   return {
     ask: [...ask.values()].sort((a, b) => b.total - a.total),
-    from: [...from].filter(([key, p]) => p.total - (ask.get(key)?.total || 0) >= WORTH_ASKING).map(([, p]) => p).sort((a, b) => b.total - a.total),
+    // Money back from savings once is a move. Month after month, someone may be living on it.
+    from: [...from].filter(([key, p]) => (!p.holder || (months[key].size >= 3 && month && addMonthsKeepDay(`${month}-01`, -2).slice(0, 7) <= p.last.slice(0, 7))) && p.total - (ask.get(key)?.total || 0) >= WORTH_ASKING).map(([, p]) => p).sort((a, b) => b.total - a.total),
     answered: [...answered.values()],
     thisMonth,
   };

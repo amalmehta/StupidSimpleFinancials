@@ -182,7 +182,7 @@ export function findHabits(txns, exclude = new Set(), asOf = today(), claimed = 
   // Anything discretionary bought this often is a habit, whatever it is.
   const byMerchant = new Map();
   for (const t of rest) {
-    if (isEssential(t.category)) continue;
+    if (isEssential(t.category) || t.category === 'Gifts') continue; // giving isn't a habit to cut
     // Rows with no readable merchant are many different things that happen to
     // share a blank. Grouped, they made "UNKNOWN: 23 a month" a habit.
     if (!t.merchant || t.merchant === 'UNKNOWN') continue;

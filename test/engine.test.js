@@ -241,6 +241,26 @@ test("a bill that isn't monthly is held back for a little each month, and foreca
   assert.equal(buildReport([...rows, ...tax], { fixedExpensesOverride: 2500 }, '2026-12-10', detectRecurring([...rows, ...tax], '2026-12-10')).affordability.fixedExpenses, 2500, 'your own figure is used as it is');
 });
 
+test('property tax in two uneven halves is expected on both its dates', () => {
+  const paid = [txn('2025-12-08', 'COUNTY OF ALAMEDA PROP TAX', -3412.1), txn('2026-04-08', 'COUNTY OF ALAMEDA PROP TAX', -3412.1)];
+  const at = (asOf, rows) => detectRecurring(rows, asOf)[0];
+  const december = at('2026-12-03', paid);
+  assert.deepEqual([december.kind, december.cadence, december.nextExpected, december.monthlyCost], ['bill', 'two-halves', '2026-12-08', 568.68]);
+  assert.equal(at('2026-12-20', [...paid, txn('2026-12-01', 'COUNTY OF ALAMEDA PROP TAX', -3498.6)]).nextExpected, '2027-04-08', 'paid a week early, it still counts for December');
+  assert.equal(at('2026-05-01', [txn('2025-12-08', 'IRS USATAXPYMT', -900), txn('2026-03-02', 'IRS USATAXPYMT', -900)]), undefined, 'two other tax payments are not a pattern');
+});
+
+test('Social Security is expected on its own Wednesday, and two in one house are told apart', () => {
+  const SSA = 'SSA  TREAS 310   XXSOC SEC   PPD ID: 9031736042';
+  const second = ['2026-07-08', '2026-08-12', '2026-09-09', '2026-10-14', '2026-11-10', '2026-12-09'].map((d) => txn(d, SSA, 1312)); // November's, early for the holiday
+  const fourth = ['2026-07-22', '2026-08-26', '2026-09-23', '2026-10-28', '2026-11-25', '2026-12-23'].map((d) => txn(d, SSA, 2487));
+  const next = (rows) => detectIncomeRecurring(rows, '2026-12-29').map((r) => [r.typicalAmount, r.cadence, r.nextExpected]);
+  assert.deepEqual(next(second), [[1312, 'monthly', '2027-01-13']]);
+  assert.deepEqual(next([...second, ...fourth]), [[2487, 'monthly', '2027-01-27'], [1312, 'monthly', '2027-01-13']]);
+  const salary = ['10-15', '10-30', '11-13', '11-30', '12-15', '12-29'].flatMap((d) => [txn(`2026-${d}`, 'EMPLOYER PAYROLL', 2600)]);
+  assert.equal(detectIncomeRecurring(salary, '2026-12-29').length, 1, 'ordinary pay stays one');
+});
+
 test('a bill that comes twice a year is expected on its day', () => {
   const twice = (description, amount) => detectRecurring([txn('2026-02-18', description, -amount), txn('2025-08-18', description, -amount)], '2026-08-10');
   const [geico] = twice('GEICO *AUTO', 612.4);

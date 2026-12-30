@@ -73,6 +73,7 @@ const HOW_OFTEN = {
   monthly: 'every month',
   quarterly: 'every 3 months',
   'tax-quarters': 'four times a year',
+  'two-halves': 'twice a year',
   'twice-yearly': 'every 6 months',
   annual: 'every year',
 };

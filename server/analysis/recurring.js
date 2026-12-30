@@ -48,6 +48,52 @@ function onTaxDays(series) {
   return which.every((n, i) => n >= 0 && (!i || n - which[i - 1] === 1 || n === which[i - 1]));
 }
 
+// Property tax in two halves that aren't half a year apart: California's are
+// due in December and April. Each half comes back on its date next year.
+const TWO_HALVES = { name: 'two-halves', days: 182, tolerance: 70, perMonth: 1 / 6 };
+const PROPERTY_TAX = /PROP(ERTY)? ?TAX|\bTAX COLL|\bCOUNTY\b|\bCNTY\b|TREASURER/i;
+
+/** The two days of the year ("12-08", "04-08") these payments keep to, or null. */
+function halfDates(series) {
+  if (series[0].category !== 'Taxes' || !PROPERTY_TAX.test(series[0].description || '')) return null;
+  const days = [];
+  for (const t of [...series].reverse()) {
+    if (!days.some((d) => Math.min(...[-1, 0, 1].map((n) => Math.abs(diffDays(`${+t.date.slice(0, 4) + n}-${d}`, t.date)))) <= 21)) days.push(t.date.slice(5).replace('02-29', '02-28'));
+  }
+  return days.length === 2 ? days : null;
+}
+
+/** Social Security comes on the second, third or fourth Wednesday: { weekday, nth } when a series keeps to one. */
+function nthWeekday(series) {
+  const last = series.slice(-6);
+  if (last.length < 4) return null;
+  const of = (d) => ({ weekday: new Date(`${d}T00:00:00Z`).getUTCDay(), nth: Math.ceil(+d.slice(8, 10) / 7) });
+  const all = last.map((t) => of(t.date));
+  // One may be early for a holiday.
+  const usual = all.find((x) => all.filter((y) => y.weekday === x.weekday && y.nth === x.nth).length >= last.length - 1);
+  return usual && usual.nth <= 4 ? usual : null;
+}
+
+function onNthWeekday({ weekday, nth }, date, months) {
+  const first = `${addMonthsKeepDay(date, months, 1).slice(0, 8)}01`;
+  return addDays(first, ((weekday - new Date(`${first}T00:00:00Z`).getUTCDay() + 7) % 7) + 7 * (nth - 1));
+}
+
+/**
+ * A couple's two Social Security payments arrive under one name, and together
+ * look like pay every two weeks that is never the same. Told apart when the
+ * amounts fall into two sizes and each keeps to its own week of the month.
+ */
+function payApart(rows) {
+  if (rows[0].category !== 'Income' || rows.length < 8) return [rows];
+  const sizes = rows.map((t) => Math.abs(t.amount)).sort((a, b) => a - b);
+  let at = 0;
+  for (let i = 1; i < sizes.length; i++) if (sizes[i] / sizes[i - 1] > (at ? sizes[at] / sizes[at - 1] : 1.15)) at = i;
+  if (!at) return [rows];
+  const two = [rows.filter((t) => Math.abs(t.amount) >= sizes[at]), rows.filter((t) => Math.abs(t.amount) < sizes[at])];
+  return two.every((half) => nthWeekday([...half].sort((a, b) => (a.date < b.date ? -1 : 1)))) ? two : [rows];
+}
+
 /** Days from `date` to the nearest date that falls on `day` of a month. */
 function daysFromDay(date, day) {
   let best = Infinity;
@@ -95,6 +141,14 @@ function twiceMonthlyDays(series) {
  */
 export function nextOnCadence(rec, date) {
   if (rec.cadence === TAX_QUARTERS.name) return nextTaxDay(date);
+  if (rec.yearDates?.length) {
+    // At least three weeks on, so one paid early still counts for its own date.
+    return [0, 1].flatMap((n) => rec.yearDates.map((d) => `${+date.slice(0, 4) + n}-${d}`)).filter((d) => diffDays(d, date) > 21).sort()[0];
+  }
+  if (rec.nthWeekday) {
+    const next = onNthWeekday(rec.nthWeekday, date, 1);
+    return diffDays(next, date) >= 20 ? next : onNthWeekday(rec.nthWeekday, date, 2);
+  }
   // Twice a month: the next of its two days at least a week on, so a
   // paycheck posted early (Dec 31 for Jan 1) still counts for its own date.
   if (rec.daysOfMonth?.length) {
@@ -195,7 +249,7 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
   }
 
   const found = [];
-  for (const [merchant, all] of byMerchant) {
+  for (const [merchant, all] of [...byMerchant].flatMap(([name, rows]) => payApart(rows).map((part) => [name, part]))) {
     const list = [...all].sort((a, b) => (a.date < b.date ? -1 : 1));
     if (list.length < 2) continue;
 
@@ -210,7 +264,8 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     const gaps = [];
     for (let i = 1; i < series.length; i++) gaps.push(diffDays(series[i].date, series[i - 1].date));
     const taxed = onTaxDays(series);
-    let cadence = taxed ? TAX_QUARTERS : matchCadence(median(gaps));
+    const yearDates = taxed ? null : halfDates(series);
+    let cadence = taxed ? TAX_QUARTERS : yearDates ? TWO_HALVES : matchCadence(median(gaps));
     if (!cadence) continue;
     const daysOfMonth = cadence.name === 'biweekly' ? twiceMonthlyDays(series) : null;
     if (daysOfMonth) cadence = TWICE_MONTHLY;
@@ -223,7 +278,7 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     // apart count — flagged as lower confidence. So do two six months apart to
     // an insurer or the like; at a shop that is two visits.
     const amountsRaw = series.map((t) => Math.abs(t.amount));
-    if (series.length < 3 && !taxed) {
+    if (series.length < 3 && !taxed && !yearDates) {
       const billed = cadence.name === 'twice-yearly' && BILL_CATEGORIES.has(series[1].category);
       if (cadence.name !== 'annual' && !billed) continue;
       const [a, b] = amountsRaw;
@@ -239,7 +294,7 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     if (changePoint === null) {
       // No stable level. Still a real bill if it recurs dependably and the
       // amount only wobbles — utilities, phone bills with usage, and the like.
-      if (!taxed && (series.length < 4 || onCadence < 0.75 || coefficientOfVariation(amounts) > 0.5)) continue;
+      if (!taxed && !yearDates && (series.length < 4 || onCadence < 0.75 || coefficientOfVariation(amounts) > 0.5)) continue;
       variable = true;
     }
 
@@ -266,7 +321,8 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
     if (typical <= 0) continue;
 
     const dayOfMonth = cadence.months ? usualDayOfMonth(series) : null;
-    const nextExpected = nextOnCadence({ cadence: cadence.name, cadenceDays: Math.round(cadence.days), dayOfMonth, daysOfMonth }, last.date);
+    const weekday = cadence.name === 'monthly' ? nthWeekday(series) : null;
+    const nextExpected = nextOnCadence({ cadence: cadence.name, cadenceDays: Math.round(cadence.days), dayOfMonth, daysOfMonth, yearDates, nthWeekday: weekday }, last.date);
     const monthlyCost = round2(typical * cadence.perMonth);
     const group = serviceGroup(last.description, merchant);
 
@@ -285,6 +341,8 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
       cadenceDays: Math.round(cadence.days),
       dayOfMonth,
       daysOfMonth,
+      yearDates,
+      nthWeekday: weekday,
       typicalAmount: typical,
       monthlyCost,
       annualCost: round2(monthlyCost * 12),
@@ -372,6 +430,8 @@ export function recurringKind(r) {
   // Nobody pays for Netflix by check.
   if (/^Check for /.test(r.merchant)) return 'bill';
   if (PURCHASE_CATEGORIES.has(r.category)) return 'regular';
+  // A church or a charity, the same each time: promised, not subscribed to.
+  if (r.category === 'Gifts' && !r.variable && !r.amountsDiffer) return 'bill';
   if (r.amountsDiffer) return 'regular';
   if (r.essential && !r.variable) return 'bill';
   // Nobody has heard of it, and it takes $100 a month or more: a local daycare or

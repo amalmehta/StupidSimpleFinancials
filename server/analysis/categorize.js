@@ -143,7 +143,7 @@ const RULES = [
   // Moving money between accounts, said outright. Ahead of the merchant rules
   // because the wording carries their words: Apple's "ACH DEPOSIT INTERNET
   // TRANSFER" is not an internet bill. Rent sent by transfer is caught above.
-  [/INTERNET TRANSFER|ONLINE TRANSFER|TRANSFER FROM|TRANSFER TO|ONLINE BANKING TRANSFER|INTERNAL TRANSFER/, 'Transfer'],
+  [/INTERNET TRANSFER|ONLINE TRANSFER|TRANSFER FROM|TRANSFER TO|ONLINE BANKING TRANSFER|INTERNAL TRANSFER|\bEXT(ERNAL)? (TRNSFR|TRANSFER|TRNSF|XFER)\b/, 'Transfer'],
   // Who a bill is paid to, as the bank writes it. These are what has to be paid,
   // so in Other they were counted as extras: $310 a week of daycare, a car lease.
   // Ahead of the shops, whose words they carry: Shellpoint is a mortgage, not gas.
@@ -197,6 +197,7 @@ const RULES = [
  *   Wells Fargo:     "PURCHASE AUTHORIZED ON 12/17 STARBUCKS … S586351234 CARD 1234"
  *   Chase's long form: see plainLine
  *   US Bank:         "WEB AUTHORIZED PMT OAKWOOD MGMT", "ELECTRONIC DEPOSIT NORTHWIND"
+ *   Citi checking:   "ACH Electronic Debit PGANDE WEB ONLINE", "Debit PIN Purchase SAFEWAY", "Mobile Purchase Sign Based 06/06 08:41p #0028 CHIPOTLE"
  */
 export function dropBankWording(description) {
   return plainLine(description)
@@ -205,6 +206,7 @@ export function dropBankWording(description) {
     .replace(/\s+S\d{6,}\s+CARD\s+\d{4}\s*$/i, '')
     .replace(/\s+CARD\s+\d{4}\s*$/i, '')
     .replace(/^(WEB AUTHORIZED PMT|ELECTRONIC DEPOSIT|ELECTRONIC WITHDRAWAL|CHECKCARD \d{4}|DEBIT CARD PURCHASE( -)?|POS PURCHASE|ONLINE TRANSFER REF #\S+ TO)\s+/i, '')
+    .replace(/^(ACH ELECTRONIC (DEBIT|CREDIT)|DEBIT (PIN|CARD) PURCHASE|MOBILE PURCHASE( (SIGN|PIN) BASED)?)( \d{1,2}\/\d{1,2})?( \d{1,2}:\d{2} ?[AP]M?)?( #\d{4})?\s+(?=\S*[A-Z])/i, '')
     .replace(/\s+ON \d{1,2}\/\d{1,2}\/\d{2,4}\s*$/i, '')
     .trim() || String(description || '');
 }

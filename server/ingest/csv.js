@@ -114,11 +114,14 @@ const LAYOUTS = [
   [/^transaction date,post date,description,category,type,amount/, 'Chase', 'credit'],
 ];
 
+// Citi's cards and its checking come in the same columns; what the rows say tells them apart.
+export const CITI_CHECKING = /(^|[,"])(ACH Electronic (Debit|Credit)|Debit (PIN|Card) Purchase|Mobile Purchase|Deposit Teller|Cash Withdrawal)\b/im;
+
 export function sniffInstitution(content) {
   const first = String(content || '').replace(/^\uFEFF/, '').split(/\r?\n/).find((l) => l.trim()) || '';
   const line = first.trim().toLowerCase();
   for (const [re, institution, accountType] of LAYOUTS) {
-    if (re.test(line)) return { institution, accountType };
+    if (re.test(line)) return { institution, accountType: institution === 'Citi' && CITI_CHECKING.test(content) ? 'checking' : accountType };
   }
   return { institution: null, accountType: null };
 }

@@ -469,6 +469,16 @@ comes in, rounded down to a whole month. It counts essentials alone, and says so
 income you set yourself stands. A new paycheck of at least half the old one
 takes its place, and nothing is said. When the old pay comes back, so do the figures.
 
+### When you change banks
+
+The bank's own words are taken off before a payee is named, so rent paid as
+"PARKVIEW APTS WEB PMTS" at Chase and "ACH Electronic Debit PARKVIEW APTS" at
+Citi is one bill that carries on. Money sent between the two is moved, not
+earned or spent. If the account pay now goes to has no balance here, *left by
+payday* and the net worth chart ask for it instead of answering from the old
+account: a closed Chase's $0 said "$3,415 short before payday" to someone with
+$28,000 at Citi. An account emptied to $0.00 isn't asked about again.
+
 ### Forecasting
 
 Where the month *should land* is what has landed so far plus what normally lands in

@@ -474,6 +474,18 @@ test('net worth names the accounts you send money to that are not here', { skip 
   assert.doesNotMatch(await said([move('Fidelity', false)]), /leaves out/);
 });
 
+test('someone who changed banks is asked for the new balance, not told they are short', { skip }, async () => {
+  const said = await run(`const base = await import('/js/base.js'); const { paydayLine } = await import('/js/overview.js'); const { renderNetWorth } = await import('/js/networth.js');
+    const d = await fetch('/api/dashboard').then((r) => r.json()), keep = base.data, p = document.createElement('div');
+    const next = { ...d, dataBehind: null, report: { ...d.report, affordability: { ...d.report.affordability, provisional: false } }, runway: { ...d.runway, known: false, needs: 'Citi ··4821', nextIncome: '2027-01-15' },
+      netWorth: { ...d.netWorth, assets: 0, debts: 0, unknown: [{ id: 'x', name: 'Citi ··4821', canSet: true }], uncountedAssets: ['Citi ··4821'], uncountedDebts: [], staleManual: [], change: { amount: 0, since: 'Nov' }, groups: [{ group: 'Cash', total: 0, accounts: [{ id: 'o', name: 'Chase ··7719', kind: 'checking', signed: 0 }] }] } };
+    p.innerHTML = paydayLine(next);
+    base.setData(next); renderNetWorth(); const out = { line: p.textContent.trim(), note: $('#nw-note').textContent, chart: !!$('#nw-chart'), stat: !!$('#nw-body .nw-stat'), box: $$('.nw-missing-row').length };
+    base.setData(keep); renderNetWorth(); return out;`);
+  assert.match(said.line, /^Will your money last until payday, Jan 15(, 2027)?\? Add what's in Citi ··4821 and the app can say\.$/);
+  assert.deepEqual({ ...said, line: '' }, { line: '', note: "needs what's in Citi ··4821", chart: false, stat: false, box: 1 });
+});
+
 test('a card payment is said with the money it comes out of, before payday or after it', { skip }, async () => {
   const said = (cards, runway = {}) => run(`const { paydayLine } = await import('/js/overview.js');
     const d = await fetch('/api/dashboard').then((r) => r.json());

@@ -258,7 +258,7 @@ export function buildRunway(accounts, upcoming, report, income, asOf = today(), 
         if (on < asOf && !inBalance(r, on)) incomeSince = addMoney(incomeSince, r.typicalAmount || 0);
         on = nextOnCadence(r, on);
       }
-      return { on, amount: r.typicalAmount ?? 0 };
+      return { on, amount: r.typicalAmount ?? 0, into: r.accountId };
     })
     .filter((p) => p.on && p.on > asOf)
     .sort((a, b) => (a.on < b.on ? -1 : 1));
@@ -292,6 +292,12 @@ export function buildRunway(accounts, upcoming, report, income, asOf = today(), 
   const others = accounts.filter((a) => /credit/i.test(String(a.kind || a.type || '')) && !forecast.has(a.id));
   const owedOnCards = sumMoney(others.filter((a) => Number.isFinite(a.balance) && a.balance < 0), (a) => -a.balance);
 
+  // Pay lands in an account whose balance isn't known: what's in the others
+  // can't answer for it. A closed Chase's $0 said "$3,415 short" to someone
+  // with $28,000 at Citi.
+  const paidInto = ahead[0] && dated.get(ahead[0].into);
+  const needs = paidInto && hasCash(paidInto) && !Number.isFinite(paidInto.balance) ? paidInto.name : null;
+
   return {
     available,
     accountsCounted: liquid.length,
@@ -313,7 +319,8 @@ export function buildRunway(accounts, upcoming, report, income, asOf = today(), 
     shortfall: projected < 0 ? round2(-projected) : 0,
     tight: projected >= 0 && projected < variableBefore * 0.5,
     // No balance means no runway — say so rather than implying zero.
-    known: liquid.length > 0,
+    known: liquid.length > 0 && !needs,
+    needs,
   };
 }
 

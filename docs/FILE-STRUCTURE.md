@@ -11,7 +11,7 @@ StupidSimpleFinancials/
 ├── server/          the Node process: API, store, crypto, ingest, analysis
 ├── public/          the front end, served as-is
 ├── mac/             the Mac app: a native window that runs the same server and page
-├── test/            node --test suites, 627 tests
+├── test/            node --test suites, 632 tests
 ├── scripts/         the one build-time check that is not a test
 ├── docs/            the instructions, the reference docs, the system design, screenshots
 ├── Dockerfile       single-stage image, non-root, /data volume
@@ -67,7 +67,7 @@ StupidSimpleFinancials/
 | [`context.js`](../server/context.js) | 144 | What every route works on: the vault, the open books, the errors a route may throw, reading a request, undo |
 | [`session.js`](../server/session.js) | 118 | Who is asking: sessions, their cookies, which origins may write |
 | [`background.js`](../server/background.js) | 127 | What happens without a click: syncing on a schedule, and the hourly notification check |
-| [`store.js`](../server/store.js) | 1365 | The local JSON store. Batched atomic writes, a serialised mutation queue, a revision counter, daily backups and quarantine for damaged files |
+| [`store.js`](../server/store.js) | 1372 | The local JSON store. Batched atomic writes, a serialised mutation queue, a revision counter, daily backups and quarantine for damaged files |
 | [`dashboard.js`](../server/dashboard.js) | 311 | Turns a store into the one payload the UI renders, memoised on the store revision, and decides which alerts are due to be pushed |
 | [`vault.js`](../server/vault.js) | 421 | Key management. One data-encryption key wrapped by a passphrase (scrypt) or a local key file, with member slots and a recovery slot. Re-wrapping is how a passphrase is changed or shared without touching the store; adding the first one makes a new key and re-encrypts everything |
 | [`crypto.js`](../server/crypto.js) | 121 | AES-256-GCM envelopes and scrypt derivation, Node's own `crypto` only |
@@ -85,7 +85,7 @@ StupidSimpleFinancials/
 
 | File | Lines | What it does |
 | --- | --- | --- |
-| [`csv.js`](../server/ingest/csv.js) | 468 | CSV import. Sniffs the delimiter and the bank by layout, maps headers by synonym (or by content when there is no header), infers which sign means "money out", and reports what it decided |
+| [`csv.js`](../server/ingest/csv.js) | 471 | CSV import. Sniffs the delimiter and the bank by layout, maps headers by synonym (or by content when there is no header), infers which sign means "money out", and reports what it decided |
 | [`ofx.js`](../server/ingest/ofx.js) | 219 | OFX/QFX import: each account in the file, with its bank, kind, balance and rows. Read with tolerant regexes because the format is SGML-ish with unclosed tags |
 | [`migrate.js`](../server/ingest/migrate.js) | 293 | Mint, YNAB, Monarch and Copilot exports — keeps the categories, notes and tags a generic CSV import would throw away |
 | [`banks.js`](../server/ingest/banks.js) | 276 | Fidelity's activity file (merchant from *Action*, accounts split out, trades and dividends kept out of spending and income) and its positions file (holdings, not transactions) |
@@ -99,9 +99,9 @@ StupidSimpleFinancials/
 
 | File | Lines | What it does |
 | --- | --- | --- |
-| [`categorize.js`](../server/analysis/categorize.js) | 611 | Rule-based categorisation. Deliberately boring and readable: you can see exactly why a charge landed where it did |
+| [`categorize.js`](../server/analysis/categorize.js) | 613 | Rule-based categorisation. Deliberately boring and readable: you can see exactly why a charge landed where it did |
 | [`learn.js`](../server/analysis/learn.js) | 203 | Turns repeated manual corrections into proposed rules, so fixing the same merchant twelve times teaches it something |
-| [`report.js`](../server/analysis/report.js) | 628 | Monthly buckets, trends, and the affordability arithmetic behind the single "safe to spend" number |
+| [`report.js`](../server/analysis/report.js) | 630 | Monthly buckets, trends, and the affordability arithmetic behind the single "safe to spend" number |
 | [`budget.js`](../server/analysis/budget.js) | 272 | Per-category budgets with rollover and goals |
 | [`recurring.js`](../server/analysis/recurring.js) | 521 | Recurring-charge detection. Allows one price step — which is exactly what a price rise and a converted trial look like |
 | [`card-payments.js`](../server/analysis/card-payments.js) | 179 | When the next payment to each card leaves the bank, and about how much, from past payments and what was bought; and the transfers you make regularly |
@@ -110,7 +110,7 @@ StupidSimpleFinancials/
 | [`alerts.js`](../server/analysis/alerts.js) | 449 | The flag engine. Every rule answers a question a person would ask, and every alert carries its evidence |
 | [`coach.js`](../server/analysis/coach.js) | 468 | A spending run caught while it can still be changed, plus the arithmetic for changing it |
 | [`leakage.js`](../server/analysis/leakage.js) | 333 | Money that leaves a little at a time: habits, what delivery costs over picking up, the watch list you choose, and one total that counts each transaction once |
-| [`insights.js`](../server/analysis/insights.js) | 559 | Year-level and merchant-level reports, and forward-looking ones |
+| [`insights.js`](../server/analysis/insights.js) | 566 | Year-level and merchant-level reports, and forward-looking ones |
 | [`transfers.js`](../server/analysis/transfers.js) | 227 | Pairs the two halves of a transfer between your own accounts, so moving money isn't counted as spending, and finds the vaguely worded ones to ask about |
 | [`told.js`](../server/analysis/told.js) | 55 | Every rule and answer you've given, in words, for *What you've told it* in Settings |
 | [`join.js`](../server/analysis/join.js) | 154 | Two accounts that are really one: which could be, moving the rows with your categories and notes, and taking it back |
@@ -154,7 +154,7 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`js/accounts.js`](../public/js/accounts.js) | 698 | Accounts & data: the account list, checking a statement, importing files, loading a backup, undoing an import, syncing |
 | [`js/notifications.js`](../public/js/notifications.js) | 263 | Notifications, toasts, the in-app ask() dialog, and switching screens |
 | [`js/budget.js`](../public/js/budget.js) | 334 | The Budget screen and goals |
-| [`js/networth.js`](../public/js/networth.js) | 270 | The Net worth screen |
+| [`js/networth.js`](../public/js/networth.js) | 273 | The Net worth screen |
 | [`js/browser.js`](../public/js/browser.js) | 457 | The Transactions screen: filters, paging, a category in place, the box that renames a shop or adds a note, bulk changes |
 | [`js/reports.js`](../public/js/reports.js) | 660 | Reports, Investments, sharing and separate books |
 | [`js/palette.js`](../public/js/palette.js) | 238 | Light and dark, Search and keyboard shortcuts |
@@ -175,7 +175,7 @@ Each exports its routes as `'METHOD /path': handler`; `index.js` puts them in on
 | [`Info.plist`](../mac/Info.plist) | 58 | Bundle name, id, icon, finance category, local networking only |
 | [`AppIcon.svg`](../mac/AppIcon.svg) | 17 | The icon on the macOS grid; `build-app.sh` renders it to `.icns` |
 
-## `test/` — 627 tests, `node --test`
+## `test/` — 632 tests, `node --test`
 
 Every suite runs offline against a temporary data directory; nothing touches
 `.data/` or the network.
@@ -186,14 +186,14 @@ Every suite runs offline against a temporary data directory; nothing touches
 | [`api.test.js`](../test/api.test.js) | 783 | Routing, validation, status codes, the cross-origin guard, persistence, concurrency |
 | [`security.test.js`](../test/security.test.js) | 985 | One test per critical finding: silent corruption loss, no auth, plaintext at rest, plaintext credentials, no backups, writes lost on exit |
 | [`notify.test.js`](../test/notify.test.js) | 412 | Flags marked sent when delivery failed, 4am pop-ups, forged notification bodies |
-| [`simplefin.test.js`](../test/simplefin.test.js) | 1076 | The whole SimpleFIN protocol surface against an injected `fetch` |
+| [`simplefin.test.js`](../test/simplefin.test.js) | 1081 | The whole SimpleFIN protocol surface against an injected `fetch` |
 | [`product.test.js`](../test/product.test.js) | 1316 | Envelopes, goals, net worth, debt payoff, cash flow, forecasting, transfer pairing |
 | [`competing.test.js`](../test/competing.test.js) | 538 | Migration, household sharing, profiles, currency conversion, learned categorisation, investment performance |
 | [`coach.test.js`](../test/coach.test.js) | 360 | That a detected run arrives while it can still be changed, with something to do about it |
 | [`leakage.test.js`](../test/leakage.test.js) | 355 | Habits, delivery, the watch list, that nothing is counted twice, and the "I don't use this" round trip |
-| [`banks.test.js`](../test/banks.test.js) | 848 | Fidelity, Citi, Chase, Bank of America, Wells Fargo, Amex, Discover, Capital One, Apple Card and US Bank exports, parsed and imported end to end |
+| [`banks.test.js`](../test/banks.test.js) | 886 | Fidelity, Citi, Chase, Bank of America, Wells Fargo, Amex, Discover, Capital One, Apple Card and US Bank exports, parsed and imported end to end |
 | [`overview.test.js`](../test/overview.test.js) | 218 | That the Overview says each thing once: a flagged purchase left out of its category's spike, cancelled services out of overlaps, big new commitments raised, flags Cleanup already covers folded into it |
 | [`answers.test.js`](../test/answers.test.js) | 475 | What you tell the app: people, your own money moving, not a bill, renaming, statement checks, Downloads, and a backup that loads back whole |
-| [`screens.test.js`](../test/screens.test.js) | 801 | What you add, answer and change, clicked and typed in a real Chrome |
+| [`screens.test.js`](../test/screens.test.js) | 813 | What you add, answer and change, clicked and typed in a real Chrome |
 | [`chrome.js`](../test/chrome.js) | 174 | Starts the app and a headless Chrome for the two browser suites, with the helpers they share |
 | [`browser.test.js`](../test/browser.test.js) | 637 | The app as someone uses it, in a real headless Chrome over the DevTools protocol with no dependency: first run, importing two downloads through the file picker, every screen drawing, search, a category change, creating the budget, Settings saved unchanged, no screen wider than a phone, no page errors. Skipped where there is no Chrome |

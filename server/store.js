@@ -30,6 +30,7 @@ import { dropLocation, normalizeMerchant } from './util.js';
 import { isEnvelope, seal, writeFileSecure } from './crypto.js';
 import { round2 } from './util.js';
 import { CONTRIBUTION_ACTION } from './ingest/banks.js';
+import { CITI_CHECKING } from './ingest/csv.js';
 import { sameMoney } from './money.js';
 import { CHANNELS } from './notify.js';
 
@@ -59,7 +60,7 @@ export const DATA_DIR = dataDirFor(process.env.SSF_MODE === 'demo' ? 'demo' : 'l
 
 const ID_VERSION = 2;       // content-addressed transaction ids
 const SYNC_SCHEMA = 2;      // SimpleFIN ids scoped by connection
-const RULES_VERSION = 20;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income. 11: Chase's transfer to savings is savings. 12: "AT&amp;T" from a QFX file is AT&T. 13: Chase's "ATT*BILL PAYMENT" is a phone bill. 14: lenders, insurers, daycare, water and gas companies. 15: paychecks from shops and schools, Stripe and other payouts. 16: taxes, giving, Chase's long wording. 17: cash advances, more shops. 18: transit. 19: expenses paid back, Uber as the bank's Travel. 20: COBRA
+const RULES_VERSION = 21;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income. 11: Chase's transfer to savings is savings. 12: "AT&amp;T" from a QFX file is AT&T. 13: Chase's "ATT*BILL PAYMENT" is a phone bill. 14: lenders, insurers, daycare, water and gas companies. 15: paychecks from shops and schools, Stripe and other payouts. 16: taxes, giving, Chase's long wording. 17: cash advances, more shops. 18: transit. 19: expenses paid back, Uber as the bank's Travel. 20: COBRA. 21: Citi checking
 const BILL_READ_AS_A_SHOP = /SHELLPOIN|CARMAX AUTO|RENTCAFE|\bCHILD ?CARE\b/i;
 const BACKUP_KEEP = 30;     // daily snapshots retained
 const ALERT_TTL_DAYS = 90;  // how long an untouched alert record is kept
@@ -587,7 +588,8 @@ export class Store {
       }
       // 17: borrowed until payday, which was pay and then spending; and grocers and restaurants left in Other.
       // 18: subway and train fares, the same way. 20: COBRA, health cover after a job ends.
-      if ((from < 20 && t.category === 'Other') || (from < 17 && ['Income', 'Subscriptions'].includes(t.category) && isAdvance(t.description))) {
+      // 21: names after Citi checking's own words, and "EXT TRNSFR", your own money going to or coming from another bank.
+      if ((from < 21 && (t.category === 'Other' || (t.category === 'Income' && /\bEXT(ERNAL)? TR/i.test(t.description)))) || (from < 17 && ['Income', 'Subscriptions'].includes(t.category) && isAdvance(t.description))) {
         const next = categorize(t.description, t.amount).category;
         if (next !== t.category && next !== 'Other') { t.category = next; reread++; }
       }
@@ -639,6 +641,11 @@ export class Store {
         t.category = 'Savings';
         saved++;
       }
+    }
+    // 21: Citi's checking comes in the columns of its cards, and was kept as one. A kind you chose is apart, and stays.
+    if (from < 21) {
+      const checking = new Set(this.state.transactions.filter((t) => CITI_CHECKING.test(t.description || '')).map((t) => t.accountId));
+      for (const a of this.state.accounts) if (a.type === 'credit' && checking.has(a.id) && /citi/i.test(`${a.id} ${a.name} ${a.originalName || ''}`)) a.type = 'checking';
     }
     if (renamed.size) {
       const rename = (m) => renamed.get(m) || m;

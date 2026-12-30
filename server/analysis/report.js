@@ -618,6 +618,8 @@ export function accountsBehind(summary, txns, asOf = today()) {
     const on = [...(days.get(a.id) || [])].sort().slice(-30);
     const through = a.balanceByHand ? a.lastActivity : a.lastSeen;
     if (on.length < 4 || !through || a.holdings?.length) continue;
+    // Emptied to the cent and quiet since: closed, not behind.
+    if (a.balance === 0 && !a.balanceByHand && !/credit/i.test(String(a.kind || a.type || ''))) continue;
     const quiet = Math.max(...on.slice(1).map((d, i) => diffDays(d, on[i])));
     const lag = diffDays(asOf, through);
     if (lag >= 7 && lag > quiet * 1.5 && lag <= 120) behind.push({ id: a.id, name: a.name, through });

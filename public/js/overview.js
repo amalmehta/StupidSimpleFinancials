@@ -619,7 +619,7 @@ export function paydayLine(d = data) {
   if (!r || d.dataBehind || d.report.affordability.provisional) return '';
   const day = r.nextIncome ? dt(r.nextIncome) : '';
   if (!r.known) {
-    return r.nextIncome ? `<p class="quiet-line payday-ask">Will your money last until payday, ${esc(day)}? <button class="linkish" data-go-view="networth">Add your checking balance</button> and the app can say.</p>` : '';
+    return r.nextIncome ? `<p class="quiet-line payday-ask">Will your money last until payday, ${esc(day)}? <button class="linkish" data-go-view="networth">${r.needs ? `Add what's in ${esc(r.needs)}` : 'Add your checking balance'}</button> and the app can say.</p>` : '';
   }
   const until = r.nextIncome ? 'before payday' : 'in the next 30 days';
   const short = r.shortfall > 0;

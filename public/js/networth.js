@@ -23,7 +23,10 @@ function ownOwe(nw, uncounted, partial) {
 export function renderNetWorth() {
   const nw = data.netWorth;
   const away = data.mode !== 'demo' && data.dataBehind;
-  $('#nw-note').textContent = away && nw.groups.length ? `as of ${dt(away.through)}` : nw.change
+  // Pay goes to an account whose balance isn't known, so money moved there from
+  // another looks lost: $22,051 falling to $0, for someone who changed banks.
+  const needs = data.runway?.needs;
+  $('#nw-note').textContent = away && nw.groups.length ? `as of ${dt(away.through)}` : needs ? `needs what's in ${needs}` : nw.change
     ? `${Math.round(Math.abs(nw.change.amount)) ? `${nw.change.amount >= 0 ? 'up' : 'down'} ${money(Math.abs(nw.change.amount))}` : 'no change'} since ${nw.change.since}${nw.change.estimated ? ', estimated' : ''}`
     : nw.groups.length ? 'tracking from today' : (nw.unknown || []).length ? 'needs a balance to start from' : 'nothing yet';
 
@@ -63,14 +66,14 @@ export function renderNetWorth() {
   const none = !nw.groups.length && !nw.unknown.length;
   // Accounts, and no balance for any: "at most $0" over a chart falling to
   // it was drawn from nothing. Only the boxes to fill in are shown.
-  const blind = !nw.groups.length && nw.unknown.length > 0;
+  const blind = nw.unknown.length > 0 && (!nw.groups.length || (!!needs && !nw.assets && !nw.debts));
   $('#nw-body').innerHTML = none ? `<div class="empty"><strong>Nothing to add up yet</strong>${ADD_FIRST} and its balance shows here, or add something by hand below: a house, a pension, a loan.</div>` : `
     ${blind ? '' : `<div class="nw-head">
       <div class="nw-stat"><div class="n">${bound ? `<span class="bound">${bound}</span>` : ''}${money(rest(nw.assets, nw.debts))}</div><div class="k">net worth${leftOut.length ? `, without ${esc(allWithout)}` : ''}</div></div>
       <p class="nw-said">${ownOwe(nw, uncounted, leftOut.length)}</p>
     </div>`}
     ${checklist}
-    ${blind ? '' : `<div id="nw-chart">${netWorthChart(nw.history, chartWidth($('#nw-body')), nw.noPay)}</div>`}
+    ${blind || needs ? '' : `<div id="nw-chart">${netWorthChart(nw.history, chartWidth($('#nw-body')), nw.noPay)}</div>`}
     ${nw.groups.map((g) => `
       <div class="nw-group">
         <div class="table-title">${esc(g.group)}${g.accounts.length > 1 ? `<span class="amt">${money(g.total, { cents: true })}</span>` : ''}</div>

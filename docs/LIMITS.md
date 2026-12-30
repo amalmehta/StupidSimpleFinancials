@@ -70,6 +70,13 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   payday can be expected a few days early. A paycheck is called late only
   when the account it lands in has rows from more than five days after it
   was due, so an import that hasn't reached payday yet never says so.
+- **An account you've left is quiet only once it's empty.** Emptied to $0.00,
+  as the bank's own file shows, it isn't asked about again. If its file gives
+  no balance (Citi's don't), the app asks for its latest weeks for up to four
+  months; removing the account takes its history with it, so leave it be.
+- **Citi's checking and card files have the same columns.** Checking is told by
+  Citi's own words on its rows ("ACH Electronic Debit", "Debit PIN Purchase").
+  A file with none of them is read as a card; Accounts & data changes that.
 - **Pay that stops is noticed ten days after it was due**, or fifteen if it
   comes monthly. Until then the old figure stands. Severance looks like pay,
   so it puts this off. Unemployment pay counts once it has come twice.

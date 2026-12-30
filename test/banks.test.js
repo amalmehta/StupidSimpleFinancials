@@ -19,10 +19,11 @@ process.env.SSF_NO_LISTEN = '1';
 process.env.SSF_QUIET = '1';
 
 const { parseBankExport } = await import('../server/ingest/banks.js');
-const { parseCSV } = await import('../server/ingest/csv.js');
+const { parseCSV, sniffInstitution } = await import('../server/ingest/csv.js');
 const { parseMigration } = await import('../server/ingest/migrate.js');
 const { categorize } = await import('../server/analysis/categorize.js');
-const { isSpend } = await import('../server/analysis/report.js');
+const { accountsBehind, isSpend } = await import('../server/analysis/report.js');
+const { buildRunway } = await import('../server/analysis/insights.js');
 const { server } = await import('../server/index.js');
 
 const FOOTER = `
@@ -845,4 +846,41 @@ test('a second download saved as "copy", "-2" or " 2" joins the account it copie
   assert.equal(store.state.accounts.find((a) => a.id === 'citi-double-cash').name, 'My Citi', 'your name kept');
   assert.deepEqual(store.state.accounts.filter((a) => /double/i.test(a.id)).map((a) => a.id), ['citi-double-cash'], 'one card, not three');
   assert.equal(store.transactions.filter((t) => t.accountId === 'citi-double-cash').length, 3);
+});
+
+// ------------------------------------------------------ changing banks
+test('Citi checking is checking, though its columns are its cards\'', () => {
+  const file = (rows) => 'Status,Date,Description,Debit,Credit\n' + rows.join('\n');
+  assert.equal(sniffInstitution(file(['Cleared,12/02/2026,"ACH Electronic Debit PGANDE WEB ONLINE",102.00,'])).accountType, 'checking');
+  assert.equal(sniffInstitution(file(['"Cleared","12/02/2026","Mobile Purchase Sign Based 12/01 08:41p #0028","9.10",""'])).accountType, 'checking');
+  assert.equal(sniffInstitution(file(['Cleared,12/02/2026,"BEST BUY 1129",80.00,', 'Cleared,12/03/2026,"ONLINE PAYMENT, THANK YOU",,-80.00'])).accountType, 'credit');
+});
+
+test('a bill is the same bill at the next bank', () => {
+  const same = [['PGANDE           WEB ONLINE 55218   WEB ID: 9425123402', 'ACH Electronic Debit PGANDE WEB ONLINE'], ['SAFEWAY #1540 SAN FRANCISCO CA', 'Debit PIN Purchase SAFEWAY #1540 SAN FRANCISCO CA'], ['CHIPOTLE 2281', 'Mobile Purchase Sign Based 06/06 08:41p #0028 CHIPOTLE 2281'], ['NORTHWIND LABS   PAYROLL    PPD ID: 9333333301', 'ACH Electronic Credit NORTHWIND LABS PAYROLL']];
+  for (const [chase, citi] of same) {
+    const [a, b] = [chase, citi].map((d) => categorize(d, /PAYROLL/.test(d) ? 2400 : -60));
+    assert.deepEqual([b.merchant, b.category], [a.merchant, a.category], citi);
+  }
+  // Citi sometimes sends its own words alone. Then they are all there is to call it.
+  assert.equal(categorize('Mobile Purchase Sign Based 06/06 08:41p #0028', -9).category, 'Other');
+  assert.match(categorize('Debit PIN Purchase', -9).merchant, /PIN/);
+});
+
+test('money sent to your own account at another bank is neither spent nor earned', () => {
+  assert.equal(categorize('CITIBANK NA      EXT TRNSFR PPD ID: 1005010101', -19755.46).category, 'Transfer');
+  assert.equal(categorize('ACH Electronic Credit JPMORGAN CHASE EXT TRNSFR', 19755.46).category, 'Transfer');
+  assert.notEqual(categorize('NEXT TRAIN DELI', -9).category, 'Transfer');
+});
+
+test('an emptied account is not chased, and does not answer for the one pay goes to', () => {
+  const rows = []; for (let i = 0; i < 12; i++) rows.push({ accountId: 'old', date: `2026-10-${String(2 + i * 2).padStart(2, '0')}` });
+  const old = { id: 'old', name: 'Chase', type: 'checking', balance: 0, lastSeen: '2026-10-24', lastActivity: '2026-10-24' };
+  assert.deepEqual(accountsBehind([old], rows, '2026-12-01'), []);
+  assert.equal(accountsBehind([{ ...old, balance: 12.4 }], rows, '2026-12-01').length, 1, 'with money in it, it is only behind');
+  assert.equal(accountsBehind([{ ...old, type: 'credit' }], rows, '2026-12-01').length, 1, 'a card is often at zero');
+  const pay = [{ merchant: 'NORTHWIND', typicalAmount: 2400, cadence: 'biweekly', cadenceDays: 14, nextExpected: '2026-12-04', accountId: 'new' }];
+  const at = (balance) => buildRunway([old, { id: 'new', name: 'Citi', type: 'checking', balance }], { items: [] }, { baseline: { spend: 900, income: 4800 } }, pay, '2026-12-01');
+  assert.deepEqual([at(null).known, at(null).needs, at(null).nextIncome], [false, 'Citi', '2026-12-04']);
+  assert.deepEqual([at(3000).known, at(3000).needs, at(3000).available], [true, null, 3000]);
 });

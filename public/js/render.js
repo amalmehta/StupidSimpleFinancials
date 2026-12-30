@@ -1,5 +1,5 @@
 // Recent activity and the redraw of the whole page.
-import { $, choices, CURRENCY, LOCALE, data, dt, esc, money, moneyFormatters, setCurrency, setLocale } from './base.js';
+import { $, choices, CURRENCY, LOCALE, data, dt, esc, money, moneyFormatters, monthName, setCurrency, setLocale } from './base.js';
 import { api, apply, captureUiState, restoreUiState } from './load.js';
 import { renderCategories, renderFlags, renderHero, renderComingUp, renderSaveCard, renderTrend } from './overview.js';
 import { renderAsks } from './asks.js';
@@ -19,7 +19,9 @@ export const returnNote = (t) => (t.returnedOn
   ? ` · <span title="The same amount came back from this merchant, so it isn't counted as spending">returned ${esc(dt(t.returnedOn))}</span>`
   : t.returnOf
     ? ` · <span title="Counted against the purchase it gives back, in that purchase's month">return of the ${esc(dt(t.returnOf.date))} purchase</span>`
-    : '');
+    : t.paidFor && t.paidFor.slice(0, 7) !== t.date.slice(0, 7)
+      ? ` · <span title="Comes off what you spent in the month of the trip it pays you back for">counted in ${esc(monthName(t.paidFor.slice(0, 7)))}</span>`
+      : '');
 
 export function renderTxns() {
   // Twenty rows (1,280px) repeated the Transactions screen; the latest six, then the way there.

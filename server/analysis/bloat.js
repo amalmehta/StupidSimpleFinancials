@@ -7,7 +7,7 @@
 // It never cancels anything. Cancelling requires your credentials at each
 // merchant, which this app deliberately cannot hold.
 
-import { say, isInterest, feeList } from './categorize.js';
+import { say, isInterest, isForeignFee, feeList } from './categorize.js';
 import { sumMoney } from '../money.js';
 import { activeRecurring, subscriptionsOnly } from './recurring.js';
 import { assessUsage, cancelRoute } from './usage.js';
@@ -331,7 +331,7 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
 
   // ------------------------------------- 7. bank fee drip
   const yearAgo = addDays(asOf, -365);
-  const fees = txns.filter((t) => t.category === 'Fees' && t.amount < 0 && t.date >= yearAgo && !isInterest(t));
+  const fees = txns.filter((t) => t.category === 'Fees' && t.amount < 0 && t.date >= yearAgo && !isInterest(t) && !isForeignFee(t));
   if (fees.length) {
     const total = sumMoney(fees, (f) => Math.abs(f.amount));
     add({
@@ -347,7 +347,26 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
       reason: `${fees.length} charge${fees.length === 1 ? '' : 's'}: ${feeList(fees)}. Banks often give these back if you call, and an account with no fees stops them.`,
       evidence: { count: fees.length, transactions: fees.map((f) => f.id).slice(-10) },
       action: { intent: 'call_bank', url: null, method: 'phone', note: 'Call the number on your card, ask for a courtesy refund of the recent fees, then ask what it takes to avoid them.' },
-      watch: { category: 'Fees' },
+      watch: { category: 'Fees', foreign: false },
+    });
+  }
+  const abroad = txns.filter((t) => isForeignFee(t) && t.date >= yearAgo);
+  if (abroad.length) {
+    const total = sumMoney(abroad, (f) => Math.abs(f.amount));
+    add({
+      kind: 'fee_waste',
+      key: 'foreign-fees',
+      merchant: 'Foreign fees',
+      confidence: 'high',
+      monthlyCost: round2(total / 12),
+      annualCost: total,
+      annualSaving: total,
+      wasted: total,
+      title: `${about(total)} of foreign fees in the last year`,
+      reason: `${abroad.length === 1 ? 'One charge' : `${abroad.length} charges`} for paying in another currency. Banks don't give these back, but many cards don't charge them.`,
+      evidence: { count: abroad.length, transactions: abroad.map((f) => f.id).slice(-10) },
+      action: { intent: 'review', url: null, method: null, note: 'Before your next trip, check whether another card you have charges no foreign transaction fee, and pay with that one abroad.' },
+      watch: { category: 'Fees', foreign: true },
     });
   }
 
@@ -520,7 +539,7 @@ export function checkCancellation(entry, txns, asOf = today()) {
 function chargesMatching(watch, txns) {
   return txns.filter((t) => {
     if (t.amount >= 0) return false;
-    if (watch.category) return t.category === watch.category;
+    if (watch.category) return t.category === watch.category && (watch.foreign == null || watch.foreign === isForeignFee(t));
     const merchants = watch.merchants || [];
     const hit = merchants.some((m) => t.merchant === m || t.merchant.startsWith(m) || m.startsWith(t.merchant));
     if (!hit) return false;
@@ -594,8 +613,8 @@ export function buildBloatAlerts(bloat, asOf = today()) {
       severity: 'info',
       notify: false,
       date: asOf,
-      title: `${bloat.queued.length} subscription${bloat.queued.length === 1 ? '' : 's'} on your list to cancel`,
-      body: `${about(bloat.totals.queuedAnnual)} a year. Ways to save says how to cancel each one.`,
+      title: `${bloat.queued.length} thing${bloat.queued.length === 1 ? '' : 's'} on your list under Ways to save`,
+      body: `${about(bloat.totals.queuedAnnual)} a year. It says what to do about each one.`,
       amount: -bloat.totals.queuedAnnual,
       evidence: { items: bloat.queued.map((i) => i.merchant) },
     });

@@ -2,7 +2,7 @@
 // ask, and every alert carries the evidence that produced it — no black boxes.
 
 import { detectRecurring, findOverlaps, activeRecurring, subscriptionsOnly, committedBills } from './recurring.js';
-import { isEssential, say, isInterest, feeList } from './categorize.js';
+import { isEssential, say, isInterest, isForeignFee, feeList } from './categorize.js';
 import { isSpend } from './report.js';
 import { aboutMoney, addDays, dateText, diffDays, fmtMoney, hashId, howOften, monthKey, round2, today } from '../util.js';
 import { sumMoney } from '../money.js';
@@ -357,7 +357,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
   }
 
   // ------------------------------------------------------------- fees
-  const fees = txns.filter((t) => t.category === 'Fees' && monthKey(t.date) === month && t.amount < 0 && !isInterest(t));
+  const fees = txns.filter((t) => t.category === 'Fees' && monthKey(t.date) === month && t.amount < 0 && !isInterest(t) && !isForeignFee(t));
   if (fees.length) {
     const total = round2(fees.reduce((s, t) => s + Math.abs(t.amount), 0));
     out.push(alert({

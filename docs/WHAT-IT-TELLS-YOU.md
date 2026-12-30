@@ -79,7 +79,7 @@ once (rules version 7), and names you've given the merchant follow.
 | `subscription_load` | subscriptions have taken over too much of what you have for extras |
 | `duplicate_charge` | identical same-day charges — usually a double-bill |
 | `new_merchant` | a first-ever charge, large enough to be worth recognising |
-| `fees_charged` | bank fees this month (usually refundable if you ask) |
+| `fees_charged` | bank fees this month (usually refundable if you ask); foreign transaction fees aren't, so they're left to *Ways to save* |
 | `interest_charged` | card interest in the last 35 days, with what it has cost over the year. It isn't in `fees_charged` or *Ways to save*: a bank gives a fee back if you ask, and stops charging interest when the balance is paid |
 | `income_missing` | a paycheck that lands on a regular cadence hasn't, in rows from after the day it was due (an import that stops before payday says nothing) |
 | `card_missing` | an account here pays a credit card that isn't here, so what was bought with it is counted nowhere. It asks you to add the card or to count its bill instead, and can't be dismissed: dismissed, it left "$1,150 a day safe to spend" beside a $1,705 bill no total showed. Counted, each payment to that card is spending under *Card bills*, until another card is added and its purchases can count instead. While it stands, the Overview shows what's been spent rather than what's safe to spend, and Reports doesn't say "kept". Not said when it can't be told: the cards here don't have rows from both sides of the payment, or don't list payments |
@@ -433,7 +433,8 @@ the history starts partway through. Beside the total it shows spending a
 month, the figure to compare between a part year and a whole one; in the year
 still running it averages the whole months only, as cash flow does. Its spending is counted as cash flow
 counts it, so the two agree over the same months: a refund comes off what it
-came back to, and a return counts in its purchase's month (it had added
+came back to, a return counts in its purchase's month, and work travel your employer pays back
+counts in the month of the trip (it had added
 purchases only, $45.20 more than the chart for one Amazon refund). What was
 kept says how much of it went into savings or investments ("you kept $21,449,
 $3,500 of it in savings or investments", or "all of it"). The five largest categories show,
@@ -712,7 +713,7 @@ Panera's Sip Club, Gopuff FAM, Chewy+, and Caviar/Postmates memberships.
 | `overlap` | Several services of the same kind running at once |
 | `dormant_annual` | An annual plan about to auto-renew — the window closes when it charges |
 | `micro_pileup` | Charges too small to notice individually, sized up together |
-| `fee_waste` | Bank fees over the last year, which are usually refundable |
+| `fee_waste` | Bank fees over the last year, which are usually refundable. Foreign transaction fees are listed apart: a bank won't give those back, but another card may not charge them |
 
 Every merchant's cost is claimed exactly once. If Netflix shows both a price rise
 and membership of a streaming pile-up, the overlap deducts what the price-rise
@@ -888,6 +889,10 @@ one answer, kept, with Undo.
 - **Is your $1,850 check each month rent or a mortgage?** The bank gives a
   check a number, not a name. One for the same amount month after month is
   counted as a bill, and as Housing from $400 up, until you say otherwise.
+- **Is the $1,850 a month to The Marlowe rent or a mortgage?** The same question
+  for a payee the app has never heard of: $400 or more, about the same amount,
+  once a month, three times (or twice to the cent). It used to sit in Other, so
+  the rent was counted with the extras and the month looked far freer than it was.
 - **Was money you sent to people spending?** Venmo, Zelle and Cash App payments
   could be dinner with a friend or your own money moving. The Overview lists
   each person with what you've sent them, and one press says which category it

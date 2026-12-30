@@ -406,6 +406,9 @@ export function parseCSV(text, opts = {}) {
     }
   }
 
+  // Only a bank's file says what kind of row each is, or when it posted. A list
+  // of your own keeps every category as you have it.
+  const bankLabels = map.type != null || headerRow.some((h) => /^post(ed|ing)? date$/i.test(String(h).trim()));
   const accountId = opts.accountId || 'imported';
   const transactions = raw.map((r) => {
     let amount = r.amount;
@@ -421,7 +424,7 @@ export function parseCSV(text, opts = {}) {
     // "INTERNET TRANSFER"; neither says THANK YOU, and both read as pay.
     const paymentLabel = /^PAYMENTS?$/i.test(r.typeRaw) || /^PAYMENTS?$|^PAYMENT\/CREDIT$/i.test(String(r.categoryHint || '').trim());
     const hint = amount > 0 && paymentLabel && !/REFUND|RETURN/i.test(r.description) ? 'Transfer' : r.categoryHint;
-    const { category, merchant } = categorize(r.description, amount, hint);
+    const { category, merchant } = categorize(r.description, amount, hint, { bank: bankLabels });
     return {
       accountId,
       date: r.date,

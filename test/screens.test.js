@@ -324,6 +324,29 @@ test('the same check each month is asked about, and counts as what you say', { s
   await clearToasts();
 });
 
+test('a big payment each month to a name nobody knows is asked about', { skip }, async () => {
+  const first = (back) => { const d = new Date(); d.setMonth(d.getMonth() - back, 1); return us(d); };
+  await goto('dashboard');
+  await click('#open-data');
+  await choose({ 'Chase7779_Activity_rent.CSV': `Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #,\n${[2, 1, 0].map((b, i) => `DEBIT,${first(b)},"THE MARLOWE      WEB PMTS   10020${i}     WEB ID: 1203989213",-1850.00,ACH_DEBIT,,,`).join('\n')}\n` });
+  await until(`/3 added/.test($('#import-note').innerText)`, 'the rent');
+  await run(`$('#data-dialog').close();`);
+  await until(`!$('#checks-card').hidden && /Is the \\$1,850 a month to The Marlowe rent or a mortgage/.test($('#checks-card').textContent)`, 'the question');
+  await run(`$('#checks-card').open = true; const s = $('[data-check]'); s.value = 'Savings'; s.dispatchEvent(new Event('change'));`);
+  await until(`$('#checks-card').hidden`, 'answered, so gone');
+  assert.equal((await dashboard()).recentTransactions.find((t) => t.name === 'The Marlowe')?.category, 'Savings');
+  const { told } = await run(`return (await import('/js/load.js')).api('/api/told');`);
+  assert.ok(told.some((t) => t.what === 'The Marlowe' && t.said === 'counted as Savings'), JSON.stringify(told));
+  await undoFromToast();
+  await until(`!$('#checks-card').hidden`, 'asked again after Undo');
+  const line = await run(`const { paidBackLine } = await import('/js/overview.js'); const p = document.createElement('div');
+    p.innerHTML = paidBackLine({ thisMonth: { back: { Travel: 412.5 } }, totals: { spendMTD: 900 } }); return p.textContent;`);
+  assert.match(line, /^Less \$41[23] more paid back than you spent on Travel, so \$900 in all\.$/);
+  const { id } = (await dashboard()).accounts.find((a) => /7779/.test(a.name));
+  await run(`const { api, apply } = await import('/js/load.js'); apply(await api('/api/accounts/remove', { accountId: '${id}' }));`);
+  await clearToasts();
+});
+
 test("what you've told it is listed in Settings, and can be forgotten and put back", { skip }, async () => {
   const { store } = await import('../server/index.js');
   await store.mutate(() => { store.addRule({ match: 'TOLDSHOP', category: 'Dining', field: 'merchant' }); });

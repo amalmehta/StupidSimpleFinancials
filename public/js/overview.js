@@ -487,7 +487,14 @@ export function renderCategories() {
   const SHOWN = 5;
   const later = cats.length > SHOWN + 1 ? cats.slice(SHOWN) : [];
   $('#cat-body').innerHTML = `<div class="rows bar-rows">${cats.slice(0, cats.length - later.length).map(row).join('')}</div>${later.length
-    ? `<details class="flag-more quiet" data-key="more-categories"><summary>${later.length} more, ${money(later.reduce((n, c) => n + c.amount, 0))} between them</summary><div class="rows bar-rows">${later.map(row).join('')}</div></details>` : ''}${lastMonthLine()}`;
+    ? `<details class="flag-more quiet" data-key="more-categories"><summary>${later.length} more, ${money(later.reduce((n, c) => n + c.amount, 0))} between them</summary><div class="rows bar-rows">${later.map(row).join('')}</div></details>` : ''}${paidBackLine(r)}${lastMonthLine()}`;
+}
+
+/** The categories come to more than the month when a trip's repayment is more than its fares. */
+export function paidBackLine(r) {
+  const [[what, sum] = [], ...more] = Object.entries(r.thisMonth?.back || {}).filter(([, n]) => n >= 1);
+  const all = more.reduce((n, [, x]) => n + x, sum || 0);
+  return what ? `<p class="quiet-line">Less ${money(all)} more paid back than you spent${more.length ? '' : ` on ${esc(what)}`}, so ${money(r.totals.spendMTD)} in all.</p>` : '';
 }
 
 /** The first week of a month, when the one just finished is still the one worth looking at. */

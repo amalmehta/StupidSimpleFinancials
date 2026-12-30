@@ -1182,6 +1182,60 @@ test('the same check each month is a bill, counted as housing until you say, and
   assert.deepEqual(checksToAsk(applyChecks(rows, said), said), [], 'asked once');
 });
 
+test('a big monthly payment to a name nobody knows is a bill, and asked about once', async () => {
+  const { guessBills, applyChecks, checksToAsk } = await import('../server/analysis/checks.js');
+  const line = (n) => `THE MARLOWE      WEB PMTS   ${100200 + n}     WEB ID: 1203989213`;
+  const rows = guessBills([
+    ...['2026-05-01', '2026-06-01', '2026-07-01'].map((d, i) => txn(d, line(i), i === 2 ? -1910 : -1850)),
+    ...['2026-05-03', '2026-05-20', '2026-06-11'].map((d) => txn(d, 'HARLOW INTERIORS', -640)),
+    ...['2026-05-09', '2026-06-09', '2026-07-09'].map((d) => txn(d, 'ORCHID STUDIO', -120)),
+    txn('2026-06-15', 'BLUEFIN MARINE', -2400), txn('2026-07-15', 'BLUEFIN MARINE', -900),
+  ]);
+  const of = (d) => rows.filter((t) => t.description.includes(d)).map((t) => t.category);
+  assert.deepEqual(of('MARLOWE'), ['Housing', 'Housing', 'Housing'], 'the rent went up, and is still the rent');
+  for (const d of ['HARLOW', 'ORCHID', 'BLUEFIN']) assert.ok(of(d).every((c) => c === 'Other'), `${d} is no monthly bill`);
+  const [ask, ...more] = checksToAsk(rows);
+  assert.deepEqual([ask.to, ask.amount, ask.count, more.length], ['The Marlowe', 1910, 3, 0]);
+  const said = { [ask.key]: 'Savings' };
+  assert.ok(applyChecks(rows, said).filter((t) => t.description.includes('MARLOWE')).every((t) => t.category === 'Savings'));
+  assert.deepEqual(checksToAsk(applyChecks(rows, said), said), []);
+  const saved = [1, 2, 3].flatMap((m) => [txn(`2026-0${m}-01`, 'ONLINE BANKING', -500), { ...txn(`2026-0${m}-02`, 'DEPOSIT', 500), accountId: 'savings' }]);
+  assert.ok(guessBills(saved).every((t) => t.category !== 'Housing'), 'money that reaches your own savings is no rent');
+  const mine = guessBills([1, 2, 3].map((m) => ({ ...txn(`2026-0${m}-01`, line(m), -1850), category: 'Other', categorySource: 'override' })));
+  assert.ok(mine.every((t) => t.category === 'Other'), 'what you filed yourself stays');
+});
+
+test('what an employer pays back is not pay, and comes off the month of the trip', async () => {
+  const { matchTrips, buildMonthly } = await import('../server/analysis/report.js');
+  const { categorize } = await import('../server/analysis/categorize.js');
+  for (const d of ['HALVORSEN GROUP  EXP REIMB  PPD ID: 9222222204', 'CONCUR TECHNOLOG HALVORSEN PPD ID: 1911608052', 'EXPENSIFY INC.   REIMBURSE', 'NORTHWIND EXPENSES', 'ACME EXP PMT']) assert.equal(categorize(d, 900).category, 'Travel', d);
+  assert.equal(categorize('HEALTHEQUITY HSA REIMB', 80).category, 'Health');
+  for (const d of ['HALVORSEN GROUP  PAYROLL    PPD ID: 9222222201', 'EXPRESS SCRIPTS PAYROLL']) assert.equal(categorize(d, 900).category, 'Income', d);
+  assert.notEqual(categorize('AMERICAN EXP PMT', 900).category, 'Travel');
+  const rows = matchTrips([
+    txn('2026-05-01', 'PARKVIEW APTS WEB PMTS', -1850), txn('2026-05-12', 'MARRIOTT CHICAGO', -700), txn('2026-05-13', 'TST* THE GAGE', -100),
+    txn('2026-06-01', 'PARKVIEW APTS WEB PMTS', -1850), txn('2026-06-01', 'HALVORSEN GROUP EXP REIMB', 800),
+  ]);
+  assert.deepEqual(buildMonthly(rows, ['2026-05', '2026-06']).map((m) => [m.income, m.spend]), [[0, 1850], [0, 1850]]);
+  const late = matchTrips([txn('2026-01-10', 'MARRIOTT CHICAGO', -700), txn('2026-06-01', 'HALVORSEN GROUP EXP REIMB', 800)]);
+  assert.equal(late[1].paidFor, undefined, 'five months later could be for anything');
+  const airline = matchTrips([txn('2026-05-10', 'VUELING AIRLINES', -212), txn('2026-05-20', 'MARRIOTT CHICAGO', -700), txn('2026-06-01', 'VUELING AIRLINES', 100)]);
+  assert.equal(airline[2].paidFor, undefined, "a seller's own refund is not a repaid trip");
+});
+
+test("a card's word for a ride is not taken over the ride, and a foreign fee isn't one to ask back", async () => {
+  const { parseCSV } = await import('../server/ingest/csv.js');
+  const read = (head, rows) => parseCSV([head, ...rows].join('\n'), { accountId: 'c' }).transactions.map((t) => t.category);
+  assert.deepEqual(read('Transaction Date,Post Date,Description,Category,Type,Amount,Memo', [
+    '06/01/2026,06/02/2026,UBER   *TRIP,Travel,Sale,-24.10,', '06/02/2026,06/03/2026,HYATT PLACE AUSTIN,Travel,Sale,-480.00,', '06/03/2026,06/04/2026,AMAZON PRIME*2K4,Shopping,Sale,-14.99,', '06/04/2026,06/05/2026,WHOLEFDS MKT,Shopping,Sale,-31.00,']),
+  ['Transport', 'Travel', 'Subscriptions', 'Shopping']);
+  assert.deepEqual(read('Date,Description,Category,Amount', ['2026-06-01,UBER TRIP,Travel,-24.10', '2026-06-02,CAFE,Dining,-4.10']), ['Travel', 'Dining'], 'your own list keeps your word');
+  const abroad = ['2026-06-10', '2026-06-11'].map((d) => ({ ...txn(d, 'FOREIGN TRANSACTION FEE', -3.2), category: 'Fees' }));
+  const { items } = bloatFor(abroad);
+  assert.match(items.find((i) => i.merchant === 'Foreign fees').reason, /Banks don't give these back/);
+  assert.ok(!items.some((i) => i.merchant === 'Bank fees'));
+});
+
 test('pay twice a month is counted twice, even in a month where one slipped into the next', async () => {
   const { buildReport, steadyPay } = await import('../server/analysis/report.js');
   const days = ['2026-05-15', '2026-05-29', '2026-06-15', '2026-07-01', '2026-07-15', '2026-07-31'];

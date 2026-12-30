@@ -40,7 +40,7 @@ export function renderSave() {
   // A fee isn't cancelled: it's asked for back.
   const open = (data.bloat?.items || []).filter((i) => ['open', 'queued'].includes(i.status) && i.annualSaving > 0);
   const fees = open.filter((i) => i.kind === 'fee_waste').length;
-  const how = !fees ? 'by cancelling' : fees === open.length ? 'in bank fees' : 'in subscriptions and fees';
+  const how = !fees ? 'by cancelling' : fees === open.length ? 'in fees' : 'in subscriptions and fees';
   $('#save-note').textContent = annual > 0
     ? `You could keep about ${money(annual)} a year${t.subscriptions > 0 && cut > 0
       ? `: ${money(t.subscriptions)} ${how} and ${money(cut)} by cutting back`

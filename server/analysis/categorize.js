@@ -92,6 +92,18 @@ export function isPay(description, amount) {
   return amount > 0 && !/REFUND|RETURN|REVERSAL/.test(hay) && !CARD_PAYMENT_RECEIVED.test(hay) && (PAYCHECK.test(hay) || PAYOUT.test(hay));
 }
 
+// Your employer paying back what a work trip cost you, in the bank's words. It
+// was pay: $1,341 a month more income than there was, and the hotels as extras.
+const PAID_BACK = /REIMB|\bEXPENSES?\b|(?<!AMERICAN )\bEXP (RPT|REPORT|PAY|PMT)|EXPENSIFY|\bCONCUR\b|TRIPACTIONS|\bNAVAN\b|EMBURSE/;
+const PAID_BACK_HEALTH = /\bHSA\b|\bFSA\b|\bHRA\b|HEALTH|MEDICAL|DENTAL|\bWEX\b|OPTUM|INSPIRA/;
+/** What money paid back comes off: Travel, or Health from a health account. Null when it isn't that. */
+export function paidBackFor(description, amount) {
+  const hay = plainLine(description).toUpperCase();
+  return amount > 0 && PAID_BACK.test(hay) && !CARD_PAYMENT_RECEIVED.test(hay) && !/ZELLE|VENMO/.test(hay) ? (PAID_BACK_HEALTH.test(hay) ? 'Health' : 'Travel') : null;
+}
+/** A fee for paying in another currency. A bank won't give it back; another card may not charge it. */
+export const isForeignFee = (t) => t.amount < 0 && t.category === 'Fees' && /FOREIGN|INTERNATIONAL TRANS|\bINTL TRANS/i.test(t.description || '');
+
 // Borrowed until payday and paid straight back: not pay when it comes, nor
 // spending when it goes. Dave, not Dave & Buster's; Empower also holds pensions.
 const ADVANCE = /\bEARNIN\b|ACTIVEHOURS|\bDAVE(\.COM| INC|, INC)\b|EXTRACASH|^BRIGIT\b|BRIGIT\.COM|HELLO ?BRIGIT|\bKLOVER\b|INSTACASH|\bCLEO AI\b|FLOATME|EMPOWER.*ADVANCE/;
@@ -115,7 +127,7 @@ export const inParts = (merchant) => /\b(KLARNA|AFTERPAY|AFFIRM|SEZZLE|QUADPAY)\
 // Order matters — first match wins.
 const RULES = [
   [/PAYROLL|DIRECT DEP|SALARY|ACH CREDIT|EMPLOYER|PAYCHECK/, 'Income'],
-  [/INTEREST PAID|DIVIDEND|REIMBURSE|CASHBACK|CASH BACK|DAILY CASH|TAX REF|\bTREAS 310\b/, 'Income'],
+  [/INTEREST PAID|DIVIDEND|CASHBACK|CASH BACK|DAILY CASH|TAX REF|\bTREAS 310\b/, 'Income'],
   // Paid to the government. In Other, a quarter's estimated tax was $1,850 of extras.
   [/USATAXPYMT|\bIRS\b|FRANCHISE TAX|\bTAX(ES)? (PYMT|PMT|PAYMENT|COLLECTOR|BOARD|COMM)|TAXPYMT|TAXPMT|PROP(ERTY)? ?TAX|(COUNTY|STATE|CITY) TAX\b|DEPT OF (REVENUE|TAX)|DEPT\.? REVENUE|\bDTF\b.*\bTAX\b/, 'Taxes'],
 
@@ -124,7 +136,7 @@ const RULES = [
 
   // Whole words: "RENT" inside RENTAL CAR or PARENTAL is not housing, and
   // WASTE MGMT is the bin collection.
-  [/\bRENT\b|LANDLORD|MORTGAGE|\bMTG\b|PROPERTY MGMT|(?<!WASTE )\bMGMT\b|LEASING|PROPERTIES|\bHOA\b|APARTMENT/, 'Housing'],
+  [/\bRENT\b|LANDLORD|MORTGAGE|\bMTG\b|PROPERTY MGMT|(?<!WASTE )\bMGMT\b|LEASING|PROPERTIES|\bHOA\b|APARTMENT|\bAPTS\b/, 'Housing'],
   // Chase's "ONLINE TRANSFER TO SAV ...7788" is money put aside, so it is held
   // back from what's safe to spend like any other savings.
   [/\bTRANSFER TO SAV(INGS)?\b/, 'Savings'],
@@ -228,14 +240,22 @@ function bankCategory(label, amount) {
   return (amount < 0 ? [...BANK_WORDS, ...BANK_WORDS_OUT] : BANK_WORDS).find(([re]) => re.test(said))?.[1] || null;
 }
 
+// Chase calls an Uber ride and the parking meter "Travel", and Prime "Shopping".
+// Where the rules know better what it is, they say; a shop stays as the bank has it.
+const BROAD = new Set(['Travel', 'Shopping', 'Entertainment']);
+const CLEARER = new Set(['Transport', 'Subscriptions', 'Utilities', 'Insurance', 'Housing', 'Childcare']);
+const ruled = (description) => { const hay = plainLine(description).toUpperCase().replace(/\s+/g, ' '); return RULES.find(([re]) => re.test(hay))?.[1]; };
+
 /**
+ * @param {string} [hint]  a category that came with the row, from another app or the bank
+ * @param {boolean} [opts.bank]  it is the bank's own word, not one somebody chose
  * @returns {{category: string, merchant: string}}
  */
-export function categorize(description, amount, hint) {
+export function categorize(description, amount, hint, { bank = false } = {}) {
   const merchant = merchantName(description);
   // "Other" from another app or a bank's own column is the absence of an
   // answer; taken as one, Apple Card's "Other" kept Amazon out of Shopping.
-  if (hint && hint !== 'Other' && CATEGORIES[hint]) return { category: hint, merchant };
+  if (hint && hint !== 'Other' && CATEGORIES[hint] && !(bank && BROAD.has(hint) && CLEARER.has(ruled(description)))) return { category: hint, merchant };
   const hay = plainLine(description).toUpperCase().replace(/\s+/g, ' '); // banks pad the name out to a column
   // A payment arriving on a card is the other half of a transfer from your
   // bank. Citi writes "ONLINE PAYMENT, THANK YOU" or "AUTOPAY … AUTO-PMT";
@@ -244,6 +264,8 @@ export function categorize(description, amount, hint) {
   if (amount > 0 && CARD_PAYMENT_RECEIVED.test(hay)) return { category: 'Transfer', merchant };
   if (isCardPaymentSent(hay, amount)) return { category: 'Transfer', merchant };
   if (isAdvance(description)) return { category: 'Transfer', merchant };
+  const back = paidBackFor(description, amount);
+  if (back) return { category: back, merchant };
   if (isPay(description, amount)) return { category: 'Income', merchant };
   // A credit that matches a spending rule is money back on a purchase: it
   // stays in that category and nets against it, so a $25 Amazon return makes
@@ -461,7 +483,7 @@ export function readableName(description) {
   // is left alone.
   s = s.replace(/\b([A-Z]{2,}) S(?=\s*(#|[A-Z]?\d|$))/g, "$1'S");
   // What the payment is, in the bank's shorthand, after who it is to.
-  s = s.replace(/(\S)\s+(INS (PREM|PYMT|PMT)|PREM COLL|EZ-?PAY|WEB (ONLINE|PMTS?)|PYMT|CARPAY|BILL PAY)$/, '$1').replace(/\bPROP(ERTY)? ?TAX$/, 'PROPERTY TAX');
+  s = s.replace(/(\S)\s+(INS (PREM|PYMT|PMT)|PREM COLL|EZ-?PAY|WEB (ONLINE|PMTS?)|PYMT|CARPAY|BILL PAY)(\s+\d{4,})?$/, '$1').replace(/\bPROP(ERTY)? ?TAX$/, 'PROPERTY TAX');
   const words = s.split(/\s+/).filter(Boolean)
     // A web address: the first word's is the brand ("APPLE.COM/BILL" is
     // Apple); a later one is the support site ("UBER *TRIP HELP.UBER.COM").

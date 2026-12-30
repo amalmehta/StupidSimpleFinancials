@@ -31,9 +31,10 @@ export function whatYouSaid(state, transactions, names = new Map()) {
     const amount = check && Number(check[1].replace(/,/g, ''));
     const app = key.match(/^\((.+)\)$/);
     const from = key.startsWith('from:') && key.slice(5);
+    const bill = key.startsWith('bill:') && key.slice(5);
     out.push({
-      kind: check ? 'check' : 'person', key, count: 0,
-      what: check ? `Check for ${fmtMoney(amount, amount % 1 !== 0)}` : app ? `${app[1]} payments` : from ? `Money from ${from.startsWith('(') ? from.slice(1, -1) : readableName(from)}` : `Money to ${readableName(key)}`,
+      kind: check || bill ? 'check' : 'person', key, count: 0,
+      what: check ? `Check for ${fmtMoney(amount, amount % 1 !== 0)}` : bill ? called(bill) : app ? `${app[1]} payments` : from ? `Money from ${from.startsWith('(') ? from.slice(1, -1) : readableName(from)}` : `Money to ${readableName(key)}`,
       said: from ? (category === 'Transfer' ? 'not income' : category === 'Income' ? 'counted as Income' : `paying you back for ${category}`) : category === 'Transfer' ? 'not spending' : `counted as ${category}`,
     });
   }

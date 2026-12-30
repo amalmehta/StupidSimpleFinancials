@@ -5,6 +5,13 @@
 // merchant called "Check" it was read as a subscription, and $1,850 of rent
 // as spending on extras. One that repeats is named for its amount, counted as
 // Housing when it is rent-sized, and asked about once.
+//
+// So is a payment that size to a name the rules don't know, about the same
+// every month. "PARKVIEW WEB PMTS" sat in Other, so $1,850 of rent was an extra
+// to spend "a quarter less" on, and essentials came to $677 a month.
+
+import { readableName } from './categorize.js';
+import { maybeMoved } from './transfers.js';
 
 const CHECK = /^(PAPER )?(CHECK|CHK)( PAID)?\s*(#|NO\.?)?\s*\d*\s*$/i;
 /** Below this a repeating check could be anything, so it isn't guessed at. */
@@ -34,23 +41,52 @@ export function nameChecks(transactions) {
   });
 }
 
+const DAY = 86400000;
+/** The same payee, once a month and for about the same, three times or twice to the cent. */
+function monthly(rows) {
+  const by = [...rows].sort((a, b) => (a.date < b.date ? -1 : 1));
+  const all = by.map(cents);
+  const [low, high] = [Math.min(...all), Math.max(...all)];
+  const gaps = by.slice(1).map((t, i) => (Date.parse(t.date) - Date.parse(by[i].date)) / DAY);
+  return by.length >= (low === high ? 2 : 3) && low >= RENT_SIZED * 100 && high <= low * 1.15 && gaps.every((g) => g >= 24) && Math.min(...gaps) <= 38;
+}
+
+/** Big monthly payments left in Other, counted as Housing until you say what they are. Not one that may be a move to your own savings: that has its own question. */
+export function guessBills(transactions, overrides = {}) {
+  const by = new Map();
+  for (const t of transactions) {
+    if (!(t.amount < 0) || t.category !== 'Other' || t.categorySource || t.check || isCheck(t) || t.trade || t.investment || !t.merchant) continue;
+    by.set(t.merchant, [...(by.get(t.merchant) || []), t]);
+  }
+  const bills = new Set([...by].filter(([, rows]) => rows.length > 1 && monthly(rows)).map(([m]) => m));
+  if (!bills.size) return transactions;
+  const moved = maybeMoved(transactions, overrides);
+  for (const m of [...bills]) if (by.get(m).some((t) => moved.has(t.id))) bills.delete(m);
+  return transactions.map((t) => (t.amount < 0 && t.category === 'Other' && !t.categorySource && bills.has(t.merchant) && !isCheck(t)
+    ? { ...t, category: 'Housing', categorySource: 'check' } : t));
+}
+
+/** Where the answer about a row is kept: a check by its amount, a payee by its name. */
+const answerKey = (t) => (t.check ? t.merchant : `bill:${t.aliasOf || t.merchant}`);
+
 /** What you said a repeating check is for. A rule, or a category you chose for the row, wins. */
 export function applyChecks(transactions, answers = {}) {
   return transactions.map((t) => {
-    const said = t.categorySource === 'check' && answers[t.merchant];
+    const said = t.categorySource === 'check' && answers[answerKey(t)];
     return said && said !== t.category ? { ...t, category: said } : t;
   });
 }
 
-/** Repeating checks still counted on a guess, dearest first. */
+/** Repeating checks and big monthly payments still counted on a guess, dearest first. */
 export function checksToAsk(transactions, answers = {}) {
   const ask = new Map();
   for (const t of transactions) {
-    if (t.categorySource !== 'check' || answers[t.merchant] || t.hidden || t.splitOf) continue;
-    const cur = ask.get(t.merchant) || { key: t.merchant, amount: -t.amount, count: 0, last: t.date };
+    const key = answerKey(t);
+    if (t.categorySource !== 'check' || answers[key] || t.hidden || t.splitOf) continue;
+    const cur = ask.get(key) || { key, to: t.check ? '' : t.name || readableName(t.description), amount: -t.amount, count: 0, last: t.date };
     cur.count++;
-    if (t.date > cur.last) cur.last = t.date;
-    ask.set(t.merchant, cur);
+    if (t.date >= cur.last) { cur.last = t.date; cur.amount = -t.amount; }
+    ask.set(key, cur);
   }
   return [...ask.values()].sort((a, b) => b.amount - a.amount);
 }

@@ -93,6 +93,9 @@ const vague = (t, overrides) => !t.splitOf && !overrides[t.id]
 const doubtful = (transactions, overrides) => pairUp(transactions.filter((t) => filed(t) || vague(t, overrides)))
   .filter((p) => !(filed(p.out) && filed(p.in)));
 
+/** Rows that may be your own money on its way to another account here. */
+export const maybeMoved = (transactions, overrides = {}) => new Set(doubtful(transactions, overrides).flatMap((p) => [p.out.id, p.in.id]));
+
 const bankName = (t) => t.aliasOf || t.merchant || '';
 const moveKey = (p) => [p.out.accountId, bankName(p.out), p.in.accountId, bankName(p.in)].join('|');
 

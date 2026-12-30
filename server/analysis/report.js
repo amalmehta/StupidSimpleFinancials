@@ -69,7 +69,7 @@ export function spendOf(t) {
  * November without the TV, December with what you actually spent.
  */
 export function spendDate(t) {
-  return t.returnOf?.date || t.date;
+  return t.returnOf?.date || t.paidFor || t.date;
 }
 
 export const RETURN_WINDOW_DAYS = 90;
@@ -114,6 +114,28 @@ export function matchReturns(txns) {
     : returnedOn.has(t.id) ? { ...t, returnedOn: returnedOn.get(t.id) } : t));
 }
 
+const TRIP_PAID_WITHIN_DAYS = 75;
+
+/**
+ * Travel money paid back counts in the month of the trip: the last travel
+ * bought before it came. May's trip, repaid on June 1st, made June $566 of
+ * spending with the rent in it, and May dearer than it was. A refund from the
+ * airline itself is matchReturns' business.
+ */
+export function matchTrips(txns) {
+  const back = txns.filter((t) => isRefund(t) && t.category === 'Travel' && !t.returnOf && !t.splitOf);
+  if (!back.length) return txns;
+  const trips = txns.filter((t) => isSpend(t) && t.category === 'Travel' && !t.returnedOn).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const sellers = new Set(trips.map((t) => t.merchant));
+  const paidFor = new Map();
+  for (const b of back) {
+    if (sellers.has(b.merchant)) continue;
+    const last = trips.findLast((t) => t.date <= b.date);
+    if (last && (Date.parse(b.date) - Date.parse(last.date)) / 86400000 <= TRIP_PAID_WITHIN_DAYS) paidFor.set(b.id, last.date);
+  }
+  return paidFor.size ? txns.map((t) => (paidFor.has(t.id) ? { ...t, paidFor: paidFor.get(t.id) } : t)) : txns;
+}
+
 /** A total that refunds pushed below zero is a month with nothing spent. */
 const floor0 = (n) => (n < 0 ? 0 : n);
 
@@ -129,6 +151,7 @@ function emptyMonth(key) {
     net: 0,
     count: 0,
     byCategory: {},
+    back: {}, // more came back than was spent: a work trip repaid the month after
   };
 }
 
@@ -163,6 +186,7 @@ export function buildMonthly(txns, months, maxDay = 31) {
     m.essential = floor0(m.essential);
     m.discretionary = floor0(m.discretionary);
     for (const [cat, amt] of Object.entries(m.byCategory)) {
+      if (amt < 0) m.back[cat] = -amt;
       if (amt <= 0) delete m.byCategory[cat];
     }
     m.net = round2(m.income - m.spend);

@@ -181,7 +181,9 @@ function coachRun(run, report) {
   const tactic = TACTICS[run.category];
   if (tactic) steps.push(tactic);
 
-  steps.push(`Was it a trip, a repair or a birthday? Dismiss this, and it won't come up again this month.`);
+  // The two weeks can end in January and still be mostly presents.
+  const presents = [run.from, run.to].some((d) => String(d).slice(5, 7) === '12');
+  steps.push(`Was it ${presents ? 'presents, a trip or a repair' : 'a trip, a repair or a birthday'}? Dismiss this, and it won't come up again this month.`);
   return steps;
 }
 

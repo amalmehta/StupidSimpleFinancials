@@ -2,7 +2,7 @@
 // stays quick.
 
 import {
-  buildCashFlow, buildComparison, buildMerchantTrends, buildWeekdayPattern, buildYearReview, defaultReviewYear,
+  buildCashFlow, buildComparison, buildMerchantTrends, buildWeekdayPattern, buildYearReview, defaultReviewYear, reportsThrough,
 } from '../analysis/insights.js';
 import { buildDashboard } from '../dashboard.js';
 import { monthKey, today } from '../util.js';
@@ -11,7 +11,9 @@ import { store } from '../context.js';
 export default {
   'GET /api/reports/cashflow': async (_req, url) => {
     const months = Math.min(60, Math.max(1, Number(url.searchParams.get('months') || 12)));
-    return buildCashFlow(store.transactions, months);
+    const through = reportsThrough(store.transactions);
+    // Said on the page when it isn't today: this month's first week is left for later.
+    return { ...buildCashFlow(store.transactions, months, through), through: through === today() ? null : through };
   },
 
   'GET /api/reports/comparison': async (_req, url) =>
@@ -20,11 +22,11 @@ export default {
   'GET /api/reports/merchants': async (_req, url) => {
     const months = Math.min(60, Math.max(1, Number(url.searchParams.get('months') || 6)));
     const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 50)));
-    return { months, merchants: buildMerchantTrends(store.transactions, months).slice(0, limit) };
+    return { months, merchants: buildMerchantTrends(store.transactions, months, reportsThrough(store.transactions)).slice(0, limit) };
   },
 
   'GET /api/reports/weekday': async (_req, url) =>
-    buildWeekdayPattern(store.transactions, Math.min(24, Math.max(1, Number(url.searchParams.get('months') || 6))), today(), {
+    buildWeekdayPattern(store.transactions, Math.min(24, Math.max(1, Number(url.searchParams.get('months') || 6))), reportsThrough(store.transactions), {
       largeAt: buildDashboard(store).report.largePurchaseThreshold,
     }),
 

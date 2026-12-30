@@ -179,6 +179,21 @@ test('the coaching is arithmetic, not exhortation', () => {
   assert.ok(!/should not|too much on|people like you|average household/i.test(coach));
 });
 
+test('two weeks with December in them are asked about as presents first', () => {
+  for (const [to, asks] of [['2026-12-28', /Was it presents, a trip or a repair\?/], ['2027-01-04', /Was it presents/], ['2027-01-20', /Was it a trip, a repair or a birthday\?/]]) {
+    const txns = [];
+    for (let d = 120; d >= 0; d -= 1) {
+      const date = addDays(to, -d);
+      if (d % 14 === 0) txns.push(txn(date, 'ACH CREDIT NORTHWIND PAYROLL', 2600));
+      if (d % 4 === 0) txns.push(txn(date, 'CHIPOTLE 2140', -30));
+      if (d < 14 && d % 7 < 6) txns.push(txn(date, 'DOORDASH ORDER', -34));
+    }
+    const report = buildReport(txns, settings, to);
+    const [alert] = buildRunAlerts(findSpendingRuns(txns, report, settings, to), report, settings, to);
+    assert.match(alert.coach.join(' '), asks, to);
+  }
+});
+
 test('the target is the person’s own normal, not zero', () => {
   const txns = baseline();
   for (let d = 13; d >= 0; d -= 1) {

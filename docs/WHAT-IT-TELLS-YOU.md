@@ -412,8 +412,9 @@ return, with the amount excluded stated, until you enter what you paid. Percenta
 throughout, so "-4.0%" lines up with "+29.0%".
 
 **Reports** — opens with the answer: "You kept $6,811 over 12 months, 11% of
-what came in." (the share is averaged over whole months only, since the month
-in progress has its paychecks and only part of its spending). Under it, up to
+what came in." In the first week of a month the whole page is worked out to the
+end of the month before, and says so, so on January 1 the twelve months are the
+same twelve as the year in review. Under it, up to
 twelve months of cash flow, starting at the first month with data rather than
 drawing empty months before it; press a month and it is read out under the
 chart. Then this month against

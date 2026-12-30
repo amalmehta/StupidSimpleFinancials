@@ -40,14 +40,18 @@ export async function renderReports() {
   // A card on its own has no pay in it: "$1,363 more than came in" only says
   // the account your pay lands in isn't here.
   const anyIncome = cf.totals.income > 0;
-  $('#cf-note').textContent = '';
-  const when = cf.totals.netFrom ? `since ${cf.totals.netFrom}` : over;
+  const ended = cf.through ? monthName(cf.through.slice(0, 7)).split(' ')[0] : '';
+  $('#cf-note').textContent = ended ? `to the end of ${ended}` : '';
+  const when = cf.totals.netFrom ? `since ${cf.totals.netFrom}${ended ? `, to the end of ${ended}` : ''}` : over;
+  // From the figures as they are shown, like the year in review's: the same
+  // twelve months said $31,680 here and $31,679 there.
+  const net = cf.totals.netFrom ? cf.totals.net : rest(cf.totals.income, cf.totals.spend);
   $('#rep-note').textContent = !anyIncome ? `You've spent ${money(cf.totals.spend)} ${over}.`
     // Not "kept", with a card's spending missing.
     : gap ? `${money(cf.totals.income)} came in and ${money(cf.totals.spend)} went out ${over}, without what you bought on a card that isn't here.`
-    : cf.totals.net >= 0
-    ? `You kept ${money(cf.totals.net)} ${when}${cf.totals.netRate != null ? `, ${cf.totals.netRate}% of what came in` : ''}.`
-    : `You spent ${money(-cf.totals.net)} more than came in ${when}.`;
+    : net >= 0
+    ? `You kept ${money(net)} ${when}${cf.totals.netRate != null ? `, ${cf.totals.netRate}% of what came in` : ''}.`
+    : `You spent ${money(-net)} more than came in ${when}.`;
   const peak = Math.max(...cf.series.flatMap((m) => [m.income, m.spend]), 1);
   const W = chartWidth($('#cf-body')), H = 180, pad = 26;
   const slot = (W - pad * 2) / cf.series.length;

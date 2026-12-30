@@ -10,7 +10,7 @@ import { advancesOwed, cardPayments, regularMoves } from '../server/analysis/car
 import { buildBudget, buildGoals, runEnvelopes, suggestBudgets, budgetFor } from '../server/analysis/budget.js';
 import { buildNetWorth, buildDebtPayoff, estimatePast, makeSnapshot, normalizeAccount } from '../server/analysis/networth.js';
 import {
-  buildCashFlow, buildComparison, buildMerchantTrends,
+  buildCashFlow, buildComparison, buildMerchantTrends, reportsThrough,
   buildRunway, buildUpcoming, buildWeekdayPattern, buildYearReview, defaultReviewYear,
 } from '../server/analysis/insights.js';
 import { findTransferPairs, movesToAsk, transferPartners } from '../server/analysis/transfers.js';
@@ -722,6 +722,23 @@ test('an even week names no day', () => {
     .map((d, i) => txn(d, 'CHIPOTLE 2281', -(30 + i)));
   const wd = buildWeekdayPattern(rows, 6, ASOF);
   assert.equal(wd.peak, null, '$36 against a typical $33 is not a pattern');
+});
+
+test("in a month's first week, Reports is worked out to the end of the month before", () => {
+  const rows = [];
+  for (const m of Array.from({ length: 13 }, (_, i) => `${2026 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`)) {
+    rows.push(txn(`${m}-01`, 'RENT OAKWOOD PROPERTY MGMT', -2400));
+    if (m < '2027') rows.push(txn(`${m}-09`, 'ACH CREDIT NORTHWIND PAYROLL', 6000));
+  }
+  assert.deepEqual(['2026-12-31', '2027-01-01', '2027-01-07', '2027-01-08'].map((d) => reportsThrough(rows, d)), ['2026-12-31', '2026-12-31', '2026-12-31', '2027-01-08']);
+  assert.equal(reportsThrough(rows.filter((t) => t.date > '2026-11'), '2027-01-02'), '2027-01-02', 'two months of history: every day counts');
+  assert.equal(reportsThrough([], '2027-01-02'), '2027-01-02');
+  // The same twelve months as the year in review beside it.
+  const cf = buildCashFlow(rows, 12, reportsThrough(rows, '2027-01-02')), year = buildYearReview(rows, 2026, '2027-01-02');
+  assert.deepEqual([cf.series[0].month, cf.series.at(-1).month, cf.wholeMonths], ['2026-01', '2026-12', 12]);
+  assert.deepEqual([cf.totals.spend, cf.totals.income], [year.total, year.income]);
+  const [rent] = buildMerchantTrends(rows, 6, reportsThrough(rows, '2027-01-02'));
+  assert.deepEqual([rent.count, rent.last], [6, '2026-12-01']);
 });
 
 test('the last six months hold six of anything paid monthly, whatever day it is', () => {

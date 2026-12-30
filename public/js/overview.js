@@ -138,7 +138,7 @@ export function renderHero() {
     known && (x.left < 0 ? `You've spent ${money(x.used)} on extras so far, ${money(-x.left)} more than that.`
       : `You've spent ${money(x.used)} on extras so far, so ${money(x.left)} is left${r.daysLeft > 1 ? `: ${money(a.safeToSpendPerDay)} a day for ${r.daysLeft} days, counting today` : ' for today, the last day'}.`),
     lasts && `${lasts.have > 0 ? `You have ${money(lasts.have)} in checking and savings here${lasts.owed ? `, less ${money(lasts.owed)} owed on cards` : ''}` : 'There is nothing in checking and savings here'}. Essentials take ${money(lasts.short)} a month more than comes in, so it would last ${monthsSaid(lasts.months)}. Anything you spend beyond essentials makes that shorter.`,
-    `${money(r.totals.spendMTD)} has been spent in all: ${money(essentials)} on essentials and ${money(x.used)} on extras.`,
+    r.totals.spendMTD > 0 && `${money(r.totals.spendMTD)} has been spent in all: ${money(essentials)} on essentials and ${money(x.used)} on extras.`,
     !behind && !gap && !sent && `${month} should come to about ${money(a.projectedSpend)}${against}.`,
   ].filter(Boolean);
   // Being over is said above, so what would help is here rather than in an
@@ -404,7 +404,7 @@ export function labelEvery(count, plotW, gap = 44) {
  * a phone never shows and a mouse has to hunt for. The latest mark is said
  * to begin with.
  */
-export function wireReadout(el) {
+export function wireReadout(el, at) {
   const out = el?.querySelector('.chart-read');
   const marks = el ? [...el.querySelectorAll('[data-read]')] : [];
   if (!out || !marks.length) return;
@@ -425,7 +425,7 @@ export function wireReadout(el) {
       marks[Math.min(marks.length - 1, Math.max(0, marks.indexOf(m) + step))].focus();
     });
   }
-  pick(marks[marks.length - 1]);
+  pick(marks[at] || marks[marks.length - 1]);
 }
 
 /** A mark's attributes: focusable, named, and its sentence for the readout. */
@@ -478,7 +478,8 @@ export function renderTrend() {
       <span><i style="background:var(--discretionary)"></i>Extras</span>
       ${anyIncome ? '<span><i class="dash"></i>Income (the dashed line)</span>' : ''}
     </div>`;
-  wireReadout($('#trend-body'));
+  // A month with nothing in it yet has nothing to say: the one before is read out.
+  wireReadout($('#trend-body'), months.findLastIndex((m) => m.spend || m.income));
 }
 
 // ------------------------------------------------------------ categories

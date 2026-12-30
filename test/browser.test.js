@@ -174,11 +174,11 @@ test('the list is grouped by day, with what went out that day, and a tap on a ro
   assert.ok(heads.length > 3, heads.join(' | '));
   assert.ok(heads.every((h) => /^(Today|Yesterday|(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]{2} \d+)/.test(h)), heads.join(' | '));
   // A day with two purchases or more says what went out in all.
-  const busy = await run(`return $$('#browser-body section.day').filter((d) => [...d.querySelectorAll('.txrow:not(.is-transfer) .amt')].filter((a) => a.textContent.trim().startsWith('-')).length > 1).length;`);
+  const busy = await run(`return $$('#browser-body section.day').filter((d) => [...d.querySelectorAll('.txrow:not(.is-transfer) .amt')].filter((a) => /^[-\u2212]/.test(a.textContent.trim())).length > 1).length;`);
   if (busy) assert.ok(heads.some((h) => /\$[\d,]+\.\d\d out/.test(h)), 'a day says what went out');
   // A day sums only what has two to add: one row's total is that row said twice.
   const echoes = await run(`return $$('#browser-body section.day').filter((d) => / out/.test(d.querySelector('.day-total').textContent)
-    && [...d.querySelectorAll('.txrow .amt')].filter((a) => a.textContent.trim().startsWith('-')).length < 2).map((d) => d.querySelector('.day-head').textContent.trim());`);
+    && [...d.querySelectorAll('.txrow .amt')].filter((a) => /^[-\u2212]/.test(a.textContent.trim())).length < 2).map((d) => d.querySelector('.day-head').textContent.trim());`);
   assert.deepEqual(echoes, [], 'no day totals a single purchase');
   const dated = await run(`return $$('#browser-body .txrow .meta').filter((m) => /^[A-Z][a-z]{2} [0-9]/.test(m.textContent.trim())).length;`);
   assert.equal(dated, 0, 'the date is in the heading, not on every row');
@@ -456,7 +456,7 @@ test('a change made on another screen shows on the Overview when you go back to 
   await goto('dashboard');
   const before = await run(`await wait(300); return $('#hero .stat .value').textContent;`);
   await goto('transactions');
-  const id = await run(`const m = new Date().toISOString().slice(0, 7);
+  const id = await run(`const m = (await fetch('/api/dashboard').then((x) => x.json())).report.currentMonth;
     const r = await fetch('/api/transactions?limit=200').then((x) => x.json());
     return r.transactions.find((t) => t.amount < -20 && t.date.startsWith(m) && ['Groceries', 'Dining', 'Shopping'].includes(t.category))?.id;`);
   assert.ok(id, 'a purchase this month');

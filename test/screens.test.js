@@ -474,6 +474,18 @@ test('net worth names the accounts you send money to that are not here', { skip 
   assert.doesNotMatch(await said([move('Fidelity', false)]), /leaves out/);
 });
 
+test('a chart opens on the last month with anything in it', { skip }, async () => {
+  const said = await run(`const base = await import('/js/base.js'); const { renderTrend } = await import('/js/overview.js');
+    const keep = base.data, m = (key, label, spend, income) => ({ key, label, spend, income, essential: spend, discretionary: 0 }), out = [];
+    for (const jan of [0, 1650]) {
+      base.setData({ ...keep, dataBehind: null, report: { ...keep.report, currentMonth: '2027-01', since: '2026-11-01', monthly: [m('2026-11', 'Nov', 2879, 5221), m('2026-12', 'Dec', 3756, 5221), m('2027-01', "Jan '27", jan, 0)] } });
+      renderTrend(); out.push($('#trend-body .chart-read').textContent);
+    }
+    base.setData(keep); renderTrend(); return out;`);
+  assert.match(said[0], /^December 2026: \$3,756 spent/, 'an empty January has nothing to say');
+  assert.match(said[1], /^January 2027 so far: \$1,650 spent/);
+});
+
 test('someone who changed banks is asked for the new balance, not told they are short', { skip }, async () => {
   const said = await run(`const base = await import('/js/base.js'); const { paydayLine } = await import('/js/overview.js'); const { renderNetWorth } = await import('/js/networth.js');
     const d = await fetch('/api/dashboard').then((r) => r.json()), keep = base.data, p = document.createElement('div');

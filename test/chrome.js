@@ -44,6 +44,9 @@ export function bankFiles() {
     add(14, 'AMAZON.COM*M12KD AMZN.COM/BILL WA', 30 + r() * 90);
     cardTotal[i] = +total.toFixed(2);
   });
+  // The first days of a month have nothing bought in them yet, and nothing to
+  // flag: one large purchase today, so the suite passes on the 1st too.
+  if (now.getDate() < 10) card.push(`Cleared,${fmt(now)},"BEST BUY 00001157 SAN MATEO CA",640.00,,A MEMBER`);
   months.slice(1).forEach((m, i) => { if (past(day(m, 15))) card.push(`Cleared,${fmt(day(m, 15))},"ONLINE PAYMENT, THANK YOU",,-${cardTotal[i]}`); });
   const rows = [];
   months.forEach((m, i) => {

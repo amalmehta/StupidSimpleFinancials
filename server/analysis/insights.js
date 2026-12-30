@@ -34,6 +34,19 @@ function comparableFrom(txns) {
 }
 
 /**
+ * The day Reports is worked out to. In a month's first week that is the end
+ * of the month before: on January 1 an empty January pushed out the January
+ * before it, so "kept $29,590 over 12 months" sat above a year in review
+ * saying $31,679. With under three finished months, every day counts.
+ */
+export function reportsThrough(txns, asOf = today()) {
+  if (Number(asOf.slice(8, 10)) > 7) return asOf;
+  const first = txns.reduce((m, t) => (!m || t.date < m ? t.date : m), null);
+  const [, , third] = lastMonths(monthKey(asOf), 4).reverse().slice(1);
+  return first && monthKey(first) <= third ? addDays(monthStart(monthKey(asOf)), -1) : asOf;
+}
+
+/**
  * Cash flow: income against spending, month by month, with the net. This is
  * the shape of a year that a single month's dashboard cannot show.
  */
@@ -63,7 +76,7 @@ export function buildCashFlow(txns, months = 12, asOf = today()) {
   // The month in progress has its paychecks and only part of its spending,
   // so it flatters any average or "best": those use whole months when there
   // are some.
-  const current = monthKey(asOf);
+  const current = monthKey(addDays(asOf, 1)) === monthKey(asOf) ? monthKey(asOf) : null;
   const whole = series.filter((s) => s.month !== current);
   const judged = whole.length ? whole : series;
   const from = comparableFrom(txns);
@@ -408,7 +421,7 @@ export function buildMerchantTrends(txns, months = 6, asOf = today()) {
 
   for (const t of txns) {
     const amt = spendOf(t);
-    if (!amt || spendDate(t) < since) continue;
+    if (!amt || spendDate(t) < since || spendDate(t) > asOf) continue;
     const m = byMerchant.get(t.merchant) || {
       merchant: t.merchant, category: t.category, total: 0, count: 0, first: null, last: null, amounts: [],
     };

@@ -78,6 +78,19 @@ export function isCardPaymentReceived(description, amount) {
   return amount > 0 && CARD_PAYMENT_RECEIVED.test(String(description || '').toUpperCase());
 }
 
+// Pay that says it is pay, whoever sends it: a Walgreens paycheck was a negative
+// trip to the pharmacy, and a school's was childcare.
+const PAYCHECK = /PAYROLL|\bDIR(ECT)? ?DEP|SALARY|PAYCHECK/;
+// What you sold or earned through someone, paid out to the bank. "STRIPE
+// TRANSFER" was your own money moving, and Etsy's or Uber's payout a refund.
+const PAYOUT = /^(STRIPE|SHOPIFY|SQUARE|ETSY|EBAY|AMAZON|AIRBNB|VRBO|TURO|UBER|LYFT|DOORDASH|GRUBHUB|INSTACART|SUBSTACK|PATREON|TWITCH|POSHMARK|MERCARI|UPWORK|FIVERR)\b.*(\bEDI P|\bPAYOUTS?\b|\bPAYMENTS?\b|\bTRANSFER\b|\bST-[A-Z0-9])|^AIRBNB \d{4}\b/;
+
+/** Is this money in somebody paying you, in the bank's own words? */
+export function isPay(description, amount) {
+  const hay = String(description || '').toUpperCase();
+  return amount > 0 && !/REFUND|RETURN|REVERSAL/.test(hay) && !CARD_PAYMENT_RECEIVED.test(hay) && (PAYCHECK.test(hay) || PAYOUT.test(hay));
+}
+
 // Order matters — first match wins.
 const RULES = [
   [/PAYROLL|DIRECT DEP|SALARY|ACH CREDIT|EMPLOYER|PAYCHECK/, 'Income'],
@@ -204,6 +217,7 @@ export function categorize(description, amount, hint) {
   // when the charges landed, again as money you earned.
   if (amount > 0 && CARD_PAYMENT_RECEIVED.test(hay)) return { category: 'Transfer', merchant };
   if (isCardPaymentSent(hay, amount)) return { category: 'Transfer', merchant };
+  if (isPay(description, amount)) return { category: 'Income', merchant };
   // A credit that matches a spending rule is money back on a purchase: it
   // stays in that category and nets against it, so a $25 Amazon return makes
   // Shopping $25 smaller rather than making you $25 richer. Counted as income,

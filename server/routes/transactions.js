@@ -4,7 +4,7 @@
 import { CATEGORIES, PICKABLE, categorize, matchesSearch, merchantNames, withName } from '../analysis/categorize.js';
 import { buildLearning, recordCorrection } from '../analysis/learn.js';
 import { spendDate, spendOf } from '../analysis/report.js';
-import { personOf } from '../analysis/people.js';
+import { fromKey, personOf } from '../analysis/people.js';
 import { whatYouSaid } from '../analysis/told.js';
 import { transferPartners } from '../analysis/transfers.js';
 import { judgementId } from '../analysis/bloat.js';
@@ -140,7 +140,7 @@ export default {
         const person = pair ? null : personOf(t.description);
         const guesses = pair || t.splitOf ? null : guessesNow();
         const guess = guesses && (guesses.get(String(t.aliasOf || t.merchant).toUpperCase()) || guesses.get(String(t.merchant).toUpperCase()));
-        return { ...t, ...(pair && { pair }), ...(person && { person: person.key }), ...(guess && { guess }) };
+        return { ...t, ...(pair && { pair }), ...(person && { person: t.amount > 0 && person.name ? fromKey(person.key) : person.key }), ...(guess && { guess }) };
       }),
       total: ordered.length, offset, limit, months,
       hiddenCount: hiddenRows.length,

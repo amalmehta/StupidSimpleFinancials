@@ -165,6 +165,23 @@ test('payments to a person count as nothing until you say, and then as what you 
   assert.equal((await post('/api/people/answer', { key: 'X', category: 'Nonsense' })).status, 400);
 });
 
+test('money from a client is asked about, and is income once you say so', async () => {
+  const { dashboard } = await start([[70, 'Zelle payment from BRIGHTLINE STUDIO LLC 1234567890', 1800], [40, 'Zelle payment from BRIGHTLINE STUDIO LLC 1234567891', 2200],
+    [39, 'Zelle payment to Brightline Studio LLC JPM99a1', -30], [20, 'VENMO *JAMIE LEE', 45], [10, 'Zelle payment from PAT ROE 77', 300], [9, 'VENMO *PAT ROE', -280], [3, 'CAFE', -5]]);
+  const came = (d) => d.report.monthly.reduce((n, m) => n + m.income, 0);
+  assert.equal(came(dashboard), 0);
+  assert.deepEqual(dashboard.people.from.map((p) => [p.name, p.count, p.total]), [['Brightline Studio LLC', 2, 4000]], 'not what a friend pays back');
+  const { key } = dashboard.people.from[0];
+  const yes = (await post('/api/people/answer', { key, category: 'Income' })).body;
+  assert.equal(came(yes.dashboard), 4000);
+  assert.deepEqual(yes.dashboard.people.from, []);
+  assert.ok(yes.dashboard.people.ask.some((p) => p.key === 'BRIGHTLINE STUDIO LLC'), 'what you send them is a question of its own');
+  assert.deepEqual((await rows('brightline')).filter((t) => t.amount > 0).map((t) => t.person), [key, key]);
+  await undo(yes.undo);
+  const no = (await post('/api/people/answer', { key, category: 'Transfer' })).body;
+  assert.deepEqual([came(no.dashboard), no.dashboard.people.from], [0, []], '"No" is an answer too');
+});
+
 // ----------------------------------------------------------------- bills
 const DENTIST = [155, 125, 95, 65, 35, 5].map((d) => [d, 'BRIGHT SMILE DENTAL', -80]);
 

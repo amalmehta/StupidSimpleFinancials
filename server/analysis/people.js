@@ -3,7 +3,8 @@
 // A bank file can't tell dinner paid back to a friend from money moved to
 // your own account elsewhere, so these rows start as transfers and count as
 // nothing. Twelve $40 Venmo payments read as $0 spent, with no word about
-// it. The app now asks, once for each person, and goes by the answer.
+// it. The app now asks, once for each person, and goes by the answer. Money
+// from someone is asked about too: a client paying by Zelle wasn't income.
 
 import { addMoney } from '../money.js';
 import { dropLocation } from '../util.js';
@@ -37,14 +38,23 @@ export function personOf(description) {
     .slice(0, 3)
     .join(' ');
   return name
-    ? { key: name, name: name.toLowerCase().replace(/(^|[\s'-])([a-z])/g, (_, a, b) => a + b.toUpperCase()), app }
+    ? { key: name, name: name.toLowerCase().replace(/(^|[\s'-])([a-z])/g, (_, a, b) => a + b.toUpperCase()).replace(/\bLlc\b/, 'LLC'), app }
     : { key: `(${app})`, name: '', app };
 }
 
 /**
+ * Money that came from someone has its own answer, so a client you also pay
+ * back for lunch can be income one way and Dining the other.
+ */
+export const fromKey = (key) => `from:${key}`;
+// $20 back for pizza isn't worth a question. This much more than you sent them is.
+const WORTH_ASKING = 200;
+
+/**
  * The answers applied: a row still filed as a transfer, to someone you have
  * said is spending, takes the category you gave. Money that person sends
- * back lands there too, so it comes off what you spent on them. A rule or a
+ * back lands there too, so it comes off what you spent on them, unless you
+ * have said what comes from them is income. A rule or a
  * category you chose for the row itself wins.
  * @param {object} people  person key -> category, 'Transfer' for "not spending"
  */
@@ -53,7 +63,8 @@ export function applyPeople(transactions, people = {}, overrides = {}) {
   let changed = false;
   const out = transactions.map((t) => {
     if (t.category !== 'Transfer' || overrides[t.id] || String(t.categorySource || '').startsWith('rule:')) return t;
-    const category = people[personOf(t.description)?.key];
+    const key = personOf(t.description)?.key;
+    const category = (t.amount > 0 && people[fromKey(key)]) || people[key];
     if (!category || category === 'Transfer') return t;
     changed = true;
     return { ...t, category, categorySource: 'person' };
@@ -69,14 +80,26 @@ export function applyPeople(transactions, people = {}, overrides = {}) {
 export function peopleToAsk(transactions, people = {}, overrides = {}, paired = new Map(), month = '') {
   const ask = new Map();
   const answered = new Map();
+  const from = new Map();
   let thisMonth = 0;
   for (const t of transactions) {
     if (t.splitOf || t.hidden) continue;
     const who = personOf(t.description);
     if (!who) continue;
+    const said = t.amount > 0 && people[fromKey(who.key)];
+    if (said) { answered.set(fromKey(who.key), { ...who, key: fromKey(who.key), answer: said }); continue; }
     if (people[who.key]) { answered.set(who.key, { ...who, answer: people[who.key] }); continue; }
-    if (!isTransfer(t.category) || !(t.amount < 0) || overrides[t.id] || paired.has(t.id)
+    if (!isTransfer(t.category) || overrides[t.id] || paired.has(t.id)
       || String(t.categorySource || '').startsWith('rule:')) continue;
+    if (t.amount > 0) {
+      if (!who.name) continue; // "ZELLE CREDIT" could be anyone, you included
+      const got = from.get(who.key) || { ...who, key: fromKey(who.key), count: 0, total: 0, last: t.date };
+      got.count++;
+      got.total = addMoney(got.total, t.amount);
+      if (t.date > got.last) got.last = t.date;
+      from.set(who.key, got);
+      continue;
+    }
     const cur = ask.get(who.key) || { ...who, count: 0, total: 0, last: t.date };
     cur.count++;
     cur.total = addMoney(cur.total, -t.amount);
@@ -87,6 +110,7 @@ export function peopleToAsk(transactions, people = {}, overrides = {}, paired = 
   }
   return {
     ask: [...ask.values()].sort((a, b) => b.total - a.total),
+    from: [...from].filter(([key, p]) => p.total - (ask.get(key)?.total || 0) >= WORTH_ASKING).map(([, p]) => p).sort((a, b) => b.total - a.total),
     answered: [...answered.values()],
     thisMonth,
   };

@@ -361,6 +361,30 @@ test('money sent to someone is asked about once, and counts as what you say', { 
   await clearToasts();
 });
 
+test('money a client sends by Zelle is one press from being income', { skip }, async () => {
+  const { store } = await import('../server/index.js');
+  const { addDays, today } = await import('../server/util.js');
+  const rows = [40, 12].map((n) => ({ id: `client-${n}`, accountId: store.rawTransactions[0].accountId, date: addDays(today(), -n), description: 'Zelle payment from OAKLINE STUDIO LLC 123', merchant: 'ZELLE OAKLINE STUDIO', amount: 1500, category: 'Transfer', source: 'csv' }));
+  await store.mutate(() => { store.addTransactions(rows); });
+  const reload = () => run(`const { load } = await import('/js/load.js'); await load();`);
+  await reload();
+  await goto('dashboard');
+  await until(`!$('#from-card').hidden`, 'the question');
+  assert.match(await text('#from-card'), /^Is money from Oakline Studio LLC income\? one question$/);
+  await click('#from-card > summary');
+  assert.match(await text('#from-card'), /\$3,000 in 2 payments by Zelle/);
+  const came = async () => (await dashboard()).report.monthly.reduce((n, m) => n + m.income, 0);
+  const before = await came();
+  await click('[data-from-yes]');
+  await until(`$('#from-card').hidden`, 'the question answered');
+  assert.equal(await came() - before, 3000);
+  await undoFromToast();
+  await until(`!$('#from-card').hidden`, 'the question back');
+  await store.mutate(() => { store.state.transactions = store.state.transactions.filter((t) => !t.id.startsWith('client-')); store.touch(); });
+  await reload();
+  await clearToasts();
+});
+
 test('money moved between your own accounts is asked about, then counts as neither spent nor earned', { skip }, async () => {
   assert.equal(await run(`return $('#moves-card').hidden;`), true, 'one side alone is not a pair');
   await choose({ 'Ally Savings.csv': `Date,Description,Amount\n${iso(daysAgo(3))},DEPOSIT,450.00\n${iso(daysAgo(8))},MONTHLY FEE,-2.00\n` });

@@ -1,4 +1,4 @@
-// What the Overview asks: a bank file waiting in Downloads, whether you moved some money yourself, and whether money sent to someone was spending.
+// What the Overview asks: a bank file waiting in Downloads, whether you moved some money yourself, whether money sent to someone was spending, and whether money from them is income.
 import { $, CATEGORIES, data, dayOf, dt, esc, money } from './base.js';
 import { catIcon } from './icons.js';
 import { api, apply } from './load.js';
@@ -199,10 +199,46 @@ export function renderPeople() {
   for (const b of el.querySelectorAll('[data-person-no]')) b.onclick = () => send(b.dataset.personNo, 'Transfer');
 }
 
+/** A client paying by Zelle looks like a friend paying you back, so ask. */
+export function renderFrom() {
+  const el = $('#from-card');
+  const ask = data.people?.from || [];
+  el.hidden = !ask.length;
+  if (!ask.length) { el.innerHTML = ''; return; }
+  const row = (p) => `
+      <div class="row with-ico ask-row">
+        ${catIcon('Income')}
+        <div style="min-width:0"><div class="name">${esc(p.name)}</div>
+          <div class="meta">${money(p.total)} in ${p.count} payment${p.count === 1 ? '' : 's'} by ${esc(p.app)} · last ${esc(dt(p.last))}</div></div>
+        <div class="ask-acts">
+          <button class="btn tiny primary" data-from-yes="${esc(p.key)}" aria-label="Money from ${esc(p.name)} is income">Yes, it's income</button>
+          <button class="btn tiny" data-from-no="${esc(p.key)}" aria-label="Money from ${esc(p.name)} isn't income">No</button>
+        </div>
+      </div>`;
+  el.innerHTML = `
+    <summary><span class="flag-dot"></span><span class="flag-title">Is money ${ask.length === 1 ? `from ${esc(ask[0].name)}` : 'people sent you'} income?</span><span class="flag-meta">${ask.length === 1 ? 'one question' : `${ask.length} questions`}</span></summary>
+    <div class="flag-body">
+    <p class="lead">It could be pay, or someone paying you back, and the bank doesn't say which. Until you answer, it isn't counted as income.</p>
+    <div class="rows">${ask.slice(0, 3).map(row).join('')}</div>
+    ${ask.length > 3 ? `<details class="flag-more" data-key="from-more"><summary>${ask.length - 3} more</summary><div class="rows">${ask.slice(3, 40).map(row).join('')}</div></details>` : ''}
+    </div>`;
+  const send = async (key, category) => {
+    try {
+      const res = await api('/api/people/answer', { key, category });
+      apply(res);
+      toast('info', category === 'Income' ? 'Counted as income' : 'Not counted as income',
+        `Everything from ${ask.find((p) => p.key === key).name}, so far and from now on.`, null, { undo: res.undo });
+    } catch (err) { toast('warn', "Couldn't save that", err.message); }
+  };
+  for (const b of el.querySelectorAll('[data-from-yes]')) b.onclick = () => send(b.dataset.fromYes, 'Income');
+  for (const b of el.querySelectorAll('[data-from-no]')) b.onclick = () => send(b.dataset.fromNo, 'Transfer');
+}
+
 export function renderAsks() {
   renderFound();
   renderMoves();
   renderChecks();
+  renderFrom();
   renderPeople();
   if (currentView === 'dashboard') lookInDownloads();
 }

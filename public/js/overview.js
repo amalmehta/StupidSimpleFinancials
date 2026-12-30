@@ -88,6 +88,9 @@ export function renderHero() {
     ? `Nothing imported after ${esc(dt(behind.through))}, ${behind.days} days ago. <button class="linkish" data-open-accounts>Bring it up to date</button> to see what's safe to spend.`
     : gap
       ? `You've spent more than this: a card you pay isn't here. <button class="linkish" data-open-accounts>Add the card</button>${cardsMissing(data).length === 1 ? ` or <button class="linkish" data-count-card="${esc(cardsMissing(data)[0].evidence.card)}">count its bill instead</button>` : ''} to see what's safe to spend.`
+    // Pay by Zelle counts as nothing until you say, which makes this too low.
+    : data.people?.from?.length
+      ? `${money(data.people.from.reduce((n, p) => n + p.total, 0))} ${data.people.from.length === 1 ? `from ${esc(data.people.from[0].name)}` : 'people sent you'} isn't counted as income. <button class="linkish" data-open-from>Say if it is</button>.`
     : unsure
       ? a.allowance > 0
         ? `About ${safe} ${r.daysLeft > 1 ? 'a day' : 'more'} looks safe, going by this month alone. ${budget('Set your budget')} for a surer figure.`
@@ -175,10 +178,11 @@ export function renderHero() {
 // it was drawn.
 document.addEventListener('click', (e) => {
   if (e.target.closest?.('[data-open-accounts]')) $('#open-data').click();
-  if (e.target.closest?.('[data-open-people]')) {
-    $('#people-card').open = true;
-    $('#people-card').scrollIntoView({ block: 'center' });
-    $('#people-card summary').focus({ preventScroll: true });
+  const which = e.target.closest?.('[data-open-people]') ? '#people-card' : e.target.closest?.('[data-open-from]') ? '#from-card' : '';
+  if (which) {
+    $(which).open = true;
+    $(which).scrollIntoView({ block: 'center' });
+    $(`${which} summary`).focus({ preventScroll: true });
   }
   const card = e.target.closest?.('[data-count-card]');
   if (card) countCard(card);

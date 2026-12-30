@@ -505,7 +505,7 @@ arriving), and **Compared with last year** in Reports compares all of that month
 instead of the first few days of this one. In January, **Year in review** comes
 first in Reports, and opens on the year just finished.
 
-Monthly, quarterly and yearly charges are expected on their own day of the
+Monthly, quarterly, twice-yearly and yearly charges are expected on their own day of the
 month (the median of the last three), not a fixed 30.4 days later. Counting in
 days put rent paid on the 1st back on the 31st, so an over-budget month was
 told another rent was "still to come". A short month clamps (a bill on the 31st
@@ -865,6 +865,11 @@ one answer, kept, with Undo.
   was, or **No**. Every payment to them, past and future, follows. Until you
   answer they aren't counted, and the question says how much that leaves out this
   month. Change your mind from any payment to them, in Transactions.
+- **Is money people sent you income?** A client paying by Zelle looks the same
+  as a friend paying you back, so it isn't counted until you say. Only someone
+  who has sent you at least $200 more than you sent them is asked about. While a
+  question waits, the Overview says how much is left out, since "safe to spend"
+  is too low without it.
 - **Did you move this money yourself?** One question for each pair of accounts
   and wordings, when a move between them could be counted as spent and earned.
   See [Transfers](#transfers).

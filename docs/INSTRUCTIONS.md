@@ -246,7 +246,9 @@ it. The same box takes a note.
 
 **Money you send people** — Venmo, Zelle and Cash App payments don't say what
 they were for, so the Overview asks once per person. Pick a category, or
-**No** if it was your own money moving.
+**No** if it was your own money moving. It asks the same about someone who has
+sent you $200 or more than you sent them: a client paying by Zelle is income
+once you say **Yes, it's income**.
 
 **Money you move yourself** — when a transfer between two of your accounts is
 worded so vaguely that it reads as spending and income, the Overview asks **Did
@@ -339,7 +341,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 600 tests, around 30s on an idle machine (26 of them drive
+npm test     # 604 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```
@@ -414,7 +416,7 @@ lands in *Other* if there isn't one; correcting one offers to make it
 a rule, and the rule is retroactive.
 
 **No recurring charges found.** The detector needs three charges, or two a year
-apart for annual plans. Three months of history is usually enough.
+apart for annual plans and two six months apart for a bill like car insurance. Three months of history is usually enough.
 
 **A sync returns 409.** One sync at a time, by design — a second request is
 refused rather than interleaved.

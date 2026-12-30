@@ -186,6 +186,22 @@ test('the town a card was used in is not part of the merchant', () => {
     categorize('TRADER JOE\'S #118 OAKLAND CA', -5).merchant);
 });
 
+test('pay is pay whoever sends it, and a refund or a card payment is not', () => {
+  const pay = ['WALGREENS CO     DIR DEP', 'OAKLAND UNIFIED SCHOOL DIST DIR DEP', 'NETFLIX INC      DIR DEP', 'TARGET CORP      PAYROLL',
+    'STRIPE           TRANSFER   ST-A1B2C3', 'SHOPIFY          TRANSFER', 'ETSY, INC.       ETSY PAYOUT', 'UBER USA 6787    EDI PAYMNT', 'AIRBNB 4977      AIRBNB', 'DOORDASH, INC.   PAYMENT'];
+  for (const d of pay) assert.equal(categorize(d, 1200).category, 'Income', d);
+  const not = { 'AMAZON.COM PAYMENT - THANK YOU': 'Transfer', 'UBER *TRIP REFUND PAYMENT': 'Transport', 'AIRBNB * HMX4K2': 'Travel', 'WALGREENS #4421': 'Health', 'AMAZON MKTPL*2K4F': 'Shopping' };
+  for (const [d, category] of Object.entries(not)) assert.equal(categorize(d, 40).category, category, d);
+  assert.equal(categorize('ETSY.COM PAYMENTS', -40).category, 'Shopping', 'money out is a purchase');
+});
+
+test('a bill that comes twice a year is expected on its day', () => {
+  const twice = (description, amount) => detectRecurring([txn('2026-02-18', description, -amount), txn('2025-08-18', description, -amount)], '2026-08-10');
+  const [geico] = twice('GEICO *AUTO', 612.4);
+  assert.deepEqual([geico.kind, geico.cadence, geico.nextExpected, geico.monthlyCost], ['bill', 'twice-yearly', '2026-08-18', 102.07]);
+  assert.deepEqual(twice('TARGET 00027', 60), [], 'two visits to a shop are two visits');
+});
+
 test('who a bill is paid to is known by the way the bank writes it', () => {
   const paid = {
     Housing: ['MR COOPER        NSM DBAMR.', 'NEWREZ-SHELLPOIN ACH PMT', 'RENTCAFE PAYMENTS'],

@@ -400,6 +400,7 @@ export function openRow(row) {
   const name = row.name || row.description;
   const answer = row.person && (data.people?.answered || []).find((p) => p.key === row.person)?.answer;
   const several = row.merchant && !row.joined;
+  const received = row.person?.startsWith('from:');
   $('#row-title').textContent = name;
   $('#row-text').textContent = `${dt(row.date)}, ${money(Math.abs(row.amount), { cents: true })} ${row.amount < 0 ? 'out' : 'in'}.${
     name.toUpperCase() !== row.description.toUpperCase() ? ` Your statement calls it "${row.description}".` : ''}`;
@@ -407,11 +408,11 @@ export function openRow(row) {
     ${several ? `<div class="field"><label for="row-name">Call it</label>
       <input type="text" id="row-name" maxlength="80" autocomplete="off" value="${esc(name)}">
       <div class="hint" style="margin:5px 0 0">Every one like it gets the same name.${row.aliasOf ? ' Empty it to go back to the bank\'s name.' : ''}</div></div>` : ''}
-    ${row.person ? `<div class="field"><label for="row-person">The money you send here is</label>
+    ${row.person ? `<div class="field"><label for="row-person">${received ? 'Money from them is' : 'The money you send here is'}</label>
       <select id="row-person">
         <option value="">not decided yet</option>
-        <option value="Transfer"${answer === 'Transfer' ? ' selected' : ''}>not spending</option>
-        ${spendingCategories().map((c) => `<option value="${esc(c)}"${answer === c ? ' selected' : ''}>spending, on ${esc(c)}</option>`).join('')}
+        <option value="Transfer"${answer === 'Transfer' ? ' selected' : ''}>${received ? 'not income' : 'not spending'}</option>
+        ${received ? `<option value="Income"${answer === 'Income' ? ' selected' : ''}>income</option>` : spendingCategories().map((c) => `<option value="${esc(c)}"${answer === c ? ' selected' : ''}>spending, on ${esc(c)}</option>`).join('')}
       </select></div>` : ''}
     <div class="field"><label for="row-note">Note</label>
       <textarea id="row-note" maxlength="500" placeholder="e.g. split with Sam, birthday present">${esc(row.note || '')}</textarea></div>`;
@@ -429,7 +430,8 @@ export function openRow(row) {
       if (note.trim() !== (row.note || '')) await send('/api/transactions/meta', { id: row.splitOf || row.id, note }, () => (note.trim() ? 'The note is saved.' : 'The note is gone.'));
       if (row.person && person !== (answer || '')) {
         await send('/api/people/answer', { key: row.person, category: person || null },
-          () => (person === 'Transfer' ? "Money sent here isn't counted as spending." : person ? `Money sent here counts as ${person}.` : 'You can decide about the money sent here later.'));
+          () => (received ? (person === 'Transfer' ? "Money from them isn't counted as income." : person ? 'Money from them counts as income.' : 'You can decide about money from them later.')
+            : person === 'Transfer' ? "Money sent here isn't counted as spending." : person ? `Money sent here counts as ${person}.` : 'You can decide about the money sent here later.'));
       }
       if (several && called !== name && (called || row.aliasOf)) {
         await send('/api/merchants/alias', { merchant: row.merchant, name: called },

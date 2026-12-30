@@ -30,10 +30,11 @@ export function whatYouSaid(state, transactions, names = new Map()) {
     const check = key.match(/^Check for ([\d,]+(?:\.\d+)?)$/);
     const amount = check && Number(check[1].replace(/,/g, ''));
     const app = key.match(/^\((.+)\)$/);
+    const from = key.startsWith('from:') && key.slice(5);
     out.push({
       kind: check ? 'check' : 'person', key, count: 0,
-      what: check ? `Check for ${fmtMoney(amount, amount % 1 !== 0)}` : app ? `${app[1]} payments` : `Money to ${readableName(key)}`,
-      said: category === 'Transfer' ? 'not spending' : `counted as ${category}`,
+      what: check ? `Check for ${fmtMoney(amount, amount % 1 !== 0)}` : app ? `${app[1]} payments` : from ? `Money from ${readableName(from)}` : `Money to ${readableName(key)}`,
+      said: from ? (category === 'Transfer' ? 'not income' : `counted as ${category}`) : category === 'Transfer' ? 'not spending' : `counted as ${category}`,
     });
   }
   for (const [key, mine] of Object.entries(state.moves || {})) {

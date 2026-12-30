@@ -14,6 +14,7 @@ const CADENCES = [
   { name: 'biweekly',  days: 14,   tolerance: 3,  perMonth: 26 / 12 },
   { name: 'monthly',   days: 30.4, tolerance: 6,  perMonth: 1,      months: 1 },
   { name: 'quarterly', days: 91,   tolerance: 12, perMonth: 1 / 3,  months: 3 },
+  { name: 'twice-yearly', days: 182, tolerance: 14, perMonth: 1 / 6, months: 6 },
   { name: 'annual',    days: 365,  tolerance: 35, perMonth: 1 / 12, months: 12 },
 ];
 const MONTHS_PER = Object.fromEntries(CADENCES.filter((c) => c.months).map((c) => [c.name, c.months]));
@@ -193,10 +194,12 @@ export function detectRecurring(txns, asOf = today(), seen = new Map()) {
 
     // Three charges is the normal bar. Annual plans are the exception: demanding
     // three would mean three years of history, so two matching charges a year
-    // apart count — flagged as lower confidence.
+    // apart count — flagged as lower confidence. So do two six months apart to
+    // an insurer or the like; at a shop that is two visits.
     const amountsRaw = series.map((t) => Math.abs(t.amount));
     if (series.length < 3) {
-      if (cadence.name !== 'annual') continue;
+      const billed = cadence.name === 'twice-yearly' && BILL_CATEGORIES.has(series[1].category);
+      if (cadence.name !== 'annual' && !billed) continue;
       const [a, b] = amountsRaw;
       if (Math.abs(a - b) > Math.max(0.75, a * 0.12)) continue;
     }

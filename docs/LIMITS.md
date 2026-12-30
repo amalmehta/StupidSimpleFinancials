@@ -29,7 +29,8 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   can't check yet rather than "All clear", and the category comparison says
   what it compares with ("vs last month, the only full one so far").
 - **Recurring detection needs history.** Three charges normally, or two for
-  annual plans (marked *seen only twice so far*). A brand-new subscription won't be
+  annual plans and for bills that come twice a year (marked *seen only twice so
+  far*). Estimated tax isn't expected ahead: its four dates aren't evenly spaced. A brand-new subscription won't be
   spotted until it has billed a few times.
 - **Balances are only as good as the source.** An imported statement with a
   running Balance column (Chase's does) sets the account's balance, and so
@@ -71,9 +72,14 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
 - **A check has no payee.** Chase's file says "CHECK 1043" and nothing more,
   so it lands in Other until you recategorise it. One for the same amount
   each month is taken for a bill, and as rent from $400 up, and asked about.
+- **Pay by wire isn't counted by itself.** An incoming wire could be a client or
+  your own account elsewhere, so it stays a transfer until you file it under
+  Income.
 - **Zelle, Venmo and Cash App payments wait for your answer.** A bank file
   can't tell a payment to a friend from one to your own account elsewhere, so
   they stay out of spending until you say, once per person, on the Overview.
+  Money that comes in the same way waits too, and is asked about once someone
+  has sent you $200 more than you sent them; less than that stays uncounted.
   The question says how much is waiting. The answer goes by the name on the
   bank's line: a payment that names nobody ("VENMO PAYMENT") shares one answer
   with every other like it, and two people with the same name share theirs. A

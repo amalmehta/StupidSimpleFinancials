@@ -59,7 +59,7 @@ export const DATA_DIR = dataDirFor(process.env.SSF_MODE === 'demo' ? 'demo' : 'l
 
 const ID_VERSION = 2;       // content-addressed transaction ids
 const SYNC_SCHEMA = 2;      // SimpleFIN ids scoped by connection
-const RULES_VERSION = 17;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income. 11: Chase's transfer to savings is savings. 12: "AT&amp;T" from a QFX file is AT&T. 13: Chase's "ATT*BILL PAYMENT" is a phone bill. 14: lenders, insurers, daycare, water and gas companies. 15: paychecks from shops and schools, Stripe and other payouts. 16: taxes, giving, Chase's long wording. 17: cash advances, more shops
+const RULES_VERSION = 18;    // 2: refunds, dividends, no towns. 3: housing as whole words. 4: bank wording, card payments. 5: Other re-read. 6: FIDELITY is not a deli. 7: short store numbers. 8: Other, Fuel and Debt re-read (CVS, T-Mobile, Fidelity as Chase writes it). 9: card rows (AMZN, Toast restaurants, Uber Eats, Costco gas, airline tickets). 10: Fidelity retirement contributions were income. 11: Chase's transfer to savings is savings. 12: "AT&amp;T" from a QFX file is AT&T. 13: Chase's "ATT*BILL PAYMENT" is a phone bill. 14: lenders, insurers, daycare, water and gas companies. 15: paychecks from shops and schools, Stripe and other payouts. 16: taxes, giving, Chase's long wording. 17: cash advances, more shops. 18: transit
 const BILL_READ_AS_A_SHOP = /SHELLPOIN|CARMAX AUTO|RENTCAFE|\bCHILD ?CARE\b/i;
 const BACKUP_KEEP = 30;     // daily snapshots retained
 const ALERT_TTL_DAYS = 90;  // how long an untouched alert record is kept
@@ -586,7 +586,8 @@ export class Store {
         if (next !== t.category && next !== 'Other') { t.category = next; reread++; }
       }
       // 17: borrowed until payday, which was pay and then spending; and grocers and restaurants left in Other.
-      if (from < 17 && (t.category === 'Other' || (['Income', 'Subscriptions'].includes(t.category) && isAdvance(t.description)))) {
+      // 18: subway and train fares, the same way.
+      if ((from < 18 && t.category === 'Other') || (from < 17 && ['Income', 'Subscriptions'].includes(t.category) && isAdvance(t.description))) {
         const next = categorize(t.description, t.amount).category;
         if (next !== t.category && next !== 'Other') { t.category = next; reread++; }
       }

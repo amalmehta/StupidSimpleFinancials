@@ -67,7 +67,7 @@ StupidSimpleFinancials/
 | [`context.js`](../server/context.js) | 144 | What every route works on: the vault, the open books, the errors a route may throw, reading a request, undo |
 | [`session.js`](../server/session.js) | 118 | Who is asking: sessions, their cookies, which origins may write |
 | [`background.js`](../server/background.js) | 127 | What happens without a click: syncing on a schedule, and the hourly notification check |
-| [`store.js`](../server/store.js) | 1358 | The local JSON store. Batched atomic writes, a serialised mutation queue, a revision counter, daily backups and quarantine for damaged files |
+| [`store.js`](../server/store.js) | 1359 | The local JSON store. Batched atomic writes, a serialised mutation queue, a revision counter, daily backups and quarantine for damaged files |
 | [`dashboard.js`](../server/dashboard.js) | 310 | Turns a store into the one payload the UI renders, memoised on the store revision, and decides which alerts are due to be pushed |
 | [`vault.js`](../server/vault.js) | 421 | Key management. One data-encryption key wrapped by a passphrase (scrypt) or a local key file, with member slots and a recovery slot. Re-wrapping is how a passphrase is changed or shared without touching the store; adding the first one makes a new key and re-encrypts everything |
 | [`crypto.js`](../server/crypto.js) | 121 | AES-256-GCM envelopes and scrypt derivation, Node's own `crypto` only |
@@ -186,7 +186,7 @@ Every suite runs offline against a temporary data directory; nothing touches
 | [`api.test.js`](../test/api.test.js) | 783 | Routing, validation, status codes, the cross-origin guard, persistence, concurrency |
 | [`security.test.js`](../test/security.test.js) | 985 | One test per critical finding: silent corruption loss, no auth, plaintext at rest, plaintext credentials, no backups, writes lost on exit |
 | [`notify.test.js`](../test/notify.test.js) | 412 | Flags marked sent when delivery failed, 4am pop-ups, forged notification bodies |
-| [`simplefin.test.js`](../test/simplefin.test.js) | 1051 | The whole SimpleFIN protocol surface against an injected `fetch` |
+| [`simplefin.test.js`](../test/simplefin.test.js) | 1052 | The whole SimpleFIN protocol surface against an injected `fetch` |
 | [`product.test.js`](../test/product.test.js) | 1316 | Envelopes, goals, net worth, debt payoff, cash flow, forecasting, transfer pairing |
 | [`competing.test.js`](../test/competing.test.js) | 538 | Migration, household sharing, profiles, currency conversion, learned categorisation, investment performance |
 | [`coach.test.js`](../test/coach.test.js) | 360 | That a detected run arrives while it can still be changed, with something to do about it |

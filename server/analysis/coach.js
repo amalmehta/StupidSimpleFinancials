@@ -380,6 +380,14 @@ export function coachFor(alert, ctx) {
       ];
     }
 
+    case 'income_stopped': {
+      return [
+        `Only late, or paid into another account now? Once it's here, or that account is added, the figures go back by themselves.`,
+        `If the job has ended, apply for unemployment pay soon. In most states it starts from when you apply, not from your last day.`,
+        `Look at Bills and Ways to save for what you could pause. Pausing one a few days before it's due saves a whole month of it.`,
+      ];
+    }
+
     case 'new_merchant': {
       return [
         `Don't know the name? Search for it online. Many companies charge under a name you'd never guess.`,

@@ -352,6 +352,12 @@ test('the Overview says good morning, and how the month is going in one line', {
   assert.equal(said.early, said.unset, 'an allowance guessed from one month is not said as fact');
   assert.equal(said.noCard, "You've spent at least $1,200 so far in December, with 8 days to go, counting today.", "nor one that leaves out a card's spending");
   // $3,204.60 out of $1,170 is $2,035 over, whichever way it is said.
+  // With pay stopped, how long what's there would last: rounded down, and never on figures that aren't whole.
+  assert.deepEqual(await run(`const { lastsFor, monthsSaid } = await import('/js/overview.js');
+    const d = (a = {}, more = {}) => ({ mode: 'live', dataBehind: null, alerts: [], cardPayments: [{ amount: 712 }], runway: { known: true, available: 14986, owedOnCards: 0 }, report: { affordability: { payStopped: [{ merchant: 'X' }], allowance: 0, provisional: false, income: 0, fixedExpenses: 3041, ...a } }, ...more });
+    const months = (x) => { const l = lastsFor(x); return l && monthsSaid(l.months); };
+    return [months(d()), months(d({ income: 1800 })), months(d({ fixedExpenses: 9000 })), months(d({ fixedExpenses: 30000 })), months(d({ fixedExpenses: 400 })), months(d({ payStopped: [] })), months(d({}, { dataBehind: { days: 20 } })), months(d({}, { runway: { known: false } })), months(d({}, { alerts: [{ type: 'card_missing' }] }))];`),
+  ['about 4 months', 'about 11 months', 'about 1 month', 'under a month', 'over 2 years', null, null, null, null]);
   assert.deepEqual(await run(`const { extras } = await import('/js/overview.js'); return extras({ income: 3170.4, fixedExpenses: 1500, savingsTarget: 500, allowance: 1170, discretionaryMTD: 3204.6 });`), { had: 1170, used: 3205, left: -2035 }, 'what is shown adds up as shown');
   assert.match(said.behind, /^Nothing has been added since Nov 30(, 2026)?, so December can't be judged yet\.$/);
   await goto('dashboard');

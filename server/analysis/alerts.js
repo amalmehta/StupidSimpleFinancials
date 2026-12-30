@@ -18,6 +18,9 @@ export function detectIncomeRecurring(txns, asOf = today(), seen = new Map()) {
   return detectRecurring(income.map((t) => ({ ...t, amount: -t.amount })), asOf, seen);
 }
 
+/** "Pay from Halvorsen Group Payroll" says pay twice. */
+const payerName = (name) => name.replace(/ (Payroll|Salary|Paycheck|Direct Deposit|Dir Dep)$/i, '');
+
 /** "Citi Card Online Payment" is what the bank calls paying your Citi Card. */
 const cardName = (merchant) => say(merchant).replace(/(?:\s+(?:online|web|auto|e|ach|payment|pmts?|pay|autopay|epay(?:ment)?|bill|thank|you|ppd|id))+$/i, '');
 
@@ -408,6 +411,22 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
       if (t.merchant !== r.merchant || t.amount <= 0 || t.category !== 'Income') continue;
       const last = lastRow.get(t.accountId) || '';
       if (last > through) through = last;
+    }
+    // Another job pays now, or it has been too long to call it late.
+    if (report.affordability.payReplaced?.includes(r.merchant)) continue;
+    const gone = report.affordability.payStopped?.find((s) => s.merchant === r.merchant);
+    if (gone) {
+      out.push(alert({
+        type: 'income_stopped',
+        key: `${r.merchant}:${gone.last}`,
+        date: asOf,
+        severity: 'warn',
+        title: `Pay from ${payerName(say(r.merchant))} seems to have stopped`,
+        body: `The last came on ${dateText(gone.last, asOf)}, and it used to come ${howOften(r.cadence)}.${report.affordability.incomeInferred ? ` What's safe to spend now goes by what still comes in: ${report.affordability.income > 0 ? `about ${about(report.affordability.income)} a month` : 'nothing regular'}.` : ''}`,
+        amount: r.typicalAmount,
+        evidence: { merchant: r.merchant, last: gone.last, typical: r.typicalAmount },
+      }));
+      continue;
     }
     const seenTo = through && through < asOf ? through : asOf;
     const overdue = diffDays(seenTo, r.nextExpected);

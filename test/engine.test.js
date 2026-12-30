@@ -1457,3 +1457,56 @@ test('interest is said for what it costs, never as a fee to ask back', () => {
   assert.equal(readableName('OVERDRAFT FEE FOR A $62.11 CARD PURCHASE'), 'Overdraft fee');
   assert.equal(readableName('CAPITAL ONE AUTO CARPAY'), 'Capital One Auto');
 });
+
+// Paid every other Friday for months, then not. Rent and coffee go on, so the rows run past each day it was due.
+const laidOff = (last, asOf, more = []) => {
+  const rows = [];
+  for (let d = last; d >= '2026-05-01'; d = addDays(d, -14)) rows.push(txn(d, 'HALVORSEN GROUP PAYROLL PPD ID: 9222', 2486));
+  for (let m = 5; m <= 12; m++) rows.push(txn(`2026-${String(m).padStart(2, '0')}-01`, 'PARKVIEW APTS WEB PMTS', -1850));
+  for (let d = '2026-05-04'; d <= asOf; d = addDays(d, 7)) rows.push(txn(d, 'SAFEWAY #1540', -90));
+  rows.push(...more.map(([d, who, amount]) => txn(d, who, amount)));
+  return rows.filter((t) => t.date <= asOf);
+};
+const payOf = (rows, asOf, settings = {}) => {
+  const report = buildReport(rows, settings, asOf);
+  return { a: report.affordability, alerts: buildAlerts(rows, report, settings, asOf).alerts.filter((x) => /^income_/.test(x.type)) };
+};
+
+test('pay that has stopped is not counted on any more', () => {
+  const rows = laidOff('2026-10-09', '2026-12-10');
+  const { a, alerts } = payOf(rows, '2026-12-10');
+  assert.equal(a.income, 0);
+  assert.equal(a.safeToSpendPerDay, 0);
+  assert.deepEqual(a.payStopped.map((s) => [s.merchant, s.last]), [['HALVORSEN GROUP PAYROLL', '2026-10-09']]);
+  assert.deepEqual(alerts.map((x) => [x.type, x.title]), [['income_stopped', 'Pay from HALVORSEN GROUP seems to have stopped']]);
+  assert.match(alerts[0].body, /^The last came on Oct 9, and it used to come every 2 weeks\. What's safe to spend now goes by what still comes in: nothing regular\.$/);
+  // An income you set is yours: it stands, and the note doesn't claim otherwise.
+  const set = payOf(rows, '2026-12-10', { monthlyIncome: 3000 });
+  assert.equal(set.a.income, 3000);
+  assert.doesNotMatch(set.alerts[0].body, /safe to spend/);
+});
+
+test('unemployment pay counts once it has come twice, in place of the pay that stopped', () => {
+  const benefit = ['2026-10-27', '2026-11-10', '2026-11-24', '2026-12-08'].map((d) => [d, 'EMPLOYMENT DEVEL EDD DIR DEP', 900]);
+  const from = (n, asOf) => payOf(laidOff('2026-10-09', asOf, benefit.slice(0, n)), asOf).a;
+  assert.equal(from(4, '2026-12-10').income, 1800);
+  assert.deepEqual([from(1, '2026-11-09').income, from(2, '2026-11-12').income], [0, 1800]);
+  assert.equal(categorize('WEX HEALTH INC COBRA PREM PPD ID: 145', -612).category, 'Insurance', 'and COBRA is health cover, not rent');
+});
+
+test('a new job takes the place of the old one, and nothing is late', () => {
+  const next = ['2026-10-23', '2026-11-06', '2026-11-20', '2026-12-04'].map((d) => [d, 'NORTHWIND LABS PAYROLL PPD ID: 9333', 3310]);
+  const { a, alerts } = payOf(laidOff('2026-10-09', '2026-12-10', next), '2026-12-10');
+  assert.equal(a.income, 6620);
+  assert.deepEqual([a.payStopped, a.payReplaced], [[], ['HALVORSEN GROUP PAYROLL']]);
+  assert.deepEqual(alerts, []);
+});
+
+test('late pay is only late, and old rows never say it stopped', () => {
+  // Due October 23rd; ten days on it is late, and still counted on.
+  const late = payOf(laidOff('2026-10-09', '2026-11-02'), '2026-11-02');
+  assert.deepEqual([late.a.income, late.a.payStopped, late.alerts[0]?.type], [4972, [], 'income_missing']);
+  // Nothing imported since October 12th: the pay may well have come.
+  const old = payOf(laidOff('2026-10-09', '2026-10-12'), '2026-12-10');
+  assert.deepEqual([old.a.payStopped, old.alerts], [[], []]);
+});

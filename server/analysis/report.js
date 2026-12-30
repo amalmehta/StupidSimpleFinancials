@@ -1,7 +1,7 @@
 // The report: monthly buckets, trends, and the affordability math that makes
 // "can I actually afford this?" answerable with one number.
 
-import { isEssential, isIncome, isTransfer } from './categorize.js';
+import { isEssential, isIncome, isPay, isTransfer } from './categorize.js';
 import { aDay, daysInMonth, diffDays, lastMonths, median, monthKey, monthLabel, monthLabelShort, round2, sum, today } from '../util.js';
 import { addMoney, sumMoney } from '../money.js';
 import { normalizeAccount } from './networth.js';
@@ -211,6 +211,56 @@ export function steadyPay(txns, asOf = today()) {
     (r) => round2(r.typicalAmount * Math.round(30.4 / r.cadenceDays)));
 }
 
+// "EDD DIR DEP" is a direct deposit and not a job.
+const BENEFIT = /UNEMPLOY|\bEDD\b|EMPLOYMENT DEVEL|\bUI (BEN|PAY|PMT|DD)|WORKFORCE|DEPT? OF LABOR|\bTWC\b/i;
+const flip = (t) => ({ ...t, amount: -t.amount });
+
+/**
+ * Regular pay that isn't coming any more. Two months after the last paycheck
+ * the page still said "about $4,972 comes in each month" and "$85 a day" was
+ * safe, with $900 every other week of benefits and $3,041 of essentials.
+ *
+ * It has stopped once it is well past its day, in the rows that are here for
+ * the account it lands in, and no other paycheck has taken its place. It counts
+ * again by itself when it comes. A small sum on the side stopping changes little.
+ * @returns {{stopped: Array<{merchant, last, typical, cadence}>, replaced: string[], income: number|null}}
+ *   `income` is what a month brings without it; null when nothing has stopped
+ */
+export function payNow(txns, months, usual, asOf = today()) {
+  const rows = txns.filter(isEarning);
+  const lastRow = new Map();
+  for (const t of txns) if (t.date <= asOf && !(lastRow.get(t.accountId) >= t.date)) lastRow.set(t.accountId, t.date);
+  const stopped = [];
+  const replaced = [];
+  for (const r of detectRecurring(rows.map(flip), asOf)) {
+    if (r.count < 3 || r.typicalAmount < 200 || r.cadenceDays > 35 || r.typicalAmount * (30.4 / r.cadenceDays) < usual / 4) continue;
+    const last = rows.filter((t) => t.merchant === r.merchant).reduce((a, b) => (b.date > a.date ? b : a));
+    if (diffDays(lastRow.get(last.accountId), r.nextExpected) <= (r.cadenceDays <= 16 ? 10 : 15)) continue;
+    const next = rows.some((t) => t.date > last.date && t.merchant !== r.merchant && isPay(t.description, t.amount)
+      && !BENEFIT.test(t.description) && t.amount >= r.typicalAmount / 2
+      && !rows.some((x) => x.merchant === t.merchant && x.date <= last.date));
+    if (next) replaced.push(r.merchant);
+    else if (months.includes(monthKey(last.date))) stopped.push({ merchant: r.merchant, last: last.date, typical: r.typicalAmount, cadence: r.cadence });
+  }
+  if (!stopped.length) return { stopped, replaced, income: null };
+
+  const gone = new Set(stopped.map((s) => s.merchant));
+  const still = txns.filter((t) => !(isEarning(t) && gone.has(t.merchant)));
+  // What began since, twice or more: unemployment pay, before it has come often enough to be a habit.
+  const since = stopped.reduce((d, s) => (s.last < d ? s.last : d), asOf);
+  const by = new Map();
+  for (const t of still.filter(isEarning)) by.set(t.merchant, [...(by.get(t.merchant) || []), t]);
+  let begun = 0;
+  for (const list of by.values()) {
+    const days = list.map((t) => t.date).sort();
+    if (days.length < 2 || days[0] <= since || diffDays(asOf, days.at(-1)) > 45) continue;
+    const gap = Math.max(7, diffDays(days.at(-1), days[0]) / (days.length - 1));
+    begun = addMoney(begun, (sumMoney(list, (t) => t.amount) / list.length) * Math.max(1, Math.round(30.4 / gap)));
+  }
+  const income = Math.max(median(buildMonthly(still, months).map((m) => m.income)), steadyPay(still, asOf), begun);
+  return { stopped, replaced, income: Math.min(round2(income), usual) };
+}
+
 /**
  * What to put by each month for essential bills that don't come every month:
  * tax four times a year, car insurance twice. A usual month has none of them,
@@ -272,6 +322,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today(), r
     monthsUsed: baselineWindow.length,
   };
   if (baseline.monthsUsed) baseline.income = Math.max(baseline.income, steadyPay(txns, asOf));
+  const pay = baseline.monthsUsed && baseline.income > 0 ? payNow(txns, baselineWindow.map((m) => m.key), baseline.income, asOf) : { stopped: [], replaced: [], income: null };
   const allCats = new Set(monthly.flatMap((m) => Object.keys(m.byCategory)));
   for (const cat of allCats) {
     baseline.byCategory[cat] = round2(median(baselineWindow.map((m) => m.byCategory[cat] || 0)));
@@ -300,7 +351,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today(), r
   const fixedSet = cfg.fixedExpensesOverride != null;
   // Estimates, so in whole dollars, as they are shown: what is left after them
   // then comes to the same however it is said.
-  const income = incomeSet ? cfg.monthlyIncome : Math.round(baseline.income > 0 ? baseline.income : thisMonth.income);
+  const income = incomeSet ? cfg.monthlyIncome : Math.round(pay.income ?? (baseline.income > 0 ? baseline.income : thisMonth.income));
   // Months with one of those bills in them are counted without it, or it would
   // be held back twice.
   const occasional = putBy(recurring);
@@ -444,6 +495,8 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today(), r
       provisional,
       historyMonths: baselineWindow.length,
       incomeInferred: !incomeSet,
+      payStopped: pay.stopped,
+      payReplaced: pay.replaced,
       fixedExpenses,
       fixedExpensesInferred: !fixedSet,
       setAside, // of fixedExpenses: bills that don't come every month

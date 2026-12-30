@@ -70,6 +70,9 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   payday can be expected a few days early. A paycheck is called late only
   when the account it lands in has rows from more than five days after it
   was due, so an import that hasn't reached payday yet never says so.
+- **Pay that stops is noticed ten days after it was due**, or fifteen if it
+  comes monthly. Until then the old figure stands. Severance looks like pay,
+  so it puts this off. Unemployment pay counts once it has come twice.
 - **A return is matched only when it is certain**: the same merchant, card
   and amount to the cent, within 90 days. A partial refund, or a return
   credited under a different name than the purchase, counts in the month it

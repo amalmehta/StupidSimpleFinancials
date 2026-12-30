@@ -54,6 +54,22 @@ const isOver = (d) => {
 };
 
 /**
+ * With pay stopped and what still comes in short of the essentials, the one
+ * figure worth having is how long what you have would last.
+ * @returns {{short: number, have: number, owed: number, months: number}|null}
+ */
+export function lastsFor(d) {
+  const a = d.report.affordability;
+  if (!a.payStopped?.length || a.allowance > 0 || a.provisional || !d.runway?.known || d.runway.cardsUnknown || (d.dataBehind && d.mode !== 'demo') || cardGap(d)) return null;
+  const short = a.fixedExpenses - a.income;
+  const owed = Math.round((d.cardPayments || []).reduce((n, c) => n + c.amount, 0) + (d.runway.owedOnCards || 0));
+  const have = Math.round(d.runway.available);
+  return short > 0 ? { short, have, owed, months: Math.max(0, have - owed) / short } : null;
+}
+/** Rounded down: a month too many is the wrong way to be wrong. */
+export const monthsSaid = (n) => (n < 1 ? 'under a month' : n >= 24 ? 'over 2 years' : `about ${Math.floor(n)} month${Math.floor(n) === 1 ? '' : 's'}`);
+
+/**
  * One figure, and the bar it comes from. Three boxes of figures said the
  * month three ways before anything else on the page; over the limit, all
  * three were red. The line above says how it is going, this says what to do
@@ -84,6 +100,8 @@ export function renderHero() {
   const x = extras(a);
   const safe = money(r.daysLeft > 1 ? a.safeToSpendPerDay : Math.max(0, x.left));
 
+  const lasts = lastsFor(data);
+  const stopped = (a.payStopped || []).map((s) => esc(nameOf(s.merchant).replace(/ (Payroll|Salary|Paycheck|Direct Deposit|Dir Dep)$/i, ''))).join(' and ');
   const budget = (words) => `<a href="#" id="hero-budget-link">${words}</a>`;
   const note = behind
     ? `Nothing imported after ${esc(dt(behind.through))}, ${behind.days} days ago. <button class="linkish" data-open-accounts>Bring it up to date</button> to see what's safe to spend.`
@@ -91,6 +109,8 @@ export function renderHero() {
       ? `You've spent more than this: a card you pay isn't here. <button class="linkish" data-open-accounts>Add the card</button>${cardsMissing(data).length === 1 ? ` or <button class="linkish" data-count-card="${esc(cardsMissing(data)[0].evidence.card)}">count its bill instead</button>` : ''} to see what's safe to spend.`
     : sent
       ? `${sent.now ? `${money(sent.sum)} you sent to people this month` : `The ${money(sent.sum)} or so you send people each month`} isn't counted yet. <button class="linkish" data-open-people>Say if it was spending</button> to see what's safe to spend.`
+    : lasts
+      ? `Pay from ${stopped} seems to have stopped. ${a.income > 0 ? `About ${money(a.income)} a month still comes in` : 'Nothing regular comes in now'}, and ${money(a.fixedExpenses)} goes on essentials. ${budget('Change these')} if that isn't right.`
     // Pay by Zelle counts as nothing until you say, which makes this too low.
     : data.people?.from?.length
       ? `${money(data.people.from.reduce((n, p) => n + p.total, 0))} ${data.people.from.length === 1 ? `from ${esc(data.people.from[0].name)}` : 'sent to you'} isn't counted as income. <button class="linkish" data-open-from>Say if it is</button>.`
@@ -103,6 +123,7 @@ export function renderHero() {
     // Payments to people count as nothing until you say, which makes this too high.
     : daily && data.people?.thisMonth > 0
       ? `${money(data.people.thisMonth)} you sent to people this month isn't counted yet. <button class="linkish" data-open-people>Say if it was spending</button>.`
+    : daily && stopped ? `Pay from ${stopped} seems to have stopped, so this goes by what still comes in.`
       : '';
 
   const change = a.projectedSpend - r.totals.spendLastMonth;
@@ -116,6 +137,7 @@ export function renderHero() {
     known && `About ${money(a.income)} comes in each month. ${money(a.fixedExpenses - (a.setAside || 0))} goes on essentials, ${data.cardsCounted ? 'like housing, groceries and the card bills you pay' : 'like housing, groceries, bills and getting around'}${a.setAside ? `. ${money(a.setAside)} is held back for bills that don't come every month, like ${a.setAsideFor.slice(0, 2).map(nameOf).join(' and ')}` : ''}${a.savingsTarget ? `, and ${money(a.savingsTarget)} is put aside for savings${a.savingsTargetInferred ? ', as you usually do' : ''}` : ''}. That leaves ${money(x.had)} for everything else: your extras.`,
     known && (x.left < 0 ? `You've spent ${money(x.used)} on extras so far, ${money(-x.left)} more than that.`
       : `You've spent ${money(x.used)} on extras so far, so ${money(x.left)} is left${r.daysLeft > 1 ? `: ${money(a.safeToSpendPerDay)} a day for ${r.daysLeft} days, counting today` : ' for today, the last day'}.`),
+    lasts && `${lasts.have > 0 ? `You have ${money(lasts.have)} in checking and savings here${lasts.owed ? `, less ${money(lasts.owed)} owed on cards` : ''}` : 'There is nothing in checking and savings here'}. Essentials take ${money(lasts.short)} a month more than comes in, so it would last ${monthsSaid(lasts.months)}. Anything you spend beyond essentials makes that shorter.`,
     `${money(r.totals.spendMTD)} has been spent in all: ${money(essentials)} on essentials and ${money(x.used)} on extras.`,
     !behind && !gap && !sent && `${month} should come to about ${money(a.projectedSpend)}${against}.`,
   ].filter(Boolean);
@@ -147,8 +169,8 @@ export function renderHero() {
 
   $('#hero').innerHTML = `
     <div class="stat">
-      <div class="label">${daily ? 'Safe to spend' : over ? `Spent on extras in ${esc(month)}` : `Spent in ${esc(month)}`}</div>
-      <div class="value">${daily ? `${safe}<span class="per"> ${r.daysLeft > 1 ? 'a day' : 'today'}</span>` : money(over ? x.used : r.totals.spendMTD)}</div>
+      <div class="label">${lasts ? 'On essentials alone, your money would last' : daily ? 'Safe to spend' : over ? `Spent on extras in ${esc(month)}` : `Spent in ${esc(month)}`}</div>
+      <div class="value">${lasts ? monthsSaid(lasts.months).replace(/^./, (c) => c.toUpperCase()) : daily ? `${safe}<span class="per"> ${r.daysLeft > 1 ? 'a day' : 'today'}</span>` : money(over ? x.used : r.totals.spendMTD)}</div>
       ${note ? `<div class="sub${behind ? ' stale-figure' : ''}">${note}</div>` : ''}
       ${missing ? `<div class="sub stale-figure">${missing}</div>` : ''}
       ${gone ? `<div class="sub stale-figure">${gone}</div>` : ''}
@@ -226,6 +248,7 @@ export const COACH_HEADINGS = {
   large_purchase: 'If it wasn\'t meant',
   new_merchant: 'What to check',
   income_missing: 'What to check',
+  income_stopped: 'What to do now',
   new_recurring: 'What to decide',
   trial_converted: 'What to decide',
   annual_renewal: 'What to decide',

@@ -82,6 +82,7 @@ once (rules version 7), and names you've given the merchant follow.
 | `fees_charged` | bank fees this month (usually refundable if you ask); foreign transaction fees aren't, so they're left to *Ways to save* |
 | `interest_charged` | card interest in the last 35 days, with what it has cost over the year. It isn't in `fees_charged` or *Ways to save*: a bank gives a fee back if you ask, and stops charging interest when the balance is paid |
 | `income_missing` | a paycheck that lands on a regular cadence hasn't, in rows from after the day it was due (an import that stops before payday says nothing) |
+| `income_stopped` | regular pay is ten days or more past due (fifteen when it comes monthly), in rows that run past the day, and no other paycheck has taken its place. See [When pay stops](#when-pay-stops) |
 | `card_missing` | an account here pays a credit card that isn't here, so what was bought with it is counted nowhere. It asks you to add the card or to count its bill instead, and can't be dismissed: dismissed, it left "$1,150 a day safe to spend" beside a $1,705 bill no total showed. Counted, each payment to that card is spending under *Card bills*, until another card is added and its purchases can count instead. While it stands, the Overview shows what's been spent rather than what's safe to spend, and Reports doesn't say "kept". Not said when it can't be told: the cards here don't have rows from both sides of the payment, or don't list payments |
 | `missing_rows` | a bank file gives a balance after every row (Chase checking does), and in the last hundred days that balance moved more than the rows here explain. It says between which days and by how much, and goes by itself once those days are added. Money that left this month is said beside the main figure too. An account a bank connection fills isn't held to this |
 | `spending_streak` | a category has run well above its own normal for a fortnight |
@@ -454,6 +455,19 @@ the weeks your data covers, not by the six-month window, so two months of
 history isn't read as a third of the spending. A day is named only when it
 runs at least a quarter above a typical day; otherwise the view says the
 week is even.
+
+### When pay stops
+
+*Safe to spend* goes by a usual month's income, so losing a job used to leave
+"$85 a day" standing for two months. Once regular pay is ten days or more past
+due (fifteen when it comes monthly), with rows from after the day, it isn't
+counted. What still comes in is, along with anything that has begun since and
+come twice, such as unemployment pay. If that is less than essentials take, the
+Overview shows how long the money in checking and savings would last instead:
+that money, less what is owed on cards, over what essentials take beyond what
+comes in, rounded down to a whole month. It counts essentials alone, and says so. An
+income you set yourself stands. A new paycheck of at least half the old one
+takes its place, and nothing is said. When the old pay comes back, so do the figures.
 
 ### Forecasting
 

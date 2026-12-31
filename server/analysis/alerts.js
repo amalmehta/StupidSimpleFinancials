@@ -19,7 +19,7 @@ export function detectIncomeRecurring(txns, asOf = today(), seen = new Map()) {
 }
 
 /** "Pay from Halvorsen Group Payroll" says pay twice. */
-const payerName = (name) => name.replace(/ (Payroll|Salary|Paycheck|Direct Deposit|Dir Dep)$/i, '');
+const payerName = (name) => name.replace(/ (Payroll|Salary|Paycheck|Dir(ect)?( Dep(osit)?)?)$/i, '');
 
 /** "Citi Card Online Payment" is what the bank calls paying your Citi Card. */
 const cardName = (merchant) => say(merchant).replace(/(?:\s+(?:online|web|auto|e|ach|payment|pmts?|pay|autopay|epay(?:ment)?|bill|thank|you|ppd|id))+$/i, '');
@@ -212,7 +212,7 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
 
   // ------------------------------------------------------------- moved home
   const home = aff.homeChange;
-  if (home && diffDays(asOf, home.since) <= 45) {
+  if (home && !home.same && diffDays(asOf, home.since) <= 45) {
     const more = round2(home.amount - home.was);
     out.push(alert({
       type: 'new_recurring',
@@ -236,8 +236,11 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
           key: `${r.merchant}:${f.date}`,
           date: f.date,
           severity: 'warn',
-          title: `${say(r.merchant)} raised its price ${f.pct}%`,
-          body: `From ${money(f.from)} to ${money(f.to)} on ${dateText(f.date, asOf)}. Charged ${howOften(r.cadence)}, that's ${about(f.annualImpact)} more a year.`,
+          // Rent isn't a price to shop around for, and what matters is that it's counted.
+          title: r.category === 'Housing' ? `Your home costs ${f.pct}% more now` : `${say(r.merchant)} raised its price ${f.pct}%`,
+          body: r.category === 'Housing'
+            ? `${say(r.merchant)} went from ${money(f.from)} to ${money(f.to)} on ${dateText(f.date, asOf)}, ${about(f.annualImpact)} more a year.${home?.name === r.merchant ? ` What's safe to spend counts the new amount.` : ''}`
+            : `From ${money(f.from)} to ${money(f.to)} on ${dateText(f.date, asOf)}. Charged ${howOften(r.cadence)}, that's ${about(f.annualImpact)} more a year.`,
           amount: -(f.to - f.from),
           category: r.category,
           evidence: { merchant: r.merchant, from: f.from, to: f.to, cadence: r.cadence },
@@ -412,6 +415,23 @@ export function buildAlerts(txns, report, settings, asOf = today(), precomputed 
       amount: -now,
       category: 'Fees',
       evidence: { transactions: lately.map((t) => t.id), year },
+    }));
+  }
+
+  // --------------------------------------------------------- pay that changed
+  const pay = aff.payChange;
+  if (pay && diffDays(asOf, pay.since) <= 45 && Math.abs(pay.now - pay.was) >= pay.was * 0.03) {
+    const less = pay.now < pay.was, by = about(Math.abs(pay.now - pay.was));
+    const who = payerName(say(pay.merchant));
+    out.push(alert({
+      type: 'income_changed',
+      key: `${pay.merchant}:${pay.since}`,
+      date: pay.since,
+      severity: less ? 'warn' : 'info',
+      title: `Your pay is now about ${about(pay.now)} a month`,
+      body: `${who} pays ${about(pay.each)} each time${pay.from === pay.merchant ? `, ${by} a month ${less ? 'less' : 'more'} than before` : `, ${by} a month ${less ? 'less' : 'more'} than ${payerName(say(pay.from))} did`}. What's safe to spend goes by the new pay.${pay.count < 2 ? ` That's from one paycheck, taking it to come as often as the old pay did.` : ''}`,
+      amount: round2(pay.now - pay.was),
+      evidence: { merchant: pay.merchant, from: pay.from, was: pay.was, now: pay.now, count: pay.count },
     }));
   }
 

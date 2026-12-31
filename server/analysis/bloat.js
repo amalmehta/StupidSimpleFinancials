@@ -269,7 +269,8 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
   // ------------------------------------- 4. quiet price creep
   for (const r of active) {
     const flag = r.flags.find((f) => f.type === 'price_increase');
-    if (!flag || claimed.has(r.merchant)) continue;
+    // Nor is rent: "look for cancel subscription in your landlord's settings".
+    if (!flag || claimed.has(r.merchant) || r.category === 'Housing') continue;
     // An electricity or insurance bill is not a subscription: there is no
     // "cancel subscription" in its settings and no app store behind it. Its
     // price moves with use, season and tariff, so the advice is the plan.

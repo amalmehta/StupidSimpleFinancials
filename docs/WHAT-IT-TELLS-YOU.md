@@ -82,6 +82,7 @@ once (rules version 7), and names you've given the merchant follow.
 | `fees_charged` | bank fees this month (usually refundable if you ask); foreign transaction fees aren't, so they're left to *Ways to save* |
 | `interest_charged` | card interest in the last 35 days, with what it has cost over the year. It isn't in `fees_charged` or *Ways to save*: a bank gives a fee back if you ask, and stops charging interest when the balance is paid |
 | `income_missing` | a paycheck that lands on a regular cadence hasn't, in rows from after the day it was due (an import that stops before payday says nothing) |
+| `income_changed` | a new job, or the same one, pays a different amount from before. See [When your pay or rent changes](#when-your-pay-or-rent-changes) |
 | `income_stopped` | regular pay is ten days or more past due (fifteen when it comes monthly), in rows that run past the day, and no other paycheck has taken its place. See [When pay stops](#when-pay-stops) |
 | `card_missing` | an account here pays a credit card that isn't here, so what was bought with it is counted nowhere. It asks you to add the card or to count its bill instead, and can't be dismissed: dismissed, it left "$1,150 a day safe to spend" beside a $1,705 bill no total showed. Counted, each payment to that card is spending under *Card bills*, until another card is added and its purchases can count instead. While it stands, the Overview shows what's been spent rather than what's safe to spend, and Reports doesn't say "kept". Not said when it can't be told: the cards here don't have rows from both sides of the payment, or don't list payments |
 | `missing_rows` | a bank file gives a balance after every row (Chase checking does), and in the last hundred days that balance moved more than the rows here explain. It says between which days and by how much, and goes by itself once those days are added. Money that left this month is said beside the main figure too. An account a bank connection fills isn't held to this |
@@ -467,8 +468,24 @@ come twice, such as unemployment pay. If that is less than essentials take, the
 Overview shows how long the money in checking and savings would last instead:
 that money, less what is owed on cards, over what essentials take beyond what
 comes in, rounded down to a whole month. It counts essentials alone, and says so. An
-income you set yourself stands. A new paycheck of at least half the old one
-takes its place, and nothing is said. When the old pay comes back, so do the figures.
+income you set yourself stands. When the old pay comes back, so do the figures.
+
+### When your pay or rent changes
+
+A usual month is the middle one of your last three, so a new job or a rent rise
+would take months to show. Instead:
+
+- **A new job** takes the old one's place once the old pay is more than five
+  days late and a paycheck of at least half as much has come from someone new.
+  Less is counted from the first paycheck, taking it to come as often as the old
+  one did; more waits for the second. The next payday is known from the second,
+  when it comes every week or every two.
+- **A raise or a cut** at the same job is counted once it has come twice
+  running, if it changes your pay by more than 3%.
+- **A rent or mortgage that goes up** is counted from its first payment; one
+  that goes down, from its second. It isn't listed under *Ways to save*.
+
+*How this is worked out* gives the new figure and the old one.
 
 ### When you change banks
 

@@ -324,7 +324,17 @@ export function coachFor(alert, ctx) {
 
     // What it adds a year is in the alert itself, worked out from how often it
     // charges. A second sum here took every charge for a monthly one.
+    case 'income_changed': {
+      return alert.amount >= 0 ? null : [
+        ...(alert.evidence?.count < 2 ? [`A first paycheck is often for part of the time. Once the next one is in, this is worked out again.`] : []),
+        `If less is coming in for good, look at Bills first: what comes every month is what adds up.`,
+      ];
+    }
     case 'price_increase': {
+      if (alert.category === 'Housing') return [
+        `If you rent, check it matches the notice you were given. Some landlords will take less for a longer lease.`,
+        `If it's a mortgage, the part for property tax and insurance is worked out again each year. Your lender's escrow letter says what changed.`,
+      ];
       return [
         `A price rise is a good moment to leave, or to ask for the old price.`,
         `Start to cancel and many will offer you the old price.`,

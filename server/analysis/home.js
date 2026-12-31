@@ -7,7 +7,7 @@
 // wasn't expected at all, three payments in.
 
 import { RENT_SIZED } from './checks.js';
-import { addMonthsKeepDay, diffDays, median, monthKey } from '../util.js';
+import { addMonthsKeepDay, diffDays, median, monthKey, stepIn } from '../util.js';
 
 const DEPOSIT = /\bDEP(OSIT)?\b/i;
 /** Held by a landlord, or handed back by one: not a month's rent. */
@@ -57,6 +57,29 @@ export function homeNow(txns, asOf) {
 }
 
 /**
+ * The same home for more or less: a rent put up in December was counted at the
+ * old amount until February. One payment is enough to believe a rise; a fall
+ * has to come twice, since it may be a part payment.
+ */
+export function rentStep(txns, asOf) {
+  const by = new Map();
+  for (const t of txns) {
+    if (t.date > asOf || !(t.amount < 0) || t.category !== 'Housing' || isDeposit(t) || t.returnedOn) continue;
+    by.set(t.merchant, [...(by.get(t.merchant) || []), t]);
+  }
+  let found = null;
+  for (const [merchant, list] of by) {
+    const rows = list.sort((a, b) => (a.date < b.date ? -1 : 1)).slice(-8);
+    const step = stepIn(rows.map((t) => ({ ...t, amount: -t.amount })));
+    if (!step || step.was < RENT_SIZED || step.now > step.was * 1.6 || step.now < step.was * 0.5) continue;
+    if (step.now < step.was && step.rows.length < 2) continue;
+    if (rows.slice(1).some((t, i) => { const gap = diffDays(t.date, rows[i].date); return gap < 24 || gap > 38; })) continue;
+    if (!found || step.left > found.left) found = { from: merchant, to: merchant, was: step.was, amount: step.now, left: step.left, rows: rows.slice(-step.rows.length) };
+  }
+  return found;
+}
+
+/**
  * The months behind this one as they would be at the new place, to tell a
  * usual month from. This month is left as it is.
  */
@@ -78,4 +101,4 @@ export function asIfHome(txns, home, asOf) {
 
 /** Said beside the figures while it still changes them. */
 export const homeChange = (home, asOf) => (home && diffDays(asOf, home.left) <= RECENT && Math.abs(home.amount - home.was) >= 5
-  ? { name: home.to, amount: home.amount, was: home.was, since: home.rows[0].date } : null);
+  ? { name: home.to, amount: home.amount, was: home.was, since: home.rows[0].date, same: home.from === home.to } : null);

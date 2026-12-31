@@ -221,6 +221,18 @@ export function buildUpcoming(recurring, asOf = today(), days = 30) {
  * 31st made that "payday": the sum stopped there, a day before the rent. Pay is
  * at least a tenth of what usually comes in, whether that repeats or not.
  */
+/**
+ * A new job's next payday. Pay is known from its third time; with the old job
+ * paying as often, two are enough to say when the next one is.
+ */
+export function withNewJob(income, report, asOf = today()) {
+  const c = report.affordability?.payChange;
+  if (!c || c.count < 2 || c.from === c.merchant || income.some((r) => r.merchant === c.merchant)) return income;
+  const every = [7, 14].find((n) => Math.abs(c.days - n) <= 1);
+  if (!every || diffDays(asOf, c.last) > every + 5) return income;
+  return [...income, { merchant: c.merchant, accountId: c.into, typicalAmount: c.each, cadence: every === 7 ? 'weekly' : 'biweekly', cadenceDays: every, nextExpected: addDays(c.last, every), flags: [] }];
+}
+
 export function paydays(income, report = {}) {
   const monthly = (r) => (r.typicalAmount || 0) * (30.4 / (r.cadenceDays || 30.4));
   const usual = Math.max(report.baseline?.income || 0, ...income.map(monthly));

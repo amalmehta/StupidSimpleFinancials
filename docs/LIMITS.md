@@ -81,6 +81,9 @@ Related: [what it tells you](WHAT-IT-TELLS-YOU.md) ·
   amount is expected, since nothing says you won't pay both. Rent in two homes
   at once is two bills. A deposit you pay counts as an extra in the month it
   leaves, and one handed back comes off Housing in the month it arrives.
+- **A new job's pay is judged from very little.** One smaller paycheck is taken
+  to come as often as the old pay did, so if the first is for part of the time,
+  or the new job pays monthly, the figure is off until the second.
 - **Pay that stops is noticed ten days after it was due**, or fifteen if it
   comes monthly. Until then the old figure stands. Severance looks like pay,
   so it puts this off. Unemployment pay counts once it has come twice.

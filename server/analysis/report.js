@@ -2,8 +2,8 @@
 // "can I actually afford this?" answerable with one number.
 
 import { isEssential, isIncome, isPay, isTransfer } from './categorize.js';
-import { asIfHome, homeChange, homeNow } from './home.js';
-import { aDay, daysInMonth, diffDays, lastMonths, median, monthKey, monthLabel, monthLabelShort, round2, sum, today } from '../util.js';
+import { asIfHome, homeChange, homeNow, rentStep } from './home.js';
+import { aDay, daysInMonth, diffDays, lastMonths, median, monthKey, monthLabel, monthLabelShort, round2, stepIn, sum, today } from '../util.js';
 import { addMoney, sumMoney } from '../money.js';
 import { normalizeAccount } from './networth.js';
 import { activeRecurring, detectRecurring } from './recurring.js';
@@ -224,8 +224,12 @@ const flip = (t) => ({ ...t, amount: -t.amount });
  * It has stopped once it is well past its day, in the rows that are here for
  * the account it lands in, and no other paycheck has taken its place. It counts
  * again by itself when it comes. A small sum on the side stopping changes little.
- * @returns {{stopped: Array<{merchant, last, typical, cadence}>, replaced: string[], income: number|null}}
- *   `income` is what a month brings without it; null when nothing has stopped
+ *
+ * Pay that changed is counted at what it is now: a new job for $1,250 a month
+ * less was counted at the old pay for two months, "$560 a day" safe with $247
+ * there. Less is believed from the first paycheck, more from the second.
+ * @returns {{stopped: Array<{merchant, last, typical, cadence}>, replaced: string[], changed: Array<object>, income: number|null}}
+ *   `income` is what a month brings now; null when nothing has stopped or changed
  */
 export function payNow(txns, months, usual, asOf = today()) {
   const rows = txns.filter(isEarning);
@@ -233,19 +237,43 @@ export function payNow(txns, months, usual, asOf = today()) {
   for (const t of txns) if (t.date <= asOf && !(lastRow.get(t.accountId) >= t.date)) lastRow.set(t.accountId, t.date);
   const stopped = [];
   const replaced = [];
+  const changed = [];
+  const byDate = (a, b) => (a.date < b.date ? -1 : 1);
+  const times = (days) => Math.max(1, Math.round(30.4 / days));
+  // A usual month has the old pay in it only while the old pay was in one of them.
+  const counts = (date) => months.length && monthKey(date) >= [...months].sort()[0];
   for (const r of detectRecurring(rows.map(flip), asOf)) {
     if (r.count < 3 || r.typicalAmount < 200 || r.cadenceDays > 35 || r.typicalAmount * (30.4 / r.cadenceDays) < usual / 4) continue;
-    const last = rows.filter((t) => t.merchant === r.merchant).reduce((a, b) => (b.date > a.date ? b : a));
-    if (diffDays(lastRow.get(last.accountId), r.nextExpected) <= (r.cadenceDays <= 16 ? 10 : 15)) continue;
-    const next = rows.some((t) => t.date > last.date && t.merchant !== r.merchant && isPay(t.description, t.amount)
+    const mine = rows.filter((t) => t.merchant === r.merchant).sort(byDate);
+    const last = mine.at(-1);
+    const same = { days: r.cadenceDays, cadence: r.cadence, into: last.accountId };
+    const overdue = diffDays(lastRow.get(last.accountId), r.nextExpected);
+    const next = overdue <= 5 ? null : rows.filter((t) => t.date > last.date && t.merchant !== r.merchant && isPay(t.description, t.amount)
       && !BENEFIT.test(t.description) && t.amount >= r.typicalAmount / 2
-      && !rows.some((x) => x.merchant === t.merchant && x.date <= last.date));
-    if (next) replaced.push(r.merchant);
-    else if (months.includes(monthKey(last.date))) stopped.push({ merchant: r.merchant, last: last.date, typical: r.typicalAmount, cadence: r.cadence });
+      && !rows.some((x) => x.merchant === t.merchant && x.date <= last.date)).sort(byDate)[0];
+    if (next) {
+      replaced.push(r.merchant);
+      if (!counts(last.date)) continue;
+      const list = rows.filter((t) => t.merchant === next.merchant).sort(byDate);
+      const days = list.length > 1 ? Math.max(7, diffDays(list.at(-1).date, list[0].date) / (list.length - 1)) : r.cadenceDays;
+      // The first is often for part of the time, or has something extra in it.
+      const each = list.length < 3 ? list.at(-1).amount : median(list.slice(-3).map((t) => t.amount));
+      const was = round2(r.typicalAmount * times(r.cadenceDays)), now = round2(each * times(days));
+      if (list.length < 2 && now > was) continue;
+      changed.push({ ...same, from: r.merchant, merchant: next.merchant, was, now, each, count: list.length, since: list[0].date, last: list.at(-1).date, days, into: list.at(-1).accountId });
+      continue;
+    }
+    if (overdue <= (r.cadenceDays <= 16 ? 10 : 15)) {
+      // The same employer, more or less than before, twice running.
+      const step = stepIn(mine.slice(-10), 2, 0.03);
+      if (step && counts(step.left)) changed.push({ ...same, from: r.merchant, merchant: r.merchant, was: round2(step.was * times(r.cadenceDays)), now: round2(step.now * times(r.cadenceDays)), each: step.now, count: step.rows.length, since: step.rows[0].date, last: last.date });
+      continue;
+    }
+    if (months.includes(monthKey(last.date))) stopped.push({ merchant: r.merchant, last: last.date, typical: r.typicalAmount, cadence: r.cadence });
   }
-  if (!stopped.length) return { stopped, replaced, income: null };
+  if (!stopped.length && !changed.length) return { stopped, replaced, changed, income: null };
 
-  const gone = new Set(stopped.map((s) => s.merchant));
+  const gone = new Set([...stopped.map((s) => s.merchant), ...changed.flatMap((c) => [c.from, c.merchant])]);
   const still = txns.filter((t) => !(isEarning(t) && gone.has(t.merchant)));
   // What began since, twice or more: unemployment pay, before it has come often enough to be a habit.
   const since = stopped.reduce((d, s) => (s.last < d ? s.last : d), asOf);
@@ -259,7 +287,7 @@ export function payNow(txns, months, usual, asOf = today()) {
     begun = addMoney(begun, (sumMoney(list, (t) => t.amount) / list.length) * Math.max(1, Math.round(30.4 / gap)));
   }
   const income = Math.max(median(buildMonthly(still, months).map((m) => m.income)), steadyPay(still, asOf), begun);
-  return { stopped, replaced, income: Math.min(round2(income), usual) };
+  return { stopped, replaced, changed, income: round2(Math.min(income, usual) + sumMoney(changed, (c) => c.now)) };
 }
 
 /**
@@ -314,7 +342,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today(), r
 
   // --- Baselines from the trailing completed months (median = spike-resistant).
   // After a move, those months as they would be at the new place.
-  const home = homeNow(txns, asOf);
+  const home = homeNow(txns, asOf) || rentStep(txns, asOf);
   const lately = asIfHome(txns, home, asOf);
   const asUsual = lately === txns ? monthly : buildMonthly(lately, months);
   const baselineWindow = asUsual.slice(0, -1).slice(-3).filter(usable);
@@ -327,7 +355,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today(), r
     monthsUsed: baselineWindow.length,
   };
   if (baseline.monthsUsed) baseline.income = Math.max(baseline.income, steadyPay(txns, asOf));
-  const pay = baseline.monthsUsed && baseline.income > 0 ? payNow(txns, baselineWindow.map((m) => m.key), baseline.income, asOf) : { stopped: [], replaced: [], income: null };
+  const pay = baseline.monthsUsed && baseline.income > 0 ? payNow(txns, baselineWindow.map((m) => m.key), baseline.income, asOf) : { stopped: [], replaced: [], changed: [], income: null };
   const allCats = new Set(monthly.flatMap((m) => Object.keys(m.byCategory)));
   for (const cat of allCats) {
     baseline.byCategory[cat] = round2(median(baselineWindow.map((m) => m.byCategory[cat] || 0)));
@@ -504,6 +532,7 @@ export function buildReport(txns, settings = DEFAULT_SETTINGS, asOf = today(), r
       incomeInferred: !incomeSet,
       payStopped: pay.stopped,
       payReplaced: pay.replaced,
+      payChange: incomeSet ? null : pay.changed[0] || null,
       fixedExpenses,
       fixedExpensesInferred: !fixedSet,
       homeChange: fixedSet ? null : homeChange(home, asOf),

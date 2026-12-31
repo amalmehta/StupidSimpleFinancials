@@ -9,7 +9,7 @@ import { activeRecurring, detectRecurring, findOverlaps, subscriptionsOnly, comm
 import { buildReport, buildMonthly, accountSummary } from '../server/analysis/report.js';
 import { guessBills } from '../server/analysis/checks.js';
 import { homeNow } from '../server/analysis/home.js';
-import { buildUpcoming } from '../server/analysis/insights.js';
+import { buildUpcoming, withNewJob } from '../server/analysis/insights.js';
 import { buildBudget } from '../server/analysis/budget.js';
 import { buildAlerts, detectIncomeRecurring } from '../server/analysis/alerts.js';
 import { dueNotifications, digest } from '../server/dashboard.js';
@@ -1559,6 +1559,40 @@ test('a new job takes the place of the old one, and nothing is late', () => {
   assert.deepEqual(alerts, []);
 });
 
+test('a new job for less counts from its first paycheck, one for more from its second', () => {
+  const job = (n, amount, asOf, settings) => payOf(laidOff('2026-11-13', asOf, ['2026-12-04', '2026-12-18', '2027-01-01'].slice(0, n).map((d) => [d, 'BLUEPEAK SOFTWARE DIRECT DEP PPD ID: 94', amount])), asOf, settings);
+  const less = job(1, 1985, '2026-12-08');
+  assert.equal(less.a.income, 3970, 'was 4,972');
+  assert.deepEqual(less.alerts.map((x) => [x.type, x.severity, x.title]), [['income_changed', 'warn', 'Your pay is now about $3,970 a month']], 'and the old pay is not called late');
+  assert.match(less.alerts[0].body, /^Bluepeak Software pays \$1,985 each time, \$1,002 a month less than HALVORSEN GROUP did\. .*from one paycheck/i);
+  assert.equal(job(1, 3300, '2026-12-08').a.income, 4972, 'more waits for the second');
+  const more = job(2, 3300, '2026-12-20');
+  assert.deepEqual([more.a.income, more.alerts[0].severity], [6600, 'info']);
+  // Your own figure stands, and nothing says otherwise.
+  const set = job(2, 1985, '2026-12-20', { monthlyIncome: 5000 });
+  assert.deepEqual([set.a.income, set.alerts], [5000, []]);
+  // Someone else's pay in the same home goes on as it was.
+  const pair = Array.from({ length: 8 }, (_, i) => [`2026-${String(i + 5).padStart(2, '0')}-05`, 'CITY SCHOOLS PAYROLL', 2000]);
+  const rows = laidOff('2026-11-13', '2026-12-20', [...pair, ['2026-12-04', 'BLUEPEAK SOFTWARE DIRECT DEP', 1985], ['2026-12-18', 'BLUEPEAK SOFTWARE DIRECT DEP', 1985]]);
+  assert.equal(payOf(rows, '2026-12-20').a.income, 5970);
+  // The next payday is known from two.
+  const report = buildReport(rows, {}, '2026-12-20');
+  assert.deepEqual(withNewJob([], report, '2026-12-20').map((r) => [r.nextExpected, r.typicalAmount]), [['2027-01-01', 1985]]);
+});
+
+test('a raise or a cut from the same employer counts once it has come twice', () => {
+  const at = (n, amount, asOf) => {
+    const rows = laidOff('2026-12-18', asOf).map((t) => (t.amount > 0 && t.date > addDays('2026-12-18', -14 * n) ? { ...t, amount } : t));
+    return payOf(rows, asOf);
+  };
+  assert.equal(at(1, 2100, '2026-12-20').a.income, 4972, 'one short paycheck may be a day off unpaid');
+  assert.equal(at(2, 2100, '2026-12-20').a.income, 4200);
+  const raise = at(2, 2700, '2026-12-20');
+  assert.equal(raise.a.income, 5400);
+  assert.match(raise.alerts[0].body, /\$428 a month more than before\. What's safe to spend goes by the new pay\.$/);
+  assert.deepEqual(at(2, 2520, '2026-12-20').alerts, [], 'a few dollars of tax is not news');
+});
+
 test('late pay is only late, and old rows never say it stopped', () => {
   // Due October 23rd; ten days on it is late, and still counted on.
   const late = payOf(laidOff('2026-10-09', '2026-11-02'), '2026-11-02');
@@ -1611,6 +1645,20 @@ test('after a move, a usual month has the new rent in it, and the new rent is a 
   // A mortgage passed to another company, the same amount: nothing to say, and one bill.
   const loan = at('2026-12-20', [['2026-12-02', 'MR COOPER', -1650]]);
   assert.deepEqual([loan.a.fixedExpenses, loan.a.homeChange, loan.bills], [2250, null, [['MR COOPER', 1650, '2027-01-02']]]);
+});
+
+test('a rent rise is counted from its first payment, and is not something to cancel', () => {
+  const at = (amounts, asOf) => {
+    const rows = movedHome(amounts.map((n, i) => [['2026-12-01', '2027-01-01'][i], 'PARKVIEW', -n]), { until: asOf }), recurring = detectRecurring(rows, asOf), report = buildReport(rows, {}, asOf, recurring);
+    return { a: report.affordability, housing: report.baseline.byCategory.Housing, waste: findBloat(rows, recurring, report, {}, {}, asOf).items, flags: buildAlerts(rows, report, {}, asOf, { recurring }).alerts.filter((x) => x.category === 'Housing') };
+  };
+  const up = at([1890], '2026-12-10');
+  assert.deepEqual([up.a.fixedExpenses, up.housing, at([1650], '2026-12-10').a.fixedExpenses], [2490, 1890, 2250]);
+  assert.deepEqual(up.flags.map((f) => f.title), ['Your home costs 15% more now'], 'said once');
+  assert.match(up.flags[0].body, /^Parkview went from \$1,650\.00 to \$1,890\.00 on Dec 1, \$2,880 more a year\. What's safe to spend counts the new amount\.$/i);
+  assert.deepEqual(up.waste, []);
+  assert.deepEqual([at([1500], '2026-12-10').a.fixedExpenses, at([1500, 1500], '2027-01-10').a.fixedExpenses], [2250, 2100], 'less has to come twice');
+  assert.equal(at([4000], '2026-12-10').a.fixedExpenses, 2250, 'months paid ahead are not a rise');
 });
 
 test('a second housing payment is not a move while the first goes on, or when it is late', () => {

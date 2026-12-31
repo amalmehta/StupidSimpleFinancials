@@ -224,6 +224,22 @@ export function sum(arr, fn = (x) => x) {
   return t;
 }
 
+/**
+ * A lasting change in the same payment: at least three alike, then `after` or
+ * more alike at another amount. Null when the latest is no different.
+ * @param {Array<{date: string, amount: number}>} rows  oldest first, amounts above zero
+ */
+export function stepIn(rows, after = 1, apart = 0.02) {
+  const like = (a, b) => Math.abs(a - b) <= Math.max(a, b) * 0.02;
+  const now = rows.at(-1)?.amount;
+  let i = rows.length - 1;
+  while (i > 0 && like(rows[i - 1].amount, now)) i--;
+  const old = rows.slice(Math.max(0, i - 3), i);
+  if (rows.length - i < after || old.length < 3 || !old.every((r) => like(r.amount, old.at(-1).amount))) return null;
+  const was = old.at(-1).amount;
+  return Math.abs(now - was) > was * apart ? { was, now, left: old.at(-1).date, rows: rows.slice(i) } : null;
+}
+
 export function median(nums) {
   if (!nums.length) return 0;
   const s = [...nums].sort((a, b) => a - b);

@@ -101,7 +101,7 @@ export function renderHero() {
   const safe = money(r.daysLeft > 1 ? a.safeToSpendPerDay : Math.max(0, x.left));
 
   const lasts = lastsFor(data);
-  const stopped = (a.payStopped || []).map((s) => esc(nameOf(s.merchant).replace(/ (Payroll|Salary|Paycheck|Direct Deposit|Dir Dep)$/i, ''))).join(' and ');
+  const stopped = (a.payStopped || []).map((s) => esc(payer(s.merchant))).join(' and ');
   const budget = (words) => `<a href="#" id="hero-budget-link">${words}</a>`;
   const note = behind
     ? `Nothing imported after ${esc(dt(behind.through))}, ${behind.days} days ago. <button class="linkish" data-open-accounts>Bring it up to date</button> to see what's safe to spend.`
@@ -135,6 +135,7 @@ export function renderHero() {
   const essentials = rest(r.totals.spendMTD, a.discretionaryMTD);
   const workings = [
     known && `About ${money(a.income)} comes in each month. ${money(a.fixedExpenses - (a.setAside || 0))} goes on essentials, ${data.cardsCounted ? 'like housing, groceries and the card bills you pay' : 'like housing, groceries, bills and getting around'}${a.setAside ? `. ${money(a.setAside)} is held back for bills that don't come every month, like ${a.setAsideFor.slice(0, 2).map(nameOf).join(' and ')}` : ''}${a.savingsTarget ? `, and ${money(a.savingsTarget)} is put aside for savings${a.savingsTargetInferred ? ', as you usually do' : ''}` : ''}. That leaves ${money(x.had)} for everything else: your extras.`,
+    known && a.payChange && Math.abs(a.payChange.now - a.payChange.was) >= 5 && `Your pay is counted at ${money(a.payChange.now)} a month, what ${payer(a.payChange.merchant)} pays now, not the ${money(a.payChange.was)} ${a.payChange.from === a.payChange.merchant ? 'it was before' : `${payer(a.payChange.from)} did`}.`,
     known && a.homeChange && `Your home is counted at ${money(a.homeChange.amount)} a month, what you pay ${nameOf(a.homeChange.name)} now, not the ${money(a.homeChange.was)} it was before.`,
     known && (x.left < 0 ? `You've spent ${money(x.used)} on extras so far, ${money(-x.left)} more than that.`
       : `You've spent ${money(x.used)} on extras so far, so ${money(x.left)} is left${r.daysLeft > 1 ? `: ${money(a.safeToSpendPerDay)} a day for ${r.daysLeft} days, counting today` : ' for today, the last day'}.`),
@@ -250,6 +251,7 @@ export const COACH_HEADINGS = {
   new_merchant: 'What to check',
   income_missing: 'What to check',
   income_stopped: 'What to do now',
+  income_changed: 'What to do now',
   new_recurring: 'What to decide',
   trial_converted: 'What to decide',
   annual_renewal: 'What to decide',
@@ -260,7 +262,7 @@ export const COACH_HEADINGS = {
 export function coachBlock(a) {
   const steps = a.coach || a.review;
   if (!steps || !steps.length) return '';
-  const heading = a.review ? 'How to think about this' : (COACH_HEADINGS[a.type] || 'What to do');
+  const heading = a.review ? 'How to think about this' : ((a.category !== 'Housing' && COACH_HEADINGS[a.type]) || 'What to do');
   const links = (a.evidence?.headlines || []).filter((h) => h.url);
 
   return `<div class="coach">
@@ -645,6 +647,9 @@ export function paydayLine(d = data) {
       <div class="meta">${money(r.available)} in checking and savings${r.incomeToday > 0 ? ` and ${money(r.incomeToday)} of pay due today` : ''}${r.incomeSince > 0 ? ` and ${money(r.incomeSince)} of pay due since your last download` : ''}${uses.length ? `, less ${uses.length < 3 ? uses.join(' and ') : `${uses.slice(0, -1).join(', ')} and ${uses[uses.length - 1]}`}` : ''}.${later}${back}${onCard}${r.owedOnCards > 0 ? ` You also owe ${money(r.owedOnCards)} on cards.` : r.cardsUnknown ? ' What you owe on cards comes out of that too.' : ''}</div>
     </div>`;
 }
+
+/** Who pays you, without the bank's word for pay. */
+const payer = (merchant) => nameOf(merchant).replace(/ (Payroll|Salary|Paycheck|Dir(ect)?( Dep(osit)?)?)$/i, '');
 
 /** One charge that is on its way: what, when, how much. */
 function dueRow(i) {

@@ -14,7 +14,7 @@ import { findBloat, buildBloatAlerts, applyQueueDecisions, cleanupCovering, sett
 import { detectRecurring, activeRecurring } from './analysis/recurring.js';
 import { buildBudget, buildGoals, suggestBudgets } from './analysis/budget.js';
 import { buildNetWorth, buildDebtPayoff, makeSnapshot, investmentIds } from './analysis/networth.js';
-import { buildUpcoming, buildRunway } from './analysis/insights.js';
+import { buildUpcoming, buildRunway, withNewJob } from './analysis/insights.js';
 import { advancesOwed, cardPayments, regularMoves } from './analysis/card-payments.js';
 import { cardsNotHere, findTransferPairs, movesToAsk, paidInto, transferPartners } from './analysis/transfers.js';
 import { attachCoaching, buildRunAlerts, findSpendingRuns } from './analysis/coach.js';
@@ -168,7 +168,7 @@ function compute(store, asOf) {
   const bankBills = paidByCard.size ? withoutCancelled(detectRecurring(fromBank, asOf, seen).filter((r) => !notBills[r.merchant]), store.cleanup) : recurring;
   const runway = buildRunway(allAccounts, paidByCard.size ? buildUpcoming(bankBills, asOf, 30) : upcoming,
     paidByCard.size ? buildReport(fromBank, settings, asOf) : report,
-    incomeRecurring, asOf, activeRecurring(bankBills).filter((r) => r.kind !== 'regular'), toCards, movesOut, advances, paidBack(transactions, asOf.slice(0, 7)));
+    withNewJob(incomeRecurring, report, asOf), asOf, activeRecurring(bankBills).filter((r) => r.kind !== 'regular'), toCards, movesOut, advances, paidBack(transactions, asOf.slice(0, 7)));
   const transfers = findTransferPairs(transactions);
   const moves = movesToAsk(transactions, store.state.moves || {}, store.state.overrides || {});
   // One question at a time about a row: not also who it was paid to.

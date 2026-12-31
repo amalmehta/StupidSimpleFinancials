@@ -141,7 +141,8 @@ test('two accounts with one card number are offered as one, and joined, with Und
   await run(`$$('#ask-choices button').at(-1).click();`);
   await until(`$$('.toast').some((t) => /Joined into one account/.test(t.textContent))`, 'joined');
   assert.deepEqual((await dashboard()).accounts.map((a) => `${a.name} ${a.count}`), ['Citi Card ··5150 old 3']);
-  assert.equal(await run(`const b = $('.toast-undo').getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.className || '';`), 'linkish toast-undo', 'on top of the window, where it can be pressed');
+  // Once it has slid in: on a busy computer it was still on its way.
+  await until(`(() => { const b = $('.toast-undo').getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.className === 'linkish toast-undo'; })()`, 'Undo on top of the window, where it can be pressed');
   await undoFromToast();
   assert.deepEqual((await dashboard()).accounts.map((a) => a.count).sort(), [1, 2]);
   for (const id of ['j-old', 'j-new']) await run(`const { api, apply } = await import('/js/load.js'); apply(await api('/api/accounts/remove', { accountId: '${id}' }));`);

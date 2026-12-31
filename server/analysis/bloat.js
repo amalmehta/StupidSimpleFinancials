@@ -61,10 +61,32 @@ export const judgementId = (merchant) => hashId('judge', merchant);
 export function settledMerchants(cleanup = {}) {
   const out = new Set();
   for (const entry of Object.values(cleanup)) {
-    if (!['cancelled', 'still_billing', 'verified'].includes(entry.status)) continue;
-    for (const m of entry.watch?.merchants || (entry.merchant ? [entry.merchant] : [])) out.add(m);
+    if (!['cancelled', 'still_billing', 'verified'].includes(entry.status) || doneNotCancelled(entry)) continue;
+    for (const m of merchantsOf(entry)) out.add(m);
   }
   return out;
+}
+
+const merchantsOf = (entry) => entry.watch?.merchants || (entry.merchant ? [entry.merchant] : []);
+
+/** A price talked down or fees asked back: done, but the charge itself goes on. */
+const doneNotCancelled = (entry) => !!entry.watch?.category || entry.watch?.minAmount != null;
+
+/**
+ * What you said you cancelled stops being expected that day, not once it has
+ * missed a payment. One that charges again after that is expected again.
+ */
+export function withoutCancelled(recurring, cleanup = {}) {
+  const on = new Map();
+  for (const entry of Object.values(cleanup)) {
+    if (entry.status !== 'cancelled' || !entry.cancelledOn || doneNotCancelled(entry)) continue;
+    for (const m of merchantsOf(entry)) if (!(on.get(m) > entry.cancelledOn)) on.set(m, entry.cancelledOn);
+  }
+  return recurring.map((r) => {
+    const cancelledOn = on.get(r.merchant);
+    if (!cancelledOn || r.lastCharge > addDays(cancelledOn, GRACE_DAYS)) return r;
+    return { ...r, flags: [...r.flags.filter((f) => f.type !== 'lapsed'), { type: 'lapsed', lastCharge: r.lastCharge, cancelledOn }] };
+  });
 }
 
 /**
@@ -112,8 +134,9 @@ export function cleanupCovering(alert, bloat) {
  * @param {object} settings
  * @param {object} cleanup     persisted decisions, keyed by item id
  * @param {string} asOf
+ * @param {Map}    seen        how far each account's rows go
  */
-export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf = today()) {
+export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf = today(), seen = new Map()) {
   const found = [];
   // assessUsage scans every transaction for a merchant's companion activity.
   // Three separate passes used to call it for the same subscriptions.
@@ -134,7 +157,8 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
   // Anything already dealt with is off the table: don't tell someone to cancel
   // a service they cancelled last month, even if it is still charging them —
   // that one is tracked as a zombie, not re-recommended.
-  const claimed = settledMerchants(cleanup);
+  const settled = settledMerchants(cleanup);
+  const claimed = new Set(settled);
   // Savings already counted for a merchant that is still running (a price rise
   // recovered, say). If that merchant is later proposed for cancellation, the
   // amount already counted is deducted so the totals never overstate.
@@ -378,10 +402,12 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
   // statement can't carry: "not used" makes it a counted finding, "used"
   // takes it out of the pile still waiting for an answer.
   for (const r of subs) {
-    if (found.some((f) => f.merchant === r.merchant)) continue;
+    if (settled.has(r.merchant) || found.some((f) => f.merchant === r.merchant)) continue;
     if (usageOf(r)) continue;
     const verdict = cleanup[judgementId(r.merchant)]?.verdict || null;
     if (verdict === 'unused' && !claimed.has(r.merchant)) {
+      // Kept after all: "You don't use Adobe" under "you decided to keep" argued with them.
+      const kept = cleanup[itemId('self_reported_unused', r.merchant)]?.status === 'kept';
       add({
         kind: 'self_reported_unused',
         key: r.merchant,
@@ -393,8 +419,8 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
         annualCost: r.annualCost,
         annualSaving: r.annualCost,
         wasted: 0,
-        title: `You don't use ${say(r.merchant)}`,
-        reason: `${money(r.typicalAmount)} ${howOften(r.cadence)}, ${about(r.annualCost)} a year, last charged ${dateText(r.lastCharge, asOf)}. You said so yourself.`,
+        title: kept ? say(r.merchant) : `You don't use ${say(r.merchant)}`,
+        reason: `${money(r.typicalAmount)} ${howOften(r.cadence)}, ${about(r.annualCost)} a year, last charged ${dateText(r.lastCharge, asOf)}.${kept ? '' : ' You said so yourself.'}`,
         evidence: { judged: true, charges: r.count },
         action: cancelRoute(r.merchant, r.displayName),
         recurring: snapshot(r),
@@ -420,13 +446,21 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
   // ---------------- did the cancellations actually take?
   const zombies = [];
   const verified = [];
+  const pending = [];
   for (const [id, entry] of Object.entries(cleanup)) {
     if (!['cancelled', 'verified', 'still_billing'].includes(entry.status)) continue;
-    const outcome = checkCancellation(entry, txns, asOf);
-    const record = { id, ...entry, ...outcome };
-    if (outcome.status === 'still_billing') zombies.push(record);
+    const outcome = checkCancellation(entry, txns, asOf, seen);
+    const record = { id, ...entry, ...outcome, merchants: merchantsOf(entry), cancelled: !doneNotCancelled(entry) };
+    if (outcome.status === 'still_billing') zombies.push({ ...record, ...stillCharging(record, asOf) });
     if (outcome.status === 'verified') verified.push(record);
+    if (outcome.status === 'cancelled') pending.push(record);
   }
+  // What you said is done, newest first: once cancelled it leaves every list
+  // above, and with nothing in its place the button looked like it had failed.
+  const done = [...pending, ...verified.filter((v) => v.cancelledOn >= addDays(asOf, -365))]
+    .sort((a, b) => ((a.status === 'verified') - (b.status === 'verified')) || (a.cancelledOn < b.cancelledOn ? 1 : -1))
+    .map(({ id, merchant, merchants, cancelled, status, annualCost, cancelledOn, nextCheck, behind, category }) =>
+      ({ id, merchant, merchants, cancelled, status, annualCost: annualCost || 0, cancelledOn, nextCheck, behind, category }));
 
   found.sort((a, b) =>
     (CONFIDENCE_RANK[a.confidence] - CONFIDENCE_RANK[b.confidence]) || (b.annualSaving - a.annualSaving));
@@ -444,6 +478,7 @@ export function findBloat(txns, recurring, report, settings, cleanup = {}, asOf 
     review,
     zombies,
     verified,
+    done,
     totals: {
       identifiedAnnual: round2(totalOf(open) + totalOf(queued)),
       availableAnnual: totalOf(open),
@@ -504,18 +539,21 @@ function snapshot(r) {
  * Did a cancellation actually take? Three answers: still billing (the merchant
  * ignored you), verified (a full billing cycle passed in silence), or pending.
  */
-export function checkCancellation(entry, txns, asOf = today()) {
+export function checkCancellation(entry, txns, asOf = today(), seen = new Map()) {
   const cancelledOn = entry.cancelledOn;
   const watch = entry.watch || (entry.merchant ? { merchants: [entry.merchant] } : null);
   if (!watch || !cancelledOn) return { status: entry.status };
 
   const effectiveFrom = addDays(cancelledOn, GRACE_DAYS);
-  const laterCharges = chargesMatching(watch, txns).filter((t) => t.date > effectiveFrom);
+  const charges = chargesMatching(watch, txns);
+  const laterCharges = charges.filter((t) => t.date > effectiveFrom);
+  const last = charges[charges.length - 1];
+  const category = watch.category || last?.category;
 
   if (laterCharges.length) {
-    const last = laterCharges[laterCharges.length - 1];
     return {
       status: 'still_billing',
+      category,
       chargedSince: round2(laterCharges.reduce((s, t) => s + Math.abs(t.amount), 0)),
       chargeCount: laterCharges.length,
       lastChargeDate: last.date,
@@ -524,12 +562,14 @@ export function checkCancellation(entry, txns, asOf = today()) {
     };
   }
 
-  // Silence only proves anything once a full billing cycle has gone by.
+  // Silence only proves anything once a full billing cycle has gone by, in
+  // rows that go that far: with no file added since, "saved" was a guess.
   const dueBy = addDays(cancelledOn, (entry.cadenceDays || 30) + GRACE_DAYS);
-  if (asOf >= dueBy) {
-    return { status: 'verified', verifiedOn: entry.verifiedOn || asOf, chargedSince: 0 };
+  const through = seen.get(last?.accountId) || asOf;
+  if (asOf >= dueBy && through >= dueBy) {
+    return { status: 'verified', verifiedOn: entry.verifiedOn || asOf, chargedSince: 0, category };
   }
-  return { status: 'cancelled', nextCheck: dueBy, daysToConfirm: diffDays(dueBy, asOf) };
+  return { status: 'cancelled', nextCheck: dueBy, daysToConfirm: Math.max(0, diffDays(dueBy, asOf)), behind: asOf >= dueBy, category };
 }
 
 /**
@@ -573,19 +613,39 @@ function groupOverlaps(subs) {
     .map(([group, members]) => ({ group, label: LABELS[group], members }));
 }
 
+/** What to say about a charge that came after you'd dealt with it. A price rise or a bank fee was never cancelled. */
+export function stillCharging(z, asOf = today()) {
+  const since = dateText(z.cancelledOn, asOf), last = dateText(z.lastChargeDate, asOf);
+  if (z.watch?.category) return {
+    title: z.watch.foreign ? 'Another foreign fee' : 'Your bank charged a fee again',
+    reason: `You marked these done on ${since}. ${z.chargeCount === 1 ? `One of ${money(z.chargedSince)} came` : `${z.chargeCount} more came to ${money(z.chargedSince)}, the last`} on ${last}.`,
+  };
+  const name = say(z.lastChargeMerchant || z.merchant);
+  const took = z.chargeCount === 1 ? `it took ${money(z.chargedSince)} on ${last}` : `it has charged you ${z.chargeCount} times since, ${about(z.chargedSince)} in all, most recently ${money(z.lastChargeAmount)} on ${last}`;
+  if (z.watch?.minAmount != null) return {
+    title: `${name} is still charging the higher price`,
+    reason: `You marked this done on ${since}, but ${took}. If you were promised a lower price, ask for the difference back.`,
+  };
+  return {
+    title: `${name} billed you again after you cancelled`,
+    reason: `You marked this cancelled on ${since}, but ${took}. Your bank can usually take this back. Check it isn't billed through Apple or Google too.`,
+  };
+}
+
 /** Alerts derived from the cleanup state, merged into the main feed. */
 export function buildBloatAlerts(bloat, asOf = today()) {
   const out = [];
 
   for (const z of bloat.zombies) {
+    const { title, reason } = stillCharging(z, asOf);
     out.push({
       id: hashId('zombie', z.merchant, z.lastChargeDate),
       type: 'zombie_charge',
-      severity: 'critical',
+      severity: z.watch && doneNotCancelled(z) ? 'warn' : 'critical',
       notify: true,
       date: z.lastChargeDate || asOf,
-      title: `${say(z.merchant)} billed you again after you cancelled`,
-      body: `You marked this cancelled on ${dateText(z.cancelledOn, asOf)}, but it ${z.chargeCount === 1 ? `took ${money(z.chargedSince)}` : `has charged you ${z.chargeCount} times since, ${about(z.chargedSince)} in all, most recently ${money(z.lastChargeAmount)}`} on ${dateText(z.lastChargeDate, asOf)}. Your bank can usually take this back.`,
+      title,
+      body: reason,
       amount: -z.chargedSince,
       evidence: { merchant: z.merchant, cancelledOn: z.cancelledOn, charges: z.chargeCount },
     });

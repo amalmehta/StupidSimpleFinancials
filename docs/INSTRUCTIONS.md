@@ -224,7 +224,7 @@ restarts or is locked.
 **Ways to save** starts with subscriptions and fees: unused memberships,
 trials that ended, price rises, services that do the same job. Press one for why and what to do. **Add to my
 list** keeps one to deal with, **How to cancel** says where, and once you press
-**I cancelled it** the app checks whether the charge actually stopped. It never cancels anything itself and never contacts a merchant —
+**I cancelled it** it leaves your bills, and the app checks whether the charge actually stopped. It never cancels anything itself and never contacts a merchant —
 that stays your click.
 
 **Habits**, under them, is the other half: the small things bought often. Coffee runs, short rides, small online orders and
@@ -342,7 +342,7 @@ All optional.
 ## 6. Tests
 
 ```bash
-npm test     # 640 tests, around 30s on an idle machine (26 of them drive
+npm test     # 644 tests, around 30s on an idle machine (26 of them drive
              # a headless Chrome; they skip where there is none, or set CHROME_PATH)
 npm run ci   # the same, plus the docs and zero-dependencies assertions
 ```

@@ -486,6 +486,22 @@ test('a chart opens on the last month with anything in it', { skip }, async () =
   assert.match(said[1], /^January 2027 so far: \$1,650 spent/);
 });
 
+test('something you cancelled stays on the page, with what came of it', { skip }, async () => {
+  const said = await run(`const base = await import('/js/base.js'); const { renderCleanup } = await import('/js/save.js');
+    const keep = base.data, x = (id, merchant, more = {}) => ({ id, merchant, merchants: [merchant], cancelled: true, status: 'cancelled', annualCost: 228, cancelledOn: '2026-10-30', nextCheck: '2026-12-02', ...more });
+    const show = (done) => { base.setData({ ...keep, bloat: { ...keep.bloat, items: [], zombies: [], review: [], done } }); renderCleanup();
+      return { head: $('#cleanup-body .table-title')?.textContent || '', rows: $$('#cleanup-body .judged').map((r) => r.querySelector('.meta').textContent + (r.querySelector('button') ? ' [' + r.querySelector('button').textContent + ']' : '')), text: $('#cleanup-body').textContent }; };
+    const out = [show([x('a', 'HULU'), x('b', 'GYM', { behind: true }), x('c', 'ADOBE', { status: 'verified' })]), show([x('d', 'Bank fees', { merchants: [], cancelled: false })])];
+    base.setData(keep); renderCleanup(); return out;`);
+  assert.match(said[0].head, /^Cancelled/);
+  assert.match(said[0].rows[0], /^\$228 a year · cancelled Oct 30(, 2026)? · checking until Dec 2(, 2026)? \[Undo\]$/);
+  assert.match(said[0].rows[1], /add your latest file to check \[Undo\]$/);
+  assert.match(said[0].rows[2], /no charge since$/);
+  assert.doesNotMatch(said[0].text, /Nothing to cut/);
+  assert.match(said[1].head, /^Done/);
+  assert.doesNotMatch(said[1].rows[0], /cancel/);
+});
+
 test('what has stopped charging is listed apart, and not in the totals', { skip }, async () => {
   const said = await run(`const base = await import('/js/base.js'); const { renderSubs } = await import('/js/overview.js');
     const keep = base.data, r = (merchant, category, lastCharge, more = {}) => ({ merchant, category, kind: 'subscription', cadence: 'monthly', typicalAmount: 18, monthlyCost: 18, annualCost: 216, lastCharge, nextExpected: '2027-01-11', daysUntilNext: 30, flags: [{ type: 'lapsed' }], history: [], ...more });

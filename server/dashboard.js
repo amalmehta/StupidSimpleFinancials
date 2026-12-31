@@ -10,7 +10,7 @@
 import { merchantNames, setMerchantNames, withName } from './analysis/categorize.js';
 import { accountsBehind, buildReport, accountSummary, isEarning, isRefund, isSpend } from './analysis/report.js';
 import { buildAlerts, buildCardAlerts, sortAlerts, detectIncomeRecurring } from './analysis/alerts.js';
-import { findBloat, buildBloatAlerts, applyQueueDecisions, cleanupCovering, settledMerchants } from './analysis/bloat.js';
+import { findBloat, buildBloatAlerts, applyQueueDecisions, cleanupCovering, settledMerchants, withoutCancelled } from './analysis/bloat.js';
 import { detectRecurring, activeRecurring } from './analysis/recurring.js';
 import { buildBudget, buildGoals, suggestBudgets } from './analysis/budget.js';
 import { buildNetWorth, buildDebtPayoff, makeSnapshot, investmentIds } from './analysis/networth.js';
@@ -72,7 +72,7 @@ function compute(store, asOf) {
   const summary = accountSummary(accounts, transactions, asOf);
   const seen = new Map(summary.map((a) => [a.id, a.balanceByHand ? a.lastActivity : a.lastSeen]));
   const detected = detectRecurring(transactions, asOf, seen);
-  const recurring = detected.filter((r) => !notBills[r.merchant]);
+  const recurring = withoutCancelled(detected.filter((r) => !notBills[r.merchant]), store.cleanup);
   const incomeRecurring = detectIncomeRecurring(transactions, asOf, seen);
   const report = buildReport(transactions, settings, asOf, recurring);
   const { alerts } =
@@ -82,7 +82,7 @@ function compute(store, asOf) {
       settledMerchants: settledMerchants(store.cleanup),
     });
 
-  let bloat = findBloat(transactions, recurring, report, settings, store.cleanup, asOf);
+  let bloat = findBloat(transactions, recurring, report, settings, store.cleanup, asOf, seen);
 
   // The "automatic" half of automatic cleanup: confident waste moves into the
   // queue on its own. Queueing is a to-do list, never a cancellation — nothing
@@ -165,7 +165,7 @@ function compute(store, asOf) {
   // payment, so day-to-day spending until payday is what the bank pays itself.
   const paidByCard = new Set(toCards.map((c) => c.accountId).filter(Boolean));
   const fromBank = paidByCard.size ? transactions.filter((t) => !paidByCard.has(t.accountId)) : transactions;
-  const bankBills = paidByCard.size ? detectRecurring(fromBank, asOf, seen).filter((r) => !notBills[r.merchant]) : recurring;
+  const bankBills = paidByCard.size ? withoutCancelled(detectRecurring(fromBank, asOf, seen).filter((r) => !notBills[r.merchant]), store.cleanup) : recurring;
   const runway = buildRunway(allAccounts, paidByCard.size ? buildUpcoming(bankBills, asOf, 30) : upcoming,
     paidByCard.size ? buildReport(fromBank, settings, asOf) : report,
     incomeRecurring, asOf, activeRecurring(bankBills).filter((r) => r.kind !== 'regular'), toCards, movesOut, advances, paidBack(transactions, asOf.slice(0, 7)));

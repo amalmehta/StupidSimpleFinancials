@@ -95,7 +95,6 @@ export function bloatCard(item) {
     queued: `<button class="btn tiny primary" data-cleanup="${esc(item.id)}" data-status="cancelled">${esc(doneLabel)}</button>
              <button class="btn tiny" data-cleanup="${esc(item.id)}" data-status="kept">${keepLabel}</button>`,
     kept: `<button class="btn tiny" data-cleanup="${esc(item.id)}" data-status="open">Reconsider</button>`,
-    cancelled: `<button class="btn tiny" data-cleanup="${esc(item.id)}" data-status="queued">Undo</button>`,
   }[item.status] || '';
 
   // A line each: what it is and what it comes to. Why, how, and what to do
@@ -121,7 +120,7 @@ export function renderCleanup() {
   const t = b.totals;
   $('#cleanup-body').className = '';
   const of = (...status) => b.items.filter((i) => status.includes(i.status));
-  const open = of('open'), queued = of('queued'), watching = of('cancelled'), kept = of('kept');
+  const open = of('open'), queued = of('queued'), kept = of('kept'), done = b.done || [];
   const yearly = (items) => `${money(items.reduce((n, i) => n + Math.round(i.annualSaving), 0))} a year`;
   $('#cleanup-note').textContent = t.realizedAnnual > 0 ? `${money(t.realizedAnnual)} a year already saved by what you cancelled` : '';
 
@@ -141,20 +140,19 @@ export function renderCleanup() {
       ${body}
     </section>`;
 
-  const zombies = b.zombies.length ? group('still-charging', 'Still charging you after you cancelled', '', b.zombies.map((z) => `
+  const zombies = b.zombies.length ? group('still-charging', 'Charged you again', '', b.zombies.map((z) => `
       <div class="bloat still_billing">
         <div class="bloat-main">
-          <div class="bloat-title">${esc(nameOf(z.merchant))}</div>
+          <div class="bloat-title">${esc(z.title)}</div>
           <div class="bloat-reason">
-            You cancelled it on ${esc(dt(z.cancelledOn))}, and it has taken ${z.chargeCount === 1 ? 'one more payment' : `${z.chargeCount} more payments`}, ${z.chargeCount === 1 ? '' : 'the last '}on ${esc(dt(z.lastChargeDate))}.
-            Ask your bank to reverse ${z.chargeCount === 1 ? 'it' : 'them'} (a chargeback), and check it isn't billed through an app store.
+            ${esc(z.reason)}
           </div>
         </div>
         <div class="bloat-side">
-          <div class="bloat-amount">${money(z.chargedSince)}<span> taken</span></div>
+          <div class="bloat-amount">${money(z.chargedSince, { cents: true })}<span> taken</span></div>
           <div class="bloat-actions">
-            <button class="btn tiny" data-cleanup="${esc(z.id)}" data-status="cancelled" title="Start watching again from today">Check again</button>
-            <button class="btn tiny" data-cleanup="${esc(z.id)}" data-status="open">It's sorted</button>
+            <button class="btn tiny" data-cleanup="${esc(z.id)}" data-status="cancelled">It's sorted</button>
+            <button class="btn tiny" data-cleanup="${esc(z.id)}" data-status="kept">${z.cancelled ? "I'm keeping it" : 'Leave it'}</button>
           </div>
         </div>
       </div>`).join('')) : '';
@@ -165,15 +163,26 @@ export function renderCleanup() {
         <span>It's only a list. Nothing is cancelled and no one is contacted.</span>
       </div>` : '')) : '';
   const todo = queued.length ? group('queued', 'On your list', `${yearly(queued)} · see to each one, then say so here`, cards(queued, 'cleanup-queued')) : '';
-  const watched = watching.length ? group('watching', 'Cancelled', "you'll be told if one charges again", cards(watching, 'cleanup-watching')) : '';
+  // What came of each: stopped, still to be seen, or no newer file to tell from.
+  const doneRow = (x) => `
+          <div class="row with-ico judged">
+            ${catIcon(x.category || 'Subscriptions')}
+            <div style="min-width:0">
+              <div class="name">${esc(x.merchants.length ? x.merchants.map(nameOf).join(' and ') : x.merchant)}</div>
+              <div class="meta">${money(x.annualCost)} a year · ${x.cancelled ? 'cancelled' : 'done'} ${esc(dt(x.cancelledOn))} · ${x.status === 'verified' ? (x.cancelled ? 'no charge since' : 'none since')
+                : x.behind ? 'add your latest file to check' : `checking until ${esc(dt(x.nextCheck))}`}</div>
+            </div>
+            <div class="judge">${x.status === 'verified' ? '' : `<button class="btn tiny" data-cleanup="${esc(x.id)}" data-status="queued" aria-label="Undo: ${esc(x.merchants.map(nameOf).join(' and ') || x.merchant)}">Undo</button>`}</div>
+          </div>`;
+  const older = done.length > SHOWN + 1 ? done.slice(SHOWN) : [];
+  const watched = done.length ? group('done', done.every((x) => x.cancelled) ? 'Cancelled' : 'Done', "you'll be told if one charges again", `
+      <div class="rows">${done.slice(0, done.length - older.length).map(doneRow).join('')}</div>${older.length
+        ? `<details class="flag-more quiet" data-key="cleanup-done"><summary>${older.length} more</summary><div class="rows">${older.map(doneRow).join('')}</div></details>` : ''}`) : '';
 
-  const nothing = open.length || queued.length || watching.length || b.zombies.length ? '' : `
+  const nothing = open.length || queued.length || done.length || b.zombies.length ? '' : `
     <p class="quiet-line">${tooSoon() ? `${TOO_SOON} ${OLDER}` : '<strong>Nothing to cut.</strong> No unused memberships, free trials now charging, price rises or services doing the same job.'}</p>`;
 
-  // One already cancelled is listed above as still charging; whether it is
-  // used is no longer the question.
-  const gone = new Set([...b.zombies, ...watching].map((x) => x.merchant));
-  const review = b.review.filter((r) => !gone.has(r.merchant));
+  const review = b.review;
   const reviewList = review.length ? `
     <details class="flag-more quiet" data-key="cleanup-review">
       <summary>${review.length} subscription${review.length === 1 ? '' : 's'} only you can judge, ${money(review.reduce((n, r) => n + Math.round(r.annualCost), 0))} a year</summary>

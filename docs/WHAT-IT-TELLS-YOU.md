@@ -488,6 +488,9 @@ and any advice about having two of a kind, and is listed on Bills under *No
 longer charging you* for about five months. If it charges again it goes back.
 A bill waits about two months instead, since a late one is still owed.
 
+If you press **I cancelled it** under *Ways to save*, it leaves at once: there is
+nothing to wait for.
+
 ### When you move home
 
 A usual month is the middle one of your last three, so after a move it would
@@ -768,16 +771,22 @@ item already counted, so the headline total never double-counts a dollar.
 This is the part that can't be done by hand. When you mark something cancelled,
 the app watches later statements for what should have gone quiet:
 
-- **Verified** — a full billing cycle passed in silence. The saving is realised.
+- **Cancelled** — it stops being expected from that day: out of Bills, *coming
+  up* and *left by payday*. It stays listed under *Cancelled*, with the day it is
+  being checked until and an **Undo**.
+- **Verified** — a full billing cycle passed in silence, in rows that go that
+  far. The saving is realised. With no newer file it says to add one instead.
 - **Still billing** — a charge arrived anyway. Raised as a `zombie_charge`
   critical alert with the dates and amounts, which is exactly what a chargeback
   needs. Subscriptions that keep charging after cancellation are common and
   almost impossible to spot by eye months later.
-- **Watching** — inside the first cycle; too early to conclude anything.
+  **It's sorted** watches it again from that day; **I'm keeping it** puts it back
+  among your bills.
 
 Each finding watches the right target: a group watches every service being
 dropped, a fee cleanup watches the whole fee category, and a price rise counts
-as sorted only once the *raised* amount stops appearing.
+as sorted only once the *raised* amount stops appearing. Neither of those two is
+ever called a cancellation, and the bill itself is still expected.
 
 ### Cancellation routes
 

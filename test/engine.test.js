@@ -880,6 +880,44 @@ test('a price rise counts as sorted only once the raised amount stops', () => {
   assert.equal(checkCancellation(entry, unchanged, ASOF).status, 'still_billing');
 });
 
+test('what you cancelled is listed as done, and not expected, from that day', async () => {
+  const { judgementId, withoutCancelled } = await import('../server/analysis/bloat.js');
+  const { activeRecurring: active } = await import('../server/analysis/recurring.js');
+  const rows = monthlySeries('SPOTIFY USA', Array(6).fill(11.99), 4).map((t) => ({ ...t, accountId: 'card' }));
+  const entry = (more = {}) => ({ x: { status: 'cancelled', kind: 'self_reported_unused', merchant: 'SPOTIFY USA', cancelledOn: ASOF, cadenceDays: 30, annualCost: 143.88, watch: { merchants: ['SPOTIFY USA'] }, ...more } });
+  const coming = (cleanup) => active(withoutCancelled(detectRecurring(rows, ASOF), cleanup)).length;
+  assert.equal(coming({}), 1);
+  assert.equal(coming(entry()), 0, 'cancelled today, so not coming next month');
+  assert.equal(coming(entry({ cancelledOn: back(20) })), 1, 'it charged again, so it is');
+  assert.equal(coming(entry({ watch: { merchants: ['SPOTIFY USA'], minAmount: 11.98 } })), 1, 'a price talked down is still a bill');
+  const bloat = bloatFor(rows, entry());
+  assert.deepEqual(bloat.done.map((d) => [d.merchant, d.status, d.annualCost, d.cancelled]), [['SPOTIFY USA', 'cancelled', 143.88, true]]);
+  assert.equal(bloat.review.length, 0, 'and not asked about again');
+  // Said unused, then kept after all: it no longer says you don't use it.
+  const judged = { [judgementId('SPOTIFY USA')]: { status: 'judged', verdict: 'unused' } };
+  const { id, title } = bloatFor(rows, judged).items[0];
+  assert.match(title, /^You don't use /);
+  assert.doesNotMatch(bloatFor(rows, { ...judged, [id]: { status: 'kept' } }).kept[0].title, /don't use/);
+});
+
+test('a cancellation is not called a saving until the rows go far enough to show it', () => {
+  const entry = { status: 'cancelled', merchant: 'ZENFLOW YOGA', cancelledOn: back(45), cadenceDays: 30, annualCost: 348 };
+  const rows = [{ ...txn(back(60), 'ZENFLOW YOGA', -29, 'z1'), accountId: 'card' }];
+  const out = checkCancellation(entry, rows, ASOF, new Map([['card', back(44)]]));
+  assert.deepEqual([out.status, out.behind], ['cancelled', true]);
+  assert.equal(checkCancellation(entry, rows, ASOF, new Map([['card', back(1)]])).status, 'verified');
+});
+
+test('a price rise or a fee that comes back is never called a cancellation', () => {
+  const z = { status: 'cancelled', merchant: 'NETFLIX COM', cancelledOn: back(40), chargeCount: 1, chargedSince: 17.99, lastChargeDate: back(5), lastChargeMerchant: 'NETFLIX COM' };
+  const said = (more) => buildBloatAlerts({ zombies: [{ ...z, ...more }], open: [], queued: [], totals: { availableAnnual: 0 } }, ASOF)[0];
+  const price = said({ watch: { merchants: ['NETFLIX COM'], minAmount: 17.98 } }), fee = said({ merchant: 'Bank fees', watch: { category: 'Fees', foreign: false } });
+  assert.match(price.title, /is still charging the higher price$/);
+  assert.equal(fee.title, 'Your bank charged a fee again');
+  for (const a of [price, fee]) { assert.doesNotMatch(a.title + a.body, /cancel/i); assert.equal(a.severity, 'warn'); }
+  assert.match(said({ watch: { merchants: ['NETFLIX COM'] } }).title, /billed you again after you cancelled$/);
+});
+
 test('a service already cancelled is not recommended for cancellation again', () => {
   const rows = [
     ...monthlySeries('PELOTON MEMBERSHIP', Array(6).fill(44), 4),

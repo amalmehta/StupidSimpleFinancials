@@ -760,10 +760,10 @@ export function renderSubs() {
       <div class="bill-rows">${stopped.map((s) => `
           <a class="bill-row drill" href="#transactions" data-drill-q="${esc(s.merchant)}" title="See every ${esc(nameOf(s.merchant))} charge">
             ${catIcon(s.category)}
-            <div class="bill-main"><div class="name">${esc(nameOf(s.merchant))}</div><div class="meta">last charged ${esc(dt(s.lastCharge))}</div></div>
+            <div class="bill-main"><div class="name">${esc(nameOf(s.merchant))}</div><div class="meta">${s.flags.map((f) => f.cancelledOn ? `you cancelled it ${esc(dt(f.cancelledOn))} · ` : '').join('')}last charged ${esc(dt(s.lastCharge))}</div></div>
             <div class="bill-side"><span class="amt">${money(s.monthlyCost, { cents: exactMonthly(s) })}</span><span class="per"> a month</span></div>
           </a>`).join('')}</div>
-      <p class="chart-note">Still paying for ${stopped.length === 1 ? 'it' : 'one of these'}? It may be on a card that isn't here.</p>
+      ${stopped.every((s) => s.flags.some((f) => f.cancelledOn)) ? '' : `<p class="chart-note">Still paying for ${stopped.length === 1 ? 'it' : 'one of these'}? It may be on a card that isn't here.</p>`}
     </section>`;
 
   // What leaves the account this week, before the whole list: the question
